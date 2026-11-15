@@ -41,7 +41,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 
 | Datei | Global | Inhalt |
 |---|---|---|
-| `lib/repertoire-text.js` | `self.RepCheckLib` | `tokenizePgn`, `isMoveToken`, `parseMoveTokens`, `parsePgnText`, `normalizedFen`, `chessComPlayedAt`, `chessableSearchUrl`, `lichessGameId`, `chessComGameId` |
+| `lib/repertoire-text.js` | `self.RepCheckLib` | `tokenizePgn`, `isMoveToken`, `parseMoveTokens`, `parsePgnText`, `normalizedFen`, `chessComPlayedAt`, `chessableSearchUrl`, `lichessGameId`, `chessComGameId`, `fetchMetaWithRetry`, `lichessChapterRef`, `parsePgnGame` |
 | `lib/i18n.js` | `self.RepCheckI18n` | Sprachtabelle (siehe „Oberflächensprache") |
 | `lib/chessable-course-names.js` | `self.RepCheckCourseNames` | Kursnamen/Nav-Label/uid-Decode — `rc`-Präfixe, weil Top-Level-Deklarationen in der MAIN-World im `window` der Seite landen |
 | `lib/chessable-course-id.js` | `self.RepCheckCourseId` | Kurs-ID der Seite (v1.68.14, S1-012): `resolveCourseId({ pathname, fiberId, links })` in der Reihenfolge URL > React-Fiber > erster Kurs-Link, liefert `{ id, source }`; `isOnCourse(pathname, source)` (Kursseite laut `COURSE_PAGE_RE` oder ID aus URL/Fiber); in BEIDEN chessable-Welten geladen (IIFE, nur dieser eine Name im `window` der Seite) |
@@ -295,7 +295,33 @@ Datensatz (spätere überschrieben frühere hinter deren Teilen-Link). Test: `te
 `chessComGameId`): nur `/game/(live|daily)/<n>`, `/analysis/game/(live|daily)/<n>` und `/game/<n>` (live), optional mit
 Sprach-Vorsilbe davor und Anhang wie `/review` dahinter; die Art für den Callback (`/callback/live|daily/game/<n>`) kommt
 aus dem Pfad. Sonst `null` und KEIN Callback-Abruf — bis v1.74.0 fiel die Erkennung auf jede 6+-stellige Zahl im Pfad
-zurück und holte Züge/Namen einer fremden Live-Partie derselben Nummer. Test: `test/chesscom-game-id.test.js`. (Bis v1.12.0 schickte der Button stattdessen ein client-seitig gebautes
+zurück und holte Züge/Namen einer fremden Live-Partie derselben Nummer. Test: `test/chesscom-game-id.test.js`.
+
+**lichess-Übertragung und -Studie: Kopfdaten aus dem Kapitel-PGN** (v1.75.0, gemeldet 15.11.2026: eine laufende
+Bundesliga-Partie kam ohne Namen und Elo an). Auf `/broadcast/…` und `/study/…` gibt es keine Partie-Id, also keinen
+Export-Abruf, und der `og:title` nennt Turnier und Runde, keine Spieler. `lichessChapterRef(pathname)`
+(`lib/repertoire-text.js`) erkennt `/broadcast/<turnier>/<runde>/<rundenId8>/<kapitelId8>` und
+`/study/<studienId8>/<kapitelId8>`; `fetchLichessChapter` holt dazu same-origin
+`/api/study/<id>/<kapitel>.pgn?clocks=false&comments=false&variations=false` und `parsePgnGame` liest Kopfzeilen und
+Hauptlinie (auch aus der vollen Fassung mit `{ [%eval …] [%clk …] }`, Textkommentaren, Varianten und Zugzeichen wie
+`Nd6?!`). Übernommen: Weiß/Schwarz („?" = unbekannt → null), Elo, Ergebnis (`*` → null, dann gilt die Zugliste der
+Seite), Bedenkzeit, Datum (`Date`; die Uhrzeit aus `UTCTime` nur, wenn `UTCDate` derselbe Tag ist — `UTCDate` ist der
+Anlegetag des Kapitels, in einer Studie über eine alte Partie also nicht der Spieltag) und die Züge.
+- **Nur die Adresse entscheidet, welches Kapitel.** lichess führt das gezeigte Kapitel per `history.replaceState`
+  nach (`updateAddressBar` in lilas `studyCtrl.ts`/`relayCtrl.ts`); ohne Kapitel-Id im Pfad (Runden- oder
+  Turnierseite, `/study/<id>`) wird nichts geholt — die Kapitel-Id im eingebetteten Seiten-JSON ist der Stand beim
+  Laden und zählt nicht.
+- **Laufende Partie**: die PGN-Züge schlagen die DOM-Auslese nur, wenn sie mindestens so lang sind (`getGameMoves`
+  kommt dafür per `init` in `game-meta.js`); ist die Seite einen Zug weiter als die Schnittstelle, bleibt
+  `meta.moves` leer und 💾 nimmt wie bisher die DOM-Züge.
+- **`externalId` bleibt null** (N8-001): jede Speicherung dort ist eine eigene Partie, auch dieselbe Live-Partie
+  zweimal. Titel, Mannschaft, FIDE-Id, Turnier und Runde stehen im PGN, RookHubs `SaveGameInputDto` hat dafür keine
+  Felder — nicht übernommen.
+- Wiederholung (`fetchMetaWithRetry`) nur bei Übertragungen; ein Studienkapitel ohne Spieler ist der Normalfall.
+- Tests: `test/lichess-chapter.test.js` (Regel, Parser gegen das echte Kapitel-PGN `test/fixtures/lichess/broadcast-kapitel.pgn`,
+  Abruf und Verdrahtung in `getGameMeta`).
+
+(Bis v1.12.0 schickte der Button stattdessen ein client-seitig gebautes
 `{ pgn, sourceUrl }` — auf das reichere Format umgestellt, ohne den 📋-Copy-Pfad zu ändern.)
 
 - **Egress**: `rookhubProxy()`

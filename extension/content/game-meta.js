@@ -1,9 +1,9 @@
 // content.js-Teil (Zerlegung Z37): Metadaten der Partie fuers Speichern — Ergebnis aus der Zugliste, Spieler/Elo aus
-// og:title, kanonische Kopfdaten und Zuege von chess.com (Callback-API, TCN) bzw. lichess (Export-API), jeweils mit
-// Wiederholung (fetchMetaWithRetry). Kein Zustand.
+// og:title, kanonische Kopfdaten und Zuege von chess.com (Callback-API, TCN) bzw. lichess (Export-API; auf
+// Uebertragungen und Studien das Kapitel-PGN), jeweils mit Wiederholung (fetchMetaWithRetry). Kein Zustand.
 //
-// Laden: Manifest content_scripts, VOR content.js → self.RepCheckContent.gameMeta; getAdapter/detectSiteKey setzt
-// content.js per init().
+// Laden: Manifest content_scripts, VOR content.js → self.RepCheckContent.gameMeta; getAdapter/detectSiteKey/
+// getGameMoves setzt content.js per init().
 (function () {
   'use strict';
 
@@ -11,8 +11,8 @@
   if (window.__rdc_loaded) return;
 
   // Shared-Core (lib/repertoire-text.js, per Manifest davor geladen) — wie in content.js.
-  const { parsePgnText, chessComPlayedAt, lichessGameId, chessComGameId, fetchMetaWithRetry } = (self.RepCheckLib || {});
-  let getAdapter, detectSiteKey;   // aus content.js (init)
+  const { parsePgnText, chessComPlayedAt, lichessGameId, chessComGameId, fetchMetaWithRetry, lichessChapterRef, parsePgnGame } = (self.RepCheckLib || {});
+  let getAdapter, detectSiteKey, getGameMoves;   // aus content.js (init)
 
   // ─── Metadaten fürs Speichern ───────────────────────────────────────
   // Ergebnis (1-0/0-1/1/2-1/2) aus der Zugliste lesen, falls vorhanden.
@@ -129,6 +129,49 @@
     } catch (e) { return null; }
   }
 
+  // Kapitel einer lichess-Übertragung oder -Studie (v1.75.0): dort gibt es keine Partie-Id, also auch keinen
+  // Export-Abruf — und im og:title der Seite stehen Turnier und Runde, keine Spieler. lichess liefert das Kapitel
+  // aber same-origin als PGN (`/api/study/<runde>/<kapitel>.pgn`), mit Spielern, Elo, Ergebnis, Datum und den
+  // Zügen bis zum aktuellen Stand (laufende Partie: Result „*"). Bei einer Übertragung mit Wiederholung, solange
+  // Namen fehlen; ein Studienkapitel ohne Spieler ist dagegen der Normalfall und wird nur einmal gefragt.
+  function fetchLichessChapter(ref) {
+    return (fetchMetaWithRetry && ref.kind === 'broadcast')
+      ? fetchMetaWithRetry(() => fetchLichessChapterOnce(ref)) : fetchLichessChapterOnce(ref);
+  }
+
+  async function fetchLichessChapterOnce(ref) {
+    try {
+      // Ohne Uhren/Kommentare/Varianten angefragt; parsePgnGame kommt auch mit der vollen Fassung zurecht.
+      const resp = await fetch(`https://lichess.org/api/study/${ref.studyId}/${ref.chapterId}.pgn?clocks=false&comments=false&variations=false`,
+        { headers: { 'Accept': 'application/x-chess-pgn' } });
+      if (!resp.ok) return null;
+      const pgn = await resp.text();
+      if (!pgn || /^\s*</.test(pgn)) return null;   // HTML statt PGN → aufgeben
+      const { headers: h, moves } = parsePgnGame(pgn);
+      // „?" ist im PGN „unbekannt" (Brett noch nicht besetzt, Studienkapitel ohne Spieler).
+      const name = (v) => { const s = String(v || '').trim(); return s && s !== '?' ? s.slice(0, 120) : null; };
+      let result = h.Result || null;
+      if (result !== '1-0' && result !== '0-1' && result !== '1/2-1/2') result = null;
+      // Datum: `Date` ist der Spieltag, `UTCDate`/`UTCTime` der Zeitpunkt, zu dem lichess das Kapitel angelegt hat.
+      // Bei einer Übertragung ist das derselbe Tag (dann mit Uhrzeit); in einer Studie über eine alte Partie nicht —
+      // dort gilt `Date`. Ein unvollständiges `Date` („1985.??.??") ergibt kein Datum statt des Anlegetags.
+      const day = /^\d{4}\.\d{2}\.\d{2}$/;
+      let playedAt = null;
+      if (day.test(h.Date || '')) playedAt = chessComPlayedAt({ Date: h.Date, EndTime: h.UTCDate === h.Date ? h.UTCTime : null });
+      else if (!h.Date) playedAt = chessComPlayedAt({ Date: h.UTCDate, EndTime: h.UTCTime });
+      return {
+        white: name(h.White),
+        black: name(h.Black),
+        result,
+        whiteElo: parseElo(h.WhiteElo),
+        blackElo: parseElo(h.BlackElo),
+        playedAt,
+        timeControl: name(h.TimeControl) ? name(h.TimeControl).slice(0, 32) : null,
+        moves: moves.length ? moves : null,
+      };
+    } catch (e) { return null; }
+  }
+
   // Metadaten der aktuellen Partie (Quelle, externe ID, Spieler, Ergebnis, URL).
   // Async, weil chess.com die Spielernamen erst per Callback-API liefert.
   async function getGameMeta() {
@@ -178,6 +221,27 @@
         if (g.moves) meta.moves = g.moves;
       }
     }
+    // lichess-Übertragung/-Studie: keine Partie-Id (bleibt null), aber das Kapitel-PGN nennt Spieler, Elo, Ergebnis
+    // und Datum. Nur wenn die Adresse das Kapitel nennt (lichessChapterRef).
+    const chapter = (site === 'lichess' && !meta.externalId) ? lichessChapterRef(location.pathname) : null;
+    if (chapter) {
+      const g = await fetchLichessChapter(chapter);
+      if (g) {
+        if (g.white) meta.white = g.white;
+        if (g.black) meta.black = g.black;
+        if (g.result) meta.result = g.result;
+        if (g.playedAt) meta.playedAt = g.playedAt;
+        if (g.whiteElo != null) meta.whiteElo = g.whiteElo;
+        if (g.blackElo != null) meta.blackElo = g.blackElo;
+        if (g.timeControl) meta.timeControl = g.timeControl;
+        // Die PGN-Züge schlagen die DOM-Auslese nur, wenn sie mindestens so lang sind: bei einer laufenden Partie
+        // kann die Seite (Websocket) einen Zug weiter sein als die Schnittstelle. Sonst bleibt meta.moves leer, und
+        // der Aufrufer nimmt wie bisher die DOM-Züge.
+        let domCount = 0;
+        try { domCount = (getGameMoves() || []).length; } catch (e) {}
+        if (g.moves && g.moves.length >= domCount) meta.moves = g.moves;
+      }
+    }
     // chess.com: kanonische Header (Spieler/Ergebnis/Datum/Elo) nachziehen.
     if (site === 'chesscom' && chessComGame) {
       const h = await fetchChessComHeaders(meta.externalId, chessComGame.daily);
@@ -199,8 +263,9 @@
 
   // ─── Export ──────────────────────────────────────────────────────────
   (self.RepCheckContent = self.RepCheckContent || {}).gameMeta = {
-    init(deps) { ({ getAdapter, detectSiteKey } = deps); },
+    init(deps) { ({ getAdapter, detectSiteKey, getGameMoves } = deps); },
     getGameResult, parseElo, splitNameElo, parsePlayersFromMeta,
-    fetchChessComHeaders, fetchChessComHeadersOnce, fetchLichessGame, fetchLichessGameOnce, getGameMeta,
+    fetchChessComHeaders, fetchChessComHeadersOnce, fetchLichessGame, fetchLichessGameOnce,
+    fetchLichessChapter, fetchLichessChapterOnce, getGameMeta,
   };
 })();

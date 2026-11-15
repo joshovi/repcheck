@@ -168,6 +168,52 @@ function lichessGameId(pathname) {
   return m[1];
 }
 
+// lichess-Kapitel (Übertragung oder Studie) aus dem Pfad der Seite: `/broadcast/<turnier>/<runde>/<rundenId8>/<kapitelId8>`
+// bzw. `/study/<studienId8>/<kapitelId8>` (optional mit Schluss-Slash). Eine Runde ist bei lichess eine Studie, eine
+// Partie darin ein Kapitel — `/api/study/<studyId>/<chapterId>.pgn` liefert dazu Spieler, Elo, Ergebnis und Züge.
+// Nur die Adresse zählt: lichess führt das gezeigte Kapitel per `history.replaceState` in der Adresse nach
+// (studyCtrl `updateAddressBar`; bei Übertragungen steht die Kapitel-Id genau dann im Pfad, wenn ein Brett gezeigt
+// wird — auf den Turnier-Laschen endet der Pfad mit der Runden-Id). Fehlt die Kapitel-Id (`/broadcast/<t>/<r>/<id>`,
+// `/study/<id>`, Turnierseite `/broadcast/<t>/<id>`), gibt es null: lieber nichts holen als das falsche Kapitel.
+// Die Partie-Id (externalId) bleibt auf diesen Seiten null — das ist eine andere Frage (siehe lichessGameId).
+function lichessChapterRef(pathname) {
+  const p = String(pathname || '');
+  let m = p.match(/^\/broadcast\/[^/]+\/[^/]+\/([A-Za-z0-9]{8})\/([A-Za-z0-9]{8})\/?$/);
+  if (m) return { kind: 'broadcast', studyId: m[1], chapterId: m[2] };
+  m = p.match(/^\/study\/([A-Za-z0-9]{8})\/([A-Za-z0-9]{8})\/?$/);
+  if (m) return { kind: 'study', studyId: m[1], chapterId: m[2] };
+  return null;
+}
+
+// Kopfzeilen und Hauptlinie der ERSTEN Partie eines PGN-Texts: `{ headers: { Tag: Wert }, moves: [SAN] }`.
+// Für lichess-Kapitel (Übertragung/Studie): deren PGN trägt je Zug `{ [%eval …] [%clk …] }`, Textkommentare
+// („Inaccuracy. Re8 was best."), Varianten in Klammern und Zugzeichen am Zug („Nd6?!"). Kopf und Zugteil werden
+// hier selbst getrennt (parsePgnText hält eine Zugteil-Zeile der Form „[…]" für eine Kopfzeile), Kommentare und
+// Varianten fallen über tokenizePgn/parseMoveTokens weg, Zugzeichen werden abgeschnitten. Kein PGN → leer.
+function parsePgnGame(text) {
+  const out = { headers: {}, moves: [] };
+  const lines = String(text || '').replace(/^﻿/, '').split(/\r?\n/);
+  let i = 0;
+  while (i < lines.length && !lines[i].trim()) i++;
+  for (; i < lines.length; i++) {
+    const m = lines[i].trim().match(/^\[([A-Za-z0-9_]+)\s+"((?:[^"\\]|\\.)*)"\]$/);
+    if (!m) break;
+    if (!(m[1] in out.headers)) out.headers[m[1]] = m[2].replace(/\\(.)/g, '$1');
+  }
+  const rest = [];
+  for (; i < lines.length; i++) {
+    if (/^\[Event\s+"/.test(lines[i].trim())) break;   // nächste Partie
+    rest.push(lines[i]);
+  }
+  const { moves } = parseMoveTokens(tokenizePgn(rest.join('\n')), 0);
+  const sans = moves.map(mv => mv.san.replace(/[!?]+$/, ''));
+  // Alles oder nichts (wie sansFromTcn): ein Token, das kein Standard-SAN ist (Einsetzzug einer Variante, Textrest,
+  // HTML), macht die Liste leer — eine Hauptlinie mit Lücke liefe sonst in den Import.
+  const san = /^(?:O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|(?:[a-h]x)?[a-h][1-8](?:=?[QRBN])?)[+#]?$/;
+  out.moves = sans.every(m => san.test(m)) ? sans : [];
+  return out;
+}
+
 // chess.com-Partie-Id aus dem Pfad der Seite — nur aus echten Partie-Adressen (S1-007, wie lichessGameId seit N8-001):
 // `/game/live/<n>`, `/game/daily/<n>`, `/analysis/game/live/<n>`, `/analysis/game/daily/<n>` und `/game/<n>` (eine
 // Sprach-Vorsilbe wie `/de` davor und Anhänge wie `/review` dahinter sind erlaubt). Die Art (live/daily) kommt aus dem
@@ -203,6 +249,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     tokenizePgn, isMoveToken, parseMoveTokens, parsePgnText,
     normalizedFen, chessComPlayedAt, chessableSearchUrl, lichessGameId, chessComGameId, fetchMetaWithRetry,
+    lichessChapterRef, parsePgnGame,
   };
 }
 
@@ -212,5 +259,6 @@ if (typeof self !== 'undefined') {
   self.RepCheckLib = Object.assign(self.RepCheckLib || {}, {
     tokenizePgn, isMoveToken, parseMoveTokens, parsePgnText,
     normalizedFen, chessComPlayedAt, chessableSearchUrl, lichessGameId, chessComGameId, fetchMetaWithRetry,
+    lichessChapterRef, parsePgnGame,
   });
 }

@@ -64,7 +64,7 @@
   const { rcApplyLang, togglePanel } = C.panel;
   const { injectFloatingButton, syncChessableButton, syncSaveButton, refreshFloatingButton } = C.floating;
   C.rookhubApi.init({ t });
-  C.gameMeta.init({ getAdapter, detectSiteKey });
+  C.gameMeta.init({ getAdapter, detectSiteKey, getGameMoves });
   C.overview.init({
     t, detectSiteKey, loadRookhubConfig, injectStyles,
     rookhubKnownGames, rookhubSaveGame, rookhubAnalyzeSavedGame, fetchChessComHeaders, fetchLichessGame,

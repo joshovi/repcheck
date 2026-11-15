@@ -14,7 +14,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { lichessGameId } = require('../extension/lib/repertoire-text.js');
+const { lichessGameId, lichessChapterRef } = require('../extension/lib/repertoire-text.js');
 
 const ROOT = path.join(__dirname, '..');
 const { finde } = require('./helpers/quelle.js');
@@ -61,7 +61,7 @@ test('Analysebrett, Übertragungen, Studien und andere Seiten haben keine Partie
 const GET_GAME_META = finde('async function getGameMeta()', '// ─── Export');
 
 function ladeGetGameMeta(pathname, { site = 'lichess' } = {}) {
-  const ruf = { lichess: [], chesscom: [] };
+  const ruf = { lichess: [], chesscom: [], kapitel: [] };
   const stubs = {
     location: { pathname, href: 'https://lichess.org' + pathname },
     detectSiteKey: () => site,
@@ -70,6 +70,11 @@ function ladeGetGameMeta(pathname, { site = 'lichess' } = {}) {
     fetchLichessGame: async (id) => { ruf.lichess.push(id); return null; },
     fetchChessComHeaders: async (id) => { ruf.chesscom.push(id); return null; },
     lichessGameId,
+    // Seit v1.75.0 fragt getGameMeta auf Kapitel-Adressen (Übertragung/Studie) das Kapitel-PGN ab — eigener Test:
+    // test/lichess-chapter.test.js. Hier zählt nur, dass es ohne Kapitel-Id im Pfad nicht geschieht.
+    lichessChapterRef,
+    fetchLichessChapter: async (ref) => { ruf.kapitel.push(ref); return null; },
+    getGameMoves: () => [],
   };
   const namen = Object.keys(stubs);
   const fn = new Function(...namen, GET_GAME_META + '\nreturn getGameMeta;');
@@ -83,6 +88,7 @@ test('getGameMeta auf dem Analysebrett: keine externalId, kein Export-Abruf', as
     assert.strictEqual(meta.externalId, null, pfad);
     assert.strictEqual(meta.source, 'lichess');
     assert.deepStrictEqual(ruf.lichess, [], pfad + ': kein Abruf der Export-API für eine Nicht-Partie');
+    assert.deepStrictEqual(ruf.kapitel, [], pfad + ': ohne Kapitel-Id im Pfad kein Kapitel-Abruf');
   }
 });
 
@@ -91,4 +97,5 @@ test('getGameMeta auf einer echten Partie: Id aus der Adresse, Export-API wird g
   const meta = await getGameMeta();
   assert.strictEqual(meta.externalId, 'AbCd1234');
   assert.deepStrictEqual(ruf.lichess, ['AbCd1234']);
+  assert.deepStrictEqual(ruf.kapitel, [], 'eine echte Partie fragt kein Kapitel ab');
 });
