@@ -30,6 +30,9 @@ test('echte Partie-Adressen liefern die achtstellige Partie-Id', () => {
     '/Xy12Ab9Q': 'Xy12Ab9Q',
     '/abcdefgh1234': 'abcdefgh',        // Sicht eines Spielers: Id + vier Zeichen Spieler-Anhang
     '/abcdefgh1234/black': 'abcdefgh',
+    '/game/abcdefgh': 'abcdefgh',       // neue Adresse seit Dezember 2026 (Prod-Partie 3120)
+    '/game/jod5CT1N/white': 'jod5CT1N',
+    '/game/abcdefgh1234/black': 'abcdefgh',
   };
   for (const [pfad, id] of Object.entries(faelle)) {
     assert.strictEqual(lichessGameId(pfad), id, pfad);
@@ -49,6 +52,7 @@ test('Analysebrett, Übertragungen, Studien und andere Seiten haben keine Partie
     '/abcdefg',                            // sieben Zeichen
     '/abcdefghi',                          // neun Zeichen (weder Id noch Id + Spieler)
     '/abcdefgh/edit', '/abcdefgh/white/x', '/@/kahalm', '/tv', '/embed/game/abcdefgh',
+    '/game/analysis', '/game/export/abcdefgh', '/game/abcdefg',
   ];
   for (const pfad of keine) {
     assert.strictEqual(lichessGameId(pfad), null, String(pfad));

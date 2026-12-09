@@ -155,8 +155,10 @@ function chessableSearchUrl(fen) {
 // auf dem Analysebrett also „analysis", auf `/broadcast/…` „broadcas" — und RookHub legte alle dort
 // gespeicherten Partien eines Nutzers auf EINEN Datensatz (Dedup über User, Quelle, externalId).
 // Keine Partie-Adresse → null (jede Speicherung wird eine eigene Partie).
+// Seit Dezember 2026 zeigt lichess Partien auch unter `/game/<id8>[/white|/black]` — bis v1.75.0 ergab das null, getGameMeta
+// holte keinen Export, und RookHub bekam „*", keine Elo und den Seitentitel als Namen (Prod-Partie 3120, 09.12.2026).
 function lichessGameId(pathname) {
-  const m = String(pathname || '').match(/^\/([A-Za-z0-9]{8})([A-Za-z0-9]{4})?(?:\/(?:white|black))?\/?$/);
+  const m = String(pathname || '').match(/^\/(?:game\/)?([A-Za-z0-9]{8})([A-Za-z0-9]{4})?(?:\/(?:white|black))?\/?$/);
   if (!m) return null;
   // Die Liste steht in der Funktion, nicht auf oberster Ebene: die Lib wird auch per executeScript
   // nachgeladen, und ein zweites `const` im selben Scope wäre ein Fehler.

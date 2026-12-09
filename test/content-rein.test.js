@@ -84,6 +84,9 @@ test('splitNameElo + parsePlayersFromMeta: og:title vor document.title, Elo in K
     { white: 'Alice', black: 'Bob', whiteElo: 1500, blackElo: 1620 });
   assert.deepStrictEqual(meta('Carla – Dora • lichess.org', null).parsePlayersFromMeta(),
     { white: 'Carla', black: 'Dora', whiteElo: null, blackElo: null });
+  // lichess stellt die Partieart voran (Prod-Partie 3120: „Rapid Chess • kahalm" als Weiß).
+  assert.deepStrictEqual(meta('egal', 'Rapid Chess • kahalm vs albert_rus').parsePlayersFromMeta(),
+    { white: 'kahalm', black: 'albert_rus', whiteElo: null, blackElo: null });
   assert.deepStrictEqual(meta('Nur ein Titel', null).parsePlayersFromMeta(),
     { white: null, black: null, whiteElo: null, blackElo: null });
 });

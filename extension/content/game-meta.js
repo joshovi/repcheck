@@ -48,7 +48,8 @@
       const t = (og && og.content) || document.title || '';
       const m = t.match(/(.+?)\s+(?:vs\.?|–|-)\s+(.+?)(?:\s+(?:in|•|\||,)|$)/i);
       if (m) {
-        const w = splitNameElo(m[1]);
+        // lichess stellt die Partieart voran („Rapid Chess • kahalm vs albert_rus"): der Name ist der Teil nach dem letzten „•".
+        const w = splitNameElo(m[1].replace(/^.*•\s*/, ''));
         const b = splitNameElo(m[2]);
         return { white: w.name, black: b.name, whiteElo: w.elo, blackElo: b.elo };
       }
