@@ -161,6 +161,11 @@
       } else if (err && err.notOwned) {
         failMsg = showNotOwned(bid, err.notOwned.courseName);
         setStatus(failMsg);
+      } else if (err && err.notLoggedIn) {
+        // Kein Fehler der Erweiterung: der Nutzer ist bei Chessable nicht eingeloggt. Hinweis statt Admin-Nachricht.
+        failMsg = err.message;
+        if (saved) failMsg += ' ' + t('import.unexpected.saved', { count: saved });
+        setStatus(failMsg);
       } else {
         failMsg = t('import.error', { error: (err && err.message) || err });
         if (saved) failMsg += ' ' + t('import.unexpected.saved', { count: saved });

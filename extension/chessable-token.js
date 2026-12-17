@@ -11,12 +11,16 @@
 // stattdessen ueber die LEBENSDAUER begrenzt: verschwindet der JWT aus dem
 // localStorage (Logout/Session-Ende), loescht syncToken() die Kopie hier;
 // antwortet die Chessable-API mit 401 (Bearer serverseitig tot), loescht sie
-// chessable-activity.js (clearStoredChessableToken). Früher gab es dafür einen Userscript-Spiegel
-// hat kein Pendant: er liest den JWT bei Bedarf live aus dem localStorage und
-// persistiert nie eine Kopie.
+// chessable-activity/course-context.js (clearStoredChessableToken).
+//
+// Fuer die eigenen Abrufe der Erweiterung liest readToken() den JWT bei Bedarf
+// live (self.RepCheckChessableToken, genutzt von course-context.js; diese Datei
+// steht im Manifest deshalb VOR chessable-activity/*.js) — ein Login im selben
+// Tab ohne Neuladen loest weder focus noch storage-Event aus.
 (function () {
   const LS_KEY = 'chessable.web.production.JWT';
   let lastStored = null;
+  let kopieBestaetigt = false; // die Ablage von lastStored ist durch — erst dann sagt eine fehlende Kopie etwas aus
   let geraeumt = false; // Logout schon verarbeitet — remove nicht bei jedem Fokus wiederholen
 
   // Der Wert kann roh ("eyJ…"), als JSON-String ("\"eyJ…\"") oder als JSON-
@@ -38,12 +42,14 @@
     return v || null;
   }
 
+  // Gleicht die Kopie mit dem localStorage ab. Liefert den aktuellen Token, null = ausgeloggt, undefined =
+  // localStorage nicht lesbar (Zustand unbekannt).
   function syncToken() {
     let raw;
     try {
       raw = window.localStorage.getItem(LS_KEY);
     } catch (e) {
-      return; // localStorage evtl. blockiert — Zustand unbekannt, nichts raeumen
+      return undefined; // localStorage evtl. blockiert — Zustand unbekannt, nichts raeumen
     }
     const token = extractJwt(raw);
     if (!token) {
@@ -55,11 +61,12 @@
         lastStored = null;
         try { chrome.storage.local.remove('chessableToken'); } catch (e) { /* storage nicht verfuegbar — ignorieren */ }
       }
-      return;
+      return null;
     }
     geraeumt = false;
-    if (token === lastStored) return;
+    if (token === lastStored) return token;
     lastStored = token;
+    kopieBestaetigt = false;
     try {
       chrome.storage.local.set({
         chessableToken: {
@@ -67,9 +74,31 @@
           capturedAt: Date.now(),
           origin: location.origin,
         },
-      });
-    } catch (e) { /* storage nicht verfuegbar — ignorieren */ }
+      }, () => { if (lastStored === token) kopieBestaetigt = true; });
+    } catch (e) { kopieBestaetigt = true; /* storage nicht verfuegbar: readToken() liefert dann wie bisher nichts */ }
+    return token;
   }
+
+  function readCopy() {
+    return new Promise((resolve) => {
+      try {
+        chrome.storage.local.get('chessableToken', (r) =>
+          resolve((r && r.chessableToken && r.chessableToken.token) || null));
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  // Token fuer einen Chessable-Abruf, null = keiner. Es gilt der Stand im localStorage; die Kopie ersetzt ihn nur,
+  // wenn er nicht lesbar ist. Fehlt die Kopie, obwohl dieser Tab genau diesen Token schon abgelegt hatte, dann hat
+  // ihn ein 401 (hier oder in einem anderen Tab) entwertet: nicht weiter damit bei Chessable anfragen, bis ein neuer
+  // Token da ist oder die Seite neu laedt.
+  async function readToken() {
+    const token = syncToken();
+    if (token === undefined) return readCopy();
+    if (!token || !kopieBestaetigt) return token;
+    return (await readCopy()) ? token : null;
+  }
+  self.RepCheckChessableToken = { readToken };
 
   // Initial + bei Tab-Fokus/Sichtbarkeit erneut pruefen (Token erscheint erst
   // nach Login bzw. kann rotieren).

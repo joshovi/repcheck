@@ -54,7 +54,11 @@
   // same-origin Chessable-Fetch (V2 aktiv) — gleiche Rezeptur wie fetchCourseNameMap (Bearer, credentials).
   async function chessableGet(path) {
     const token = await readChessableToken();
-    if (!token) throw new Error(t('err.noChessableToken'));
+    if (!token) {
+      const err = new Error(t('err.noChessableToken'));
+      err.notLoggedIn = true;   // „Kurs holen": Hinweis an den Nutzer, keine Meldung an RookHub
+      throw err;
+    }
     const uid = decodeUid(token);
     if (!uid) throw new Error(t('err.chessableTokenNoUid'));
     const sep = path.includes('?') ? '&' : '?';

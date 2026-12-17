@@ -22,15 +22,17 @@ const lies = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const LS_KEY = 'chessable.web.production.JWT';
 
 // ─── chessable-token.js in der Sandbox starten ──────────────────────────────
-function starteTokenScript(initialToken) {
+// kopie: was schon in chrome.storage.local liegt; gesperrt: localStorage wirft beim Lesen.
+function starteTokenScript(initialToken, { kopie = null, gesperrt = false } = {}) {
   const ls = new Map();
+  const store = kopie ? { chessableToken: { token: kopie } } : {};
   if (initialToken != null) ls.set(LS_KEY, initialToken);
   const calls = { set: [], remove: [] };
   const handlers = { window: {}, document: {} };
   const merke = (ziel) => (ev, fn) => { (handlers[ziel][ev] || (handlers[ziel][ev] = [])).push(fn); };
   const sandbox = {
     window: {
-      localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null) },
+      localStorage: { getItem: (k) => { if (gesperrt) throw new Error('gesperrt'); return ls.has(k) ? ls.get(k) : null; } },
       addEventListener: merke('window'),
     },
     document: {
@@ -39,14 +41,21 @@ function starteTokenScript(initialToken) {
     },
     location: { origin: 'https://www.chessable.com' },
     chrome: { storage: { local: {
-      set: (obj) => calls.set.push(obj),
-      remove: (key) => calls.remove.push(key),
+      get: (key, cb) => cb(key in store ? { [key]: store[key] } : {}),
+      set: (obj, cb) => { calls.set.push(obj); Object.assign(store, obj); if (cb) cb(); },
+      remove: (key) => { calls.remove.push(key); delete store[key]; },
     } } },
   };
+  sandbox.self = sandbox.window;
   vm.createContext(sandbox);
   vm.runInContext(lies('extension/chessable-token.js'), sandbox);
   const feuere = (ziel, ev, arg) => (handlers[ziel][ev] || []).forEach((fn) => fn(arg));
-  return { ls, calls, feuere };
+  // Der Leser, den die Abrufe wirklich benutzen: readChessableToken aus course-context.js ueber chessable-token.js.
+  const { finde } = require('./helpers/quelle.js');
+  const { lies: liesToken, verwirf } = new Function('self', 'chrome',
+    finde('function readChessableToken', 'async function fetchCourseNameMap')
+    + '\nreturn { lies: readChessableToken, verwirf: clearStoredChessableToken };')(sandbox.window, sandbox.chrome);
+  return { ls, calls, feuere, store, liesToken, verwirf };
 }
 
 test('chessable-token: Login-Token landet in chrome.storage.local', () => {
@@ -92,6 +101,56 @@ test('chessable-token: frischer Load im ausgeloggten Zustand raeumt eine Altkopi
   const { calls } = starteTokenScript(null);
   assert.deepStrictEqual(calls.remove, ['chessableToken']);
   assert.strictEqual(calls.set.length, 0);
+});
+
+// ─── Lesen bei Bedarf (readToken) ───────────────────────────────────────────
+test('readToken: Login im selben Tab ohne Fokuswechsel wird erkannt, die Kopie zieht nach', async () => {
+  const { ls, store, liesToken } = starteTokenScript(null);
+  assert.strictEqual(await liesToken(), null);
+  ls.set(LS_KEY, JSON.stringify({ token: 'eyJneu' }));
+  assert.strictEqual(await liesToken(), 'eyJneu');
+  assert.strictEqual(store.chessableToken.token, 'eyJneu');
+});
+
+test('readToken: ausgeloggt trotz alter Kopie ergibt keinen Token', async () => {
+  const { ls, store, liesToken } = starteTokenScript('eyJalt');
+  assert.strictEqual(await liesToken(), 'eyJalt');
+  ls.delete(LS_KEY);
+  store.chessableToken = { token: 'eyJalt' };
+  assert.strictEqual(await liesToken(), null);
+  // Auch wenn das Loeschen schon gelaufen ist und danach wieder eine Kopie auftaucht.
+  store.chessableToken = { token: 'eyJalt' };
+  assert.strictEqual(await liesToken(), null);
+});
+
+test('readToken: localStorage nicht lesbar — Rueckfall auf die Kopie, nichts geloescht', async () => {
+  const mit = starteTokenScript(null, { kopie: 'eyJkopie', gesperrt: true });
+  assert.strictEqual(await mit.liesToken(), 'eyJkopie');
+  assert.deepStrictEqual(mit.calls.remove, []);
+  assert.strictEqual(await starteTokenScript(null, { gesperrt: true }).liesToken(), null);
+});
+
+test('readToken: nach einem 401 wird derselbe Token nicht weiter benutzt, ein neuer schon', async () => {
+  const { ls, calls, feuere, liesToken, verwirf } = starteTokenScript('eyJtot');
+  assert.strictEqual(await liesToken(), 'eyJtot');
+  verwirf();
+  assert.strictEqual(await liesToken(), null);
+  feuere('window', 'focus');
+  assert.strictEqual(await liesToken(), null);
+  assert.strictEqual(calls.set.length, 1, 'toter Token wurde wieder abgelegt');
+  ls.set(LS_KEY, 'eyJneu');
+  assert.strictEqual(await liesToken(), 'eyJneu');
+});
+
+test('chessableGet ohne Token: Fehler traegt notLoggedIn, kein Abruf', async () => {
+  const { helfer, crawlGet } = activityAusschnitte();
+  let fetches = 0;
+  const chessableGet = new Function(
+    'readChessableToken', 'decodeUid', 't', 'setStatus', 'sleep', 'fetch', 'chrome',
+    helfer + '\n' + crawlGet + '\nreturn chessableGet;')(
+    async () => null, () => '42', (k) => k, () => {}, async () => {}, async () => { fetches++; }, stubChrome([]));
+  await assert.rejects(() => chessableGet('getCourse'), (e) => e.notLoggedIn === true && e.message === 'err.noChessableToken');
+  assert.strictEqual(fetches, 0);
 });
 
 // ─── 401-Pfad in chessable-activity.js ──────────────────────────────────────
@@ -142,7 +201,7 @@ test('chessable-activity: 401 beim Kurs-Holen (chessableGet) loescht den Bearer 
   const chessableGet = fabrik(
     async () => 'eyJtok', () => '42', (k) => k, () => {}, 0, async () => {},
     async () => { fetches++; return antwort401; }, stubChrome(removeCalls));
-  await assert.rejects(() => chessableGet('getCourse'), /err\.chessableHttp/);
+  await assert.rejects(() => chessableGet('getCourse'), (e) => /err\.chessableHttp/.test(e.message) && !e.notLoggedIn);
   assert.strictEqual(fetches, 1); // 401 ist nicht retrybar
   assert.deepStrictEqual(removeCalls, ['chessableToken']);
 });

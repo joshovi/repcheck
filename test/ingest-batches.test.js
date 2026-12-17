@@ -137,7 +137,7 @@ test('„Kurs holen" zählt die Kapitellisten mit und nennt verknüpfte Linien i
 const KURS = { 1: ['11', '12', '13'], 2: ['21', '22'] };
 
 // beimAnhaengen(nr, oids) läuft vor jedem ingestLiveInParts-Aufruf (nr ab 1); wirft es, scheitert dieser Anhang.
-function ladeCrawl({ target = 'repertoire', everyMs = 60000, bookEveryMs = 60000, beiGame, kurs = KURS, beimAnhaengen, beimChunk, cache = new Map() } = {}) {
+function ladeCrawl({ target = 'repertoire', everyMs = 60000, bookEveryMs = 60000, beiKurs, beiGame, kurs = KURS, beimAnhaengen, beimChunk, cache = new Map() } = {}) {
   const crawlBlock = finde('  async function crawlAndImport(', '  // ─── Export');
   const log = { ablauf: [], status: [], angehaengt: [], unerwartet: [], chunks: 0, anhaengen: 0, teile: [], abrufe: [], berichte: [], geerntet: [] };
   let api;
@@ -151,6 +151,7 @@ function ladeCrawl({ target = 'repertoire', everyMs = 60000, bookEveryMs = 60000
     cap: { bid: null, courseText: null, lists: {}, games: {}, oidToLid: {} },
     chessableGetChecked: async (p) => {
       log.abrufe.push(p.split('?')[0]);
+      if (p.startsWith('getCourse') && beiKurs) beiKurs();
       if (p.startsWith('getCourse')) return JSON.stringify({ course: { data: Object.keys(kurs).map((id) => ({ id: Number(id) })) } });
       if (p.startsWith('getList')) {
         const lid = /lid=(\d+)/.exec(p)[1];
@@ -412,4 +413,25 @@ test('Abbruch-Bericht: Stopp und unerwartete Antwort erzeugen keinen zusätzlich
   await unerwartet.crawl();
   assert.deepStrictEqual(unerwartet.log.berichte, []);
   assert.strictEqual(unerwartet.log.unerwartet.length, 1);
+});
+
+// Anlass 17.12.2026: „No Chessable token" eines nicht eingeloggten Nutzers ging als Admin-Nachricht an RookHub.
+for (const target of ['repertoire', 'book']) {
+  test(`Kurs holen (${target}) ohne Chessable-Login: Hinweis an den Nutzer, keine Meldung`, async () => {
+    const { crawl, log } = ladeCrawl({ target, beiKurs: () => { throw Object.assign(new Error('bitte einloggen'), { notLoggedIn: true }); } });
+    await crawl();
+    assert.strictEqual(log.status[log.status.length - 1], 'bitte einloggen');
+    assert.deepStrictEqual(log.berichte, []);
+    assert.deepStrictEqual(log.unerwartet, []);
+  });
+}
+
+test('Kurs holen: andere Fehler in derselben Phase (auch HTTP 401) werden weiter gemeldet', async () => {
+  for (const text of ['Chessable HTTP 401', 'No Chessable token']) {   // erkannt wird das Feld, nicht der Text
+    const { crawl, log } = ladeCrawl({ beiKurs: () => { throw new Error(text); } });
+    await crawl();
+    assert.strictEqual(log.berichte.length, 1);
+    assert.strictEqual(log.berichte[0].phase, 'structure');
+    assert.strictEqual(log.berichte[0].message, text);
+  }
 });

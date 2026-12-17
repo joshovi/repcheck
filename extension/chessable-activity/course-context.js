@@ -112,8 +112,8 @@
   // ---- Autoritativer Kursname über den Chessable-Bearer ----
   //
   // Der DOM/React-Fiber liefert im Practice-/Learn-Modus oft nur Modus-Labels statt des
-  // echten Kurstitels. chessable-token.js legt den eingeloggten Chessable-JWT in
-  // chrome.storage.local (`chessableToken`) ab; damit fragen wir Chessables eigene
+  // echten Kurstitels. chessable-token.js liest den eingeloggten Chessable-JWT aus dem
+  // localStorage der Seite; damit fragen wir Chessables eigene
   // getHomeData-API ab (same-origin auf chessable.com → keine CORS-/Cloudflare-Hürde,
   // genau wie die Chessable-SPA selbst) und bauen eine autoritative bid→Name-Karte.
   // Der Token verlässt den Browser nicht — die Anfrage geht an chessable.com.
@@ -129,19 +129,15 @@
       ? CourseNames.decodeChessableUid(token) : null;
   }
 
+  // Aktueller Token oder null (ausgeloggt bzw. nach einem 401 entwertet) — Regeln in chessable-token.js (readToken).
   function readChessableToken() {
-    return new Promise((resolve) => {
-      try {
-        chrome.storage.local.get('chessableToken', (r) =>
-          resolve((r && r.chessableToken && r.chessableToken.token) || null));
-      } catch (e) { resolve(null); }
-    });
+    return self.RepCheckChessableToken.readToken();
   }
 
   // 401 von der Chessable-API = der Bearer ist serverseitig tot (Logout/Ablauf):
   // die in chrome.storage.local liegende Kopie loeschen, damit sie den Logout
-  // nicht ueberlebt. Nach erneutem Login legt chessable-token.js automatisch
-  // den frischen Token nach (Load/Fokus/storage-Event).
+  // nicht ueberlebt und readToken() denselben Token nicht weiter benutzt. Nach erneutem Login
+  // legt chessable-token.js automatisch den frischen Token nach (Load/Fokus/storage-Event/naechster Abruf).
   function clearStoredChessableToken() {
     try { chrome.storage.local.remove('chessableToken'); } catch (e) { /* storage nicht verfuegbar — ignorieren */ }
   }
