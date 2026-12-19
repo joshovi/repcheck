@@ -52,6 +52,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 | `lib/site-adapters.js` | `self.RepCheckSiteAdapters` | Site-Adapter chess.com/lichess (`ADAPTERS`, `chessComMoveList`, `LICHESS_FIGURINES`), nur vor `content.js` geladen (Z37); siehe „Site-Adapter" |
 | `lib/fen-extract.js` | `self.RepCheckFenExtract` | FEN der angezeigten Chessable-Stellung (React-Fiber > cm-chessboard > chessground), nur in der MAIN-World vor `chessable-fen.js` (Z38); Golden `test/chessable-fen-extract.test.js` |
 | `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`; Test `test/chessiverse-course.test.js` |
+| `lib/chesscom-course.js` | `self.RepCheckChesscomCourse` | chess.com-Kurse (v1.77.0): `courseFromPath`, `classifyRpc`, `readAccessToken`, `learningSessionIdFor` (Sitzungs-Id wie die Seite), `parseSession`, `commentText` (Kommentarbausteine C/M/S/V), `trainingToGame` (Variante → PGN), `mergeCoursePgn`/`variationIdsInPgn`, `checkRpcResponse`, `runCrawl` (geschützter Abruf-Lauf); Test `test/chesscom-course.test.js` |
 
 Eine Lib wird als eigenes Content-Script VOR ihren Konsumenten geladen (Manifest
 `content_scripts`) — das ist die EINZIGE Stelle, an der sie eingetragen wird. Das Popup lädt in
@@ -156,6 +157,39 @@ Endpunkte: `~/claude/chessiverse-mitschnitt/NOTIZEN.md` (nicht im Repo).
   „Kurs/Buch" — chessiverse-Kurse sind Repertoires. Erfolg setzt `rcCourseFetched` (Einführung).
 - **Offen**: Stellungsprüfung über `POST positions/lookup` (in welchem eigenen chessiverse-Kurs steht diese Stellung?) ist
   bewusst nicht gebaut — der Aufruf ist ein POST an chessiverse.
+
+## chess.com-Kurse → RookHub-Repertoire (v1.77.0, Extension-only)
+
+Wunsch 19.12.2026 („chess.com und chessable sind gleiche Firma — was bei einem geht, wird beim zweiten auch gehen", mit
+Massenholen). Mitschnitt und Endpunkte: `~/claude/chessiverse-mitschnitt/CHESSCOM-KURSE.md` (nicht im Repo).
+
+- **Welten**: (1) MAIN, `document_start`, `https://www.chess.com/courses/*`: `chesscom-course-capture.js` hängt sich vor
+  die Seite in `window.fetch` und reicht NUR den Antworttext von `GetCourseLearningSession`/`GetCourseTrainingForLearning`
+  per postMessage weiter (keine Header, kein Token). (2) isoliert, gleiche Adressen: `lib/chessable-crawl.js`,
+  `lib/rookhub-client.js`, `lib/chesscom-course.js`, `chesscom-course-activity.js` (Guard `__repcheckChesscomCourse`).
+  **chess.min.js und lib/i18n.js stehen NICHT in diesem Eintrag** — der `www.chess.com/*`-Eintrag davor lädt sie in
+  dieselbe isolierte Welt, und i18n zweimal wirft (Top-Level-`const`). Das Popup lädt in alten Tabs deshalb erst diese
+  beiden (nur wenn sie fehlen), dann `manifestScripts('chesscom-course-activity.js')`.
+- **Abruf** (Connect-RPC `POST /service/courses/rpc/chesscom.courses.v1.CoursesTrainingService/<Methode>`, same-origin, Cookies
+  + `Authorization: Bearer` aus localStorage `CoursesAuthenticationAccessToken` — ohne JWT antwortet chess.com 500
+  „User not found"). Die `learningSessionId` bildet die Seite selbst aus `COURSES_SESSION` (SHA-1 über
+  `<kurs>:<anker>`, Anker 4 h gültig); RepCheck rechnet sie nach und schreibt nie in den Speicher der Seite.
+- **Nur freigeschaltete Varianten**: `accessType` muss `…FULL_ACCESS` sein, `…INFORMATIONAL` bleibt draußen. Für
+  „Vorschau"-Varianten ruft die Seite vor dem Training ein „Vorschau beanspruchen" auf — ein schreibender Aufruf, den
+  RepCheck NICHT macht. Was die Seite selbst geladen hat (Mitschnitt), zählt trotzdem.
+- **Schutz wie bei Chessable** (`runCrawl`): Pause aus `crawlDelay` (live), 429/5xx mit Retry-After bzw. Backoff
+  6/12/24/30 s, jede Antwort durch `checkRpcResponse` (auth → „neu laden", kein Alarm; challenge = Cloudflare-Prüfseite,
+  wird nie gelöst; http/json/error/shape). Unerwartet → `rcChesscomCrawlAlert` + Karte mit Discord-Link + `POST
+  /api/extension/course-import/unexpected-response` (RookHub ≥ 1.169.0, Endpunkt-Liste wortgleich in
+  `ExtensionController.ExternalUnexpectedEndpoints` und `RPC_METHODS`). Bannrisiko-Box mit Kursnamen JEDES Mal (kein
+  „nicht mehr zeigen"), nach einem Alarm mit Rückfrage. Inkrementell: `GET /api/extension/course-import` liefert den
+  gespeicherten Stand, `[ChesscomVariationId]` je Partie ist die Identität; alle 10 Varianten und bei jedem Abbruch wird
+  gesichert (`POST course-import` mit dem zusammengeführten PGN, Datei `chesscom-<kurs>.pgn`).
+- **PGN**: eine Partie je Variante, White = Kapitel, Black = Variante, Round = Position im Kurs. Kommentare aus
+  `postComment` (V-Blöcke nach Text in runden Klammern, als Freitext — keine PGN-Varianten), NAGs als `$n`. Die
+  `alternativeMoves` bleiben bewusst draußen: sie sind keine Empfehlung des Autors und würden Abweichungen als
+  „im Repertoire" werten.
+- **Offen**: ein Abbruch ohne chess.com-Anteil (RookHub weg, Netz) geht nicht an RookHub (bei Chessable `crawl-error`).
 
 ## Einführung für neue Nutzer (v1.59.0, Extension-only)
 
@@ -614,6 +648,9 @@ extension/
 ├── popup-share.js      # Popup: Sharebar (Link zur aktuellen Line) — Z39
 ├── chessiverse-activity.js # Content-Script (isoliert) auf chessiverse.com: „Kurs holen“ → POST /api/extension/course-import (v1.76.0, siehe Abschnitt „chessiverse.com“)
 ├── popup-chessiverse.js # Popup: „Kurs nach RookHub holen“ auf chessiverse.com
+├── chesscom-course-activity.js # Content-Script (isoliert) auf www.chess.com/courses: „Kurs holen“/Mitschnitt → RookHub (v1.77.0, Abschnitt „chess.com-Kurse“)
+├── chesscom-course-capture.js  # Content-Script (MAIN, document_start): Kurs-RPC-Antworten der Seite mitlesen
+├── popup-chesscom-course.js    # Popup: chess.com-Kurs holen, Stopp, Mitschnitt, Hinweis
 ├── popup-import.js     # Popup: RookHub-Import auf chessable.com (Kurs holen, Bannrisiko-Box, Mitschnitt, Fortschritt), pollt rc-import — Z39
 ├── popup.html / .js    # Toolbar-Button: Repertoire-Status (nur RookHub: die IndexedDB des Seiten-Origins ist im Popup leer, der tote Lese-Pfad ist seit v1.68.13 weg) + „Chessable-Token kopieren" + Sharebar + RookHub-Import (Browser) auf chessable.com [Ziel/Crawl/Mitschnitt/Live/Fortschritt, pollt chessable-activity.js per rc-import; Extension-only] + Chessable-Button-Einstellungen [chrome.storage.local `chessableButtons`, pro Button ein-/ausblendbar]. „Einstellungen"-Knopf klappt seit v1.55.0 IMMER die Popup-Einstellungen auf (`#settings-box`): RookHub-Verbindung [1-Klick-Verbinden + Rückfall „Token von Hand"] + Chessable-Buttons + Kurs-holen-Pause [`crawlDelay`, nur nach oben] + auf chess.com/lichess zusätzlich „Ordner / PGN auf der Seite…" → In-Page-Panel (openSettings)
 ├── icons/              # 16/48/128 PNG

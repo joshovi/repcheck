@@ -50,6 +50,7 @@
   "[\"storage.set\",[\"rookhubConfig\"]]",
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
+  "[\"tabs.query\"]",
   "[\"tabs.query\"]"
  ],
  "start": {
@@ -67,11 +68,19 @@
   "cb-refresh": {},
   "cb-remember": {},
   "cb-searchFen": {},
+  "cc-alert": {},
+  "cc-course": {},
+  "cc-crawl": {},
+  "cc-importcap": {},
+  "cc-progress": {},
+  "cc-status": {},
+  "cc-warn": {},
   "chessable-box": {
    "display": "none"
   },
   "chessable-import": {},
   "chessable-state": {},
+  "chesscom-course-import": {},
   "chessiverse-import": {},
   "ci-alert": {
    "display": "none"
@@ -160,11 +169,19 @@
   "cb-refresh": {},
   "cb-remember": {},
   "cb-searchFen": {},
+  "cc-alert": {},
+  "cc-course": {},
+  "cc-crawl": {},
+  "cc-importcap": {},
+  "cc-progress": {},
+  "cc-status": {},
+  "cc-warn": {},
   "chessable-box": {
    "display": "none"
   },
   "chessable-import": {},
   "chessable-state": {},
+  "chesscom-course-import": {},
   "chessiverse-import": {},
   "ci-alert": {
    "display": "none"
@@ -255,11 +272,19 @@
   "cb-refresh": {},
   "cb-remember": {},
   "cb-searchFen": {},
+  "cc-alert": {},
+  "cc-course": {},
+  "cc-crawl": {},
+  "cc-importcap": {},
+  "cc-progress": {},
+  "cc-status": {},
+  "cc-warn": {},
   "chessable-box": {
    "display": "none"
   },
   "chessable-import": {},
   "chessable-state": {},
+  "chesscom-course-import": {},
   "chessiverse-import": {},
   "ci-alert": {
    "display": "none"

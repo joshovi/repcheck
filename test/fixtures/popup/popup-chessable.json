@@ -60,6 +60,7 @@
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
+  "[\"tabs.query\"]",
   "[\"tabs.sendMessage\",\"rc-import\",\"state\"]",
   "[\"window.on\",\"unload\"]"
  ],
@@ -80,6 +81,13 @@
   "cb-refresh": {},
   "cb-remember": {},
   "cb-searchFen": {},
+  "cc-alert": {},
+  "cc-course": {},
+  "cc-crawl": {},
+  "cc-importcap": {},
+  "cc-progress": {},
+  "cc-status": {},
+  "cc-warn": {},
   "chessable-box": {
    "display": "block"
   },
@@ -89,6 +97,7 @@
   "chessable-state": {
    "textContent": "gerade erfasst"
   },
+  "chesscom-course-import": {},
   "chessiverse-import": {},
   "ci-alert": {
    "display": "block",
@@ -213,6 +222,13 @@
   "cb-refresh": {},
   "cb-remember": {},
   "cb-searchFen": {},
+  "cc-alert": {},
+  "cc-course": {},
+  "cc-crawl": {},
+  "cc-importcap": {},
+  "cc-progress": {},
+  "cc-status": {},
+  "cc-warn": {},
   "chessable-box": {
    "display": "block"
   },
@@ -222,6 +238,7 @@
   "chessable-state": {
    "textContent": "upravo zabilježen"
   },
+  "chesscom-course-import": {},
   "chessiverse-import": {},
   "ci-alert": {
    "display": "block",
@@ -346,6 +363,13 @@
   "cb-refresh": {},
   "cb-remember": {},
   "cb-searchFen": {},
+  "cc-alert": {},
+  "cc-course": {},
+  "cc-crawl": {},
+  "cc-importcap": {},
+  "cc-progress": {},
+  "cc-status": {},
+  "cc-warn": {},
   "chessable-box": {
    "display": "block"
   },
@@ -355,6 +379,7 @@
   "chessable-state": {
    "textContent": "upravo zabilježen"
   },
+  "chesscom-course-import": {},
   "chessiverse-import": {},
   "ci-alert": {
    "display": "block",
