@@ -101,17 +101,12 @@
   "storage.onChanged.addListener"
  ],
  [
-  "storage.get",
-  "rookhubConfig"
- ],
- [
   "storage.onChanged.addListener"
  ],
  [
   "storage.get",
   [
-   "rcButtonsNotice",
-   "rookhubConfig"
+   "rcButtonsNotice"
   ]
  ],
  [
@@ -148,21 +143,8 @@
   "chessableToken"
  ],
  [
-  "el.on",
-  "BUTTON",
-  "click"
- ],
- [
-  "el.on",
-  "BUTTON",
-  "click"
- ],
- [
   "karten",
-  [
-   "repcheck-banners",
-   "repcheck-connect-prompt"
-  ]
+  []
  ],
  [
   "--- takt",
@@ -177,8 +159,6 @@
  ],
  [
   "karten",
-  [
-   "repcheck-banners"
-  ]
+  []
  ]
 ]

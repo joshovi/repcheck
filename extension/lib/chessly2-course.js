@@ -1,0 +1,486 @@
+// chessly.com (Chessly 2.0, mit Abo, v1.81.0): Kurs-Id aus der Adresse, Erkennen der API-Antworten, Kursverzeichnis und
+// Kursstruktur lesen, FEN-Kantengraph + FEN-Kommentare einer Study → PGN und die Prüfung jeder Antwort beim „Kurs holen".
+// Reine Helfer ohne DOM/Netz (Node-getestet, test/chessly2-course.test.js); das Content-Script chessly2-activity.js holt die
+// Daten und spricht mit RookHub. Zusammenführen mit dem RookHub-Stand, Kommentar-Markierungen und Linien-Schlüssel kommen aus
+// lib/chessly-course.js (old.chessly.com) — dieselbe RookHub-Quelle 'chessly', dieselben Kopfzeilen (ChesslyLessonId = Study-Id).
+//
+// Mitschnitt 19.12.2026 (~/claude/chessiverse-mitschnitt/CHESSLY.md, Abschnitt „chessly.com (Chessly 2.0) mit Abo"):
+// - API https://cag.chessly.com/beta, Anmeldung nur über das HttpOnly-Session-Cookie der Seite (credentials: 'include').
+// - GET /users/current/access → { mode: 'subscription' | 'free-tile', canClaim, freeTile }.
+// - GET /openings/courses → [{ id, name, shortName, description, color, imageUrl, tags, createdAt }] (55 mit Abo).
+// - GET /openings/courses/<kurs> → Kurs-Metadaten ({ id, name, … }).
+// - GET /openings/courses/<kurs>/tree → chapters[] { id, name, index, studies[] { id, name, index, tiles[] { id, kind, index } } }.
+// - GET /openings/courses/studies/<study>/moves → { FEN vor dem Zug: [{ fen, san, nextFen, variationId, variationIndex }] }:
+//   je Variante eine eigene Kante (auch bei gleichem Zug), Verzweigung = gleicher Schlüssel mit verschiedenem san.
+// - GET /openings/courses/studies/<study>/comments → { FEN nach dem Zug: [{ text, arrows, highlights: { threats, opportunities } }] }.
+// NIE schreibend: /progress/…-POSTs (Drill-/Video-/Review-Fortschritt), tiles/<id>/claim.
+//
+// PGN-Form (wie old.chessly/chessiverse): EINE Partie je Variante der Study (die Seite zeigt sie als „Variation n") —
+// [Black] = Kapitel, [White] = Study · Variation n, [Round] = Study-Position.Variante, [ChesslyLessonId] = Study-Id,
+// [ChesslyLine] = variationIndex, [ChesslyVariationId]. Kommentare über die FEN nach dem Zug; Markierungen als [%csl]/[%cal].
+// Musterpartien (Kapitel/Study „Model Game(s)", falls es sie gibt): EINE Partie je Study mit Nebenlinien als PGN-Varianten.
+
+(function (root) {
+  'use strict';
+
+  const Ly = root.RepCheckChessly || (typeof require === 'function' ? require('./chessly-course.js') : null);
+
+  const API_ORIGIN = 'https://cag.chessly.com';
+  const API_BASE = API_ORIGIN + '/beta';
+  const SITE_ORIGIN = 'https://chessly.com';
+  const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const ID_TAG = 'ChesslyLessonId';
+  const LINE_TAG = 'ChesslyLine';
+  const VAR_TAG = 'ChesslyVariationId';
+  const MODEL_CHAPTER = 'Model Games';
+  const MAX_LINES = 1000;
+  // Dieselben Endpunkt-Namen wie old.chessly (RookHub: ExtensionController.ExternalUnexpectedEndpoints) — keine RookHub-Änderung:
+  // Zugang/Verzeichnis → ChesslyLicenses, Kursstruktur → ChesslyCourse, Züge/Kommentare einer Study → ChesslyLesson.
+  const ENDPOINTS = Object.freeze({ access: 'ChesslyLicenses', catalog: 'ChesslyLicenses', course: 'ChesslyCourse',
+    tree: 'ChesslyCourse', moves: 'ChesslyLesson', comments: 'ChesslyLesson', study: 'ChesslyLesson' });
+
+  const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+  const PATH_RE = new RegExp('^/courses/(' + UUID + ')(?:[/?#]|$)');
+  const UUID_RE = new RegExp('^' + UUID + '$');
+  const TREE_RE = new RegExp('^/beta/openings/courses/(' + UUID + ')/tree$');
+  const COURSE_RE = new RegExp('^/beta/openings/courses/(' + UUID + ')$');
+  const MOVES_RE = new RegExp('^/beta/openings/courses/studies/(' + UUID + ')/moves$');
+  const COMMENTS_RE = new RegExp('^/beta/openings/courses/studies/(' + UUID + ')/comments$');
+  const MODEL_RE = /\bmodel\s+games?\b/i;
+
+  function lower(s) { return String(s).toLowerCase(); }
+  function isUuid(s) { return UUID_RE.test(String(s || '')); }
+  function nameOf(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function parseJson(x) {
+    if (x && typeof x === 'object') return x;
+    try { return JSON.parse(String(x)); } catch (e) { return null; }
+  }
+
+  /** Kurs-Id aus dem Pfad einer chessly.com-Seite (/courses/<uuid>…), klein; sonst null. */
+  function courseFromPath(pathname) {
+    const m = PATH_RE.exec(String(pathname || ''));
+    return m ? lower(m[1]) : null;
+  }
+
+  function splitUrl(url) {
+    const m = /^(https?:\/\/[^/?#]+)?([^?#]*)/.exec(String(url || ''));
+    return { origin: m && m[1] ? lower(m[1]) : '', path: m ? m[2].replace(/\/+$/, '') : '' };
+  }
+
+  /**
+   * Art einer API-Adresse (nur cag.chessly.com/beta): { kind: 'tree'|'course', courseId } | { kind: 'moves'|'comments',
+   * studyId } | { kind: 'catalog' } | { kind: 'access' } | null.
+   */
+  function classifyUrl(url) {
+    const { origin, path } = splitUrl(url);
+    if (origin !== API_ORIGIN) return null;
+    let m;
+    if ((m = TREE_RE.exec(path))) return { kind: 'tree', courseId: lower(m[1]) };
+    if ((m = COURSE_RE.exec(path))) return { kind: 'course', courseId: lower(m[1]) };
+    if ((m = MOVES_RE.exec(path))) return { kind: 'moves', studyId: lower(m[1]) };
+    if ((m = COMMENTS_RE.exec(path))) return { kind: 'comments', studyId: lower(m[1]) };
+    if (path === '/beta/openings/courses') return { kind: 'catalog' };
+    if (path === '/beta/users/current/access') return { kind: 'access' };
+    return null;
+  }
+
+  const enc = encodeURIComponent;
+  function accessUrl() { return API_BASE + '/users/current/access'; }
+  function catalogUrl() { return API_BASE + '/openings/courses'; }
+  function courseUrl(cid) { return API_BASE + '/openings/courses/' + enc(cid); }
+  function treeUrl(cid) { return API_BASE + '/openings/courses/' + enc(cid) + '/tree'; }
+  function movesUrl(sid) { return API_BASE + '/openings/courses/studies/' + enc(sid) + '/moves'; }
+  function commentsUrl(sid) { return API_BASE + '/openings/courses/studies/' + enc(sid) + '/comments'; }
+  function siteCourseUrl(cid) { return SITE_ORIGIN + '/courses/' + cid; }
+
+  // ---- Antworten lesen ----
+
+  function listOf(j, keys) {
+    if (Array.isArray(j)) return j;
+    if (!j || typeof j !== 'object') return null;
+    for (const k of keys) if (Array.isArray(j[k])) return j[k];
+    return null;
+  }
+
+  /** Zugang: true = Abo, false = kein Abo (Free-Modus), null = Form unbekannt. */
+  function parseAccess(input) {
+    const j = parseJson(input);
+    if (!j || typeof j !== 'object' || typeof j.mode !== 'string') return null;
+    return j.mode === 'subscription';
+  }
+
+  /** Kursverzeichnis → [{ id, name }] (Reihenfolge der Seite) oder null. */
+  function parseCatalog(input) {
+    const a = listOf(parseJson(input), ['courses', 'data', 'items']);
+    if (!a) return null;
+    const out = [], seen = new Set();
+    for (const c of a) {
+      if (!c || !isUuid(c.id)) continue;
+      const id = lower(c.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, name: nameOf(c.name) || null });
+    }
+    return out;
+  }
+
+  /** Kurs-Metadaten → { id, name } oder null. */
+  function parseCourseMeta(input) {
+    const j = parseJson(input);
+    const c = j && typeof j === 'object' && !Array.isArray(j) ? (j.course && j.course.id ? j.course : j) : null;
+    if (!c || !isUuid(c.id)) return null;
+    return { id: lower(c.id), name: nameOf(c.name) || null };
+  }
+
+  function ord(x, i) { const n = Number(x && x.index); return Number.isFinite(n) ? n : i; }
+
+  /**
+   * Kursstruktur (/tree) → { chapters: [{ id, name, order }], studies: [{ id, name, chapterId, chapterName, order, pos,
+   * fetchable, model }] } in Kursreihenfolge, oder null. fetchable = nicht nur Video-Kacheln; pos = 1-basierte Stelle unter
+   * den fetchable-Studies; model = Musterpartie (Kapitel- oder Study-Name „Model Game(s)").
+   */
+  function parseTree(input) {
+    const chs = listOf(parseJson(input), ['chapters']);
+    if (!chs) return null;
+    const chapters = chs.filter((c) => c && c.id).map((c, i) => ({ c, order: ord(c, i) })).sort((a, b) => a.order - b.order);
+    const studies = [];
+    let pos = 0;
+    for (const { c, order } of chapters) {
+      const ss = (Array.isArray(c.studies) ? c.studies : []).filter((s) => s && s.id)
+        .map((s, i) => ({ s, order: ord(s, i) })).sort((a, b) => a.order - b.order);
+      for (const { s, order: so } of ss) {
+        const tiles = Array.isArray(s.tiles) ? s.tiles : null;
+        const nurVideo = !!(tiles && tiles.length && tiles.every((t) => t && String(t.kind || '').toLowerCase() === 'video'));
+        const fetchable = !nurVideo;
+        studies.push({ id: lower(s.id), name: nameOf(s.name), chapterId: lower(c.id), chapterName: nameOf(c.name), order: so,
+          pos: fetchable ? ++pos : null, fetchable, model: fetchable && (MODEL_RE.test(nameOf(c.name)) || MODEL_RE.test(nameOf(s.name))) });
+      }
+    }
+    return { chapters: chapters.map(({ c, order }) => ({ id: lower(c.id), name: nameOf(c.name), order })), studies };
+  }
+
+  function isEdgeMap(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+    return Object.keys(o).every((k) => Array.isArray(o[k]));
+  }
+
+  function shapeOf(kind) {
+    if (kind === 'access') return (o) => typeof o.mode === 'string';
+    if (kind === 'catalog') return (o) => !!parseCatalog(o);
+    if (kind === 'course') return (o) => !!parseCourseMeta(o);
+    if (kind === 'tree') return (o) => !!parseTree(o);
+    if (kind === 'moves' || kind === 'comments') return (o) => isEdgeMap(o);
+    if (kind === 'study') return (o) => isEdgeMap(o.moves) && isEdgeMap(o.comments);
+    return () => true;
+  }
+
+  /**
+   * Prüft eine Antwort ('access'|'catalog'|'course'|'tree'|'moves'|'comments'|'study'). null = in Ordnung, sonst { reason,
+   * status, message, banned, snippet } wie bei chess.com/old.chessly (checkRpcResponse aus lib/chesscom-course.js).
+   * Das Verzeichnis darf ein Array sein: es wird für die Prüfung in { courses } gelegt.
+   */
+  function checkResponse(kind, text, status, Cc, Crawl, cfMitigated) {
+    let t = text;
+    const code = status == null ? 200 : Number(status);
+    if (kind === 'catalog' && code >= 200 && code < 300) {
+      const j = parseJson(text);
+      if (Array.isArray(j)) t = JSON.stringify({ courses: j });
+    }
+    if (kind === 'tree' && code >= 200 && code < 300) {
+      const j = parseJson(text);
+      if (Array.isArray(j)) t = JSON.stringify({ chapters: j });
+    }
+    return Cc.checkRpcResponse(shapeOf(kind), t, status, Crawl, cfMitigated);
+  }
+
+  // ---- Study → PGN ----
+
+  function fenTeile(fen) {
+    const t = String(fen || '').trim().split(/\s+/).filter(Boolean);
+    if (!t.length) return START_FEN.split(' ');
+    while (t.length < 4) t.push('-');
+    if (t.length === 4) t.push('0', '1');
+    else if (t.length === 5) t.push('1');
+    return t.slice(0, 6);
+  }
+  function fen4(fen) { return fenTeile(fen).slice(0, 4).join(' '); }
+  function istGrundstellung(fen) { return fen4(fen) === fen4(START_FEN); }
+  function headerValue(v) { return String(v == null ? '' : v).replace(/[\\"]/g, (c) => '\\' + c).replace(/[\r\n]+/g, ' '); }
+  function kopfzeilen(paare) {
+    return paare.filter(([, v]) => v !== '' && v != null).map(([k, v]) => '[' + k + ' "' + headerValue(v) + '"]').join('\n');
+  }
+  function zugText(fen, san, zeigen) {
+    const t = fenTeile(fen);
+    const nr = Number(t[5]) || 1;
+    if (t[1] === 'b') return zeigen ? nr + '... ' + san : san;
+    return nr + '. ' + san;
+  }
+
+  // Pfeile: Format nie gesehen (immer null) — angenommen werden Felder-Paare als Text ('e2e4', 'e2-e4') oder Objekte
+  // { from, to, color }; rot/threat → R, sonst G. Unbekanntes fällt still weg.
+  function pfeile(arrows) {
+    const out = { Threats: [], Opportunities: [] };
+    const add = (x, rot) => {
+      let s = null;
+      if (typeof x === 'string') s = x;
+      else if (x && typeof x === 'object' && x.from && x.to) s = String(x.from) + String(x.to);
+      if (!s) return;
+      const r = rot || !!(x && typeof x === 'object' && /red|threat/i.test(String(x.color || x.kind || x.type || '')));
+      (r ? out.Threats : out.Opportunities).push(String(s).replace(/^([a-h][1-8])-?([a-h][1-8])$/i, '$1$2').replace(/^([a-h][1-8])([a-h][1-8])$/i, '$1-$2'));
+    };
+    if (Array.isArray(arrows)) arrows.forEach((x) => add(x, false));
+    else if (arrows && typeof arrows === 'object') {
+      for (const x of (Array.isArray(arrows.threats) ? arrows.threats : [])) add(x, true);
+      for (const x of (Array.isArray(arrows.opportunities) ? arrows.opportunities : [])) add(x, false);
+    }
+    return out;
+  }
+
+  /** Kommentare einer Stellung (Liste der Antwort) → Knoten in der Form von old.chessly ({ Comments: [{ Text, Arrows, Highlights }] }). */
+  function alsKnoten(liste) {
+    const Comments = [];
+    for (const c of (Array.isArray(liste) ? liste : [])) {
+      if (!c || typeof c !== 'object') continue;
+      const h = c.highlights && typeof c.highlights === 'object' ? c.highlights : {};
+      Comments.push({
+        Text: typeof c.text === 'string' ? c.text : '',
+        Arrows: pfeile(c.arrows),
+        Highlights: { Threats: Array.isArray(h.threats) ? h.threats : [], Opportunities: Array.isArray(h.opportunities) ? h.opportunities : [] },
+      });
+    }
+    return { Comments };
+  }
+
+  /**
+   * Graph einer Study: Kanten je Stellung (nach san zusammengefasst, Reihenfolge = kleinster variationIndex), Varianten
+   * (id → index), Kommentar je Stellung. Schlüssel werden genau und über die ersten vier FEN-Felder gefunden.
+   */
+  function graphOf(movesIn, commentsIn, Chess) {
+    const moves = parseJson(movesIn);
+    if (!isEdgeMap(moves)) return null;
+    const comments = parseJson(commentsIn);
+    const kAlle = new Map(), k4 = new Map();
+    for (const key of Object.keys(moves)) { kAlle.set(key, key); if (!k4.has(fen4(key))) k4.set(fen4(key), key); }
+    const find = (fen) => (kAlle.has(fen) ? fen : (k4.get(fen4(fen)) || null));
+    const komm = new Map();
+    if (comments && typeof comments === 'object' && !Array.isArray(comments)) {
+      for (const [k, v] of Object.entries(comments)) {
+        if (!Array.isArray(v) || !v.length) continue;
+        komm.set(k, v);
+        if (!komm.has('4|' + fen4(k))) komm.set('4|' + fen4(k), v);
+      }
+    }
+    const kommentar = (fen, extra) => Ly.nodeComment(alsKnoten(komm.get(fen) || komm.get('4|' + fen4(fen))), extra);
+    const ChessCtor = typeof Chess === 'function' ? Chess : null;
+    const cache = new Map();
+    function spielbar(fen, san) {
+      if (!ChessCtor) return true;
+      const k = fen + '|' + san;
+      if (cache.has(k)) return cache.get(k);
+      let ok = false;
+      try {
+        const b = new ChessCtor();
+        ok = !(typeof b.load === 'function' && !b.load(fenTeile(fen).join(' '))) && !!b.move(san, { sloppy: true });
+      } catch (e) { ok = false; }
+      cache.set(k, ok);
+      return ok;
+    }
+    const varianten = new Map();       // variationId → kleinster variationIndex
+    const ziele = new Set();
+    for (const [key, edges] of Object.entries(moves)) {
+      for (const e of edges) {
+        if (!e || typeof e.san !== 'string' || !e.san.trim() || typeof e.nextFen !== 'string') continue;
+        ziele.add(fen4(e.nextFen));
+        if (e.variationId != null) {
+          const vid = String(e.variationId);
+          const ix = Number(e.variationIndex);
+          const alt = varianten.get(vid);
+          if (alt == null || (Number.isFinite(ix) && ix < alt)) varianten.set(vid, Number.isFinite(ix) ? ix : Infinity);
+        }
+      }
+      void key;
+    }
+    function kanten(fen) {
+      const key = find(fen);
+      if (!key) return [];
+      const bySan = new Map();
+      for (const e of moves[key]) {
+        if (!e || typeof e.san !== 'string' || !e.san.trim() || typeof e.nextFen !== 'string') continue;
+        const san = e.san.trim();
+        const ix = Number.isFinite(Number(e.variationIndex)) ? Number(e.variationIndex) : Infinity;
+        const alt = bySan.get(san);
+        if (!alt) bySan.set(san, { san, nextFen: e.nextFen, ix, vids: new Set(e.variationId != null ? [String(e.variationId)] : []) });
+        else { if (ix < alt.ix) alt.ix = ix; if (e.variationId != null) alt.vids.add(String(e.variationId)); }
+      }
+      return [...bySan.values()].sort((a, b) => a.ix - b.ix);
+    }
+    // Startstellungen: Schlüssel ohne eingehende Kante, sortiert nach kleinstem variationIndex.
+    // Liegt jede Stellung auf einem Kreis (Zugwiederholung zurück zum Anfang), gilt der erste Schlüssel der Antwort als Start.
+    const mitKanten = Object.keys(moves).filter((k) => moves[k].length);
+    const frei = mitKanten.filter((k) => !ziele.has(fen4(k)));
+    const starts = (frei.length ? frei : mitKanten.slice(0, 1))
+      .map((k) => ({ k, ix: Math.min(...kanten(k).map((e) => e.ix)) })).sort((a, b) => a.ix - b.ix).map((x) => x.k);
+    return { moves, find, kanten, kommentar, spielbar, varianten, starts };
+  }
+
+  /**
+   * Study (moves + comments) → { studyId, name, kind: 'study'|'model', games: [{ lessonId, line, pgn }], moves, skipped,
+   * truncated } oder null (Antwort ohne Zugkarte).
+   * Je Variante EINE Partie: von ihrer Startstellung aus immer der Kante dieser variationId folgen (eine Stellung auf dem Weg
+   * wird nicht zweimal betreten); fehlen variationIds, je Blatt des zusammengefassten Graphen eine Partie. Gleiche
+   * Zugfolgen innerhalb der Study zählen einmal. Musterpartie (opts.model): EINE Partie mit Nebenlinien als PGN-Varianten.
+   * opts: { studyId, studyName, chapterName, courseName, courseId, pos, model, Chess }.
+   */
+  function studyToGames(movesIn, commentsIn, opts) {
+    const o = opts || {};
+    const g = graphOf(movesIn, commentsIn, o.Chess);
+    if (!g || !Ly) return null;
+    const studyId = lower(o.studyId || '');
+    const name = nameOf(o.studyName) || 'Study';
+    const res = { studyId, lessonId: studyId, name, kind: o.model ? 'model' : 'study', games: [], moves: 0, skipped: 0, truncated: false };
+    if (!g.starts.length) return res;
+    const grundKopf = () => [
+      ['Event', o.courseName || '?'],
+      ['Site', o.courseId ? siteCourseUrl(o.courseId) : ''],
+      ['Date', '????.??.??'],
+    ];
+    const setupOf = (fen) => (istGrundstellung(fen) ? [] : [['SetUp', '1'], ['FEN', fenTeile(fen).join(' ')]]);
+
+    if (o.model) {
+      const start = g.starts[0];
+      const weg = new Set([fen4(start)]);
+      const wk = g.kommentar(start);
+      const tokens = wk ? ['{ ' + wk + ' }'] : [];
+      const linie = (fen, zeigen, out) => {
+        let akt = fen, z = zeigen;
+        for (;;) {
+          const ks = g.kanten(akt).filter((k) => {
+            if (weg.has(fen4(k.nextFen))) return false;
+            if (!g.spielbar(akt, k.san)) { res.skipped++; return false; }
+            return true;
+          });
+          if (!ks.length) return;
+          const [haupt, ...neben] = ks;
+          out.push(zugText(akt, haupt.san, z)); res.moves++; z = false;
+          const hk = g.kommentar(haupt.nextFen);
+          if (hk) { out.push('{ ' + hk + ' }'); z = true; }
+          for (const v of neben) {
+            const vt = [zugText(akt, v.san, true)]; res.moves++;
+            const vk = g.kommentar(v.nextFen);
+            if (vk) vt.push('{ ' + vk + ' }');
+            weg.add(fen4(v.nextFen));
+            linie(v.nextFen, !!vk, vt);
+            out.push('(' + vt.join(' ') + ')');
+            z = true;
+          }
+          weg.add(fen4(haupt.nextFen));
+          akt = haupt.nextFen;
+        }
+      };
+      linie(start, true, tokens);
+      const kopf = grundKopf().concat([
+        ['Round', o.pos != null ? String(o.pos) : ''],
+        ['White', name], ['Black', MODEL_CHAPTER], ['Result', '*'],
+        [ID_TAG, studyId], ['ChesslyLessonType', 'ModelGame'],
+      ], setupOf(start));
+      res.games.push({ lessonId: studyId, line: 1, model: true, pgn: kopfzeilen(kopf) + '\n\n' + (tokens.length ? tokens.join(' ') + ' ' : '') + '*' });
+      return res;
+    }
+
+    // Wege sammeln: [{ start, schritte: [{ san, fen (davor), next }], index, vid }]
+    const wege = [];
+    const gehe = (start, waehle) => {
+      const schritte = [];
+      const weg = new Set([fen4(start)]);
+      let akt = start;
+      for (let n = 0; n < 2000; n++) {
+        const k = waehle(akt);
+        if (!k || weg.has(fen4(k.nextFen))) break;
+        if (!g.spielbar(akt, k.san)) { res.skipped++; break; }
+        schritte.push({ san: k.san, fen: akt, next: k.nextFen });
+        weg.add(fen4(k.nextFen));
+        akt = k.nextFen;
+      }
+      return schritte;
+    };
+    if (g.varianten.size) {
+      const vs = [...g.varianten.entries()].sort((a, b) => a[1] - b[1]);
+      for (const [vid, ix] of vs) {
+        if (wege.length >= MAX_LINES) { res.truncated = true; break; }
+        // Start der Variante: Stellung mit einer Kante dieser Variante, die keine Kante dieser Variante erreicht.
+        const eigene = Object.keys(g.moves).filter((k) => g.moves[k].some((e) => e && String(e.variationId) === vid));
+        const erreicht = new Set();
+        for (const k of eigene) for (const e of g.moves[k]) if (e && String(e.variationId) === vid && typeof e.nextFen === 'string') erreicht.add(fen4(e.nextFen));
+        const start = eigene.find((k) => !erreicht.has(fen4(k))) || eigene[0];
+        if (!start) continue;
+        const schritte = gehe(start, (fen) => {
+          const key = g.find(fen);
+          const e = key ? g.moves[key].find((x) => x && String(x.variationId) === vid && typeof x.san === 'string' && x.san.trim()) : null;
+          return e ? { san: e.san.trim(), nextFen: e.nextFen } : null;
+        });
+        if (schritte.length) wege.push({ start, schritte, index: Number.isFinite(ix) ? ix : null, vid });
+      }
+    } else {
+      // Ohne Varianten-Ids: alle Wege Wurzel → Blatt über den zusammengefassten Graphen.
+      for (const start of g.starts) {
+        const pfad = [];
+        const auf = new Set([fen4(start)]);
+        const tiefe = (fen) => {
+          if (wege.length >= MAX_LINES) { res.truncated = true; return; }
+          const ks = g.kanten(fen).filter((k) => !auf.has(fen4(k.nextFen)) && (g.spielbar(fen, k.san) || (res.skipped++, false)));
+          if (!ks.length) { if (pfad.length) wege.push({ start, schritte: pfad.slice(), index: null, vid: null }); return; }
+          for (const k of ks) {
+            pfad.push({ san: k.san, fen, next: k.nextFen }); auf.add(fen4(k.nextFen));
+            tiefe(k.nextFen);
+            pfad.pop(); auf.delete(fen4(k.nextFen));
+          }
+        };
+        tiefe(start);
+      }
+    }
+
+    const gesehen = new Set();
+    const linien = [];
+    for (const w of wege) {
+      const key = fen4(w.start) + '|' + w.schritte.map((s) => s.san).join(' ');
+      if (gesehen.has(key)) continue;
+      gesehen.add(key);
+      const wk = g.kommentar(w.start);
+      const tokens = wk ? ['{ ' + wk + ' }'] : [];
+      let zeigen = true;
+      for (const s of w.schritte) {
+        tokens.push(zugText(s.fen, s.san, zeigen)); zeigen = false;
+        const c = g.kommentar(s.next);
+        if (c) { tokens.push('{ ' + c + ' }'); zeigen = true; }
+      }
+      res.moves += w.schritte.length;
+      linien.push({ w, tokens });
+    }
+    const viele = linien.length > 1;
+    linien.forEach(({ w, tokens }, i) => {
+      const nr = w.index != null ? w.index : i + 1;
+      const kopf = grundKopf().concat([
+        ['Round', o.pos != null ? o.pos + '.' + (i + 1) : String(i + 1)],
+        ['White', viele ? name + ' · Variation ' + nr : name],
+        ['Black', nameOf(o.chapterName)], ['Result', '*'],
+        [ID_TAG, studyId], [LINE_TAG, String(i + 1)], ['ChesslyLessonType', 'Study'],
+        [VAR_TAG, w.vid || ''],
+      ], setupOf(w.start));
+      res.games.push({ lessonId: studyId, line: i + 1, model: false, pgn: kopfzeilen(kopf) + '\n\n' + (tokens.length ? tokens.join(' ') + ' ' : '') + '*' });
+    });
+    return res;
+  }
+
+  /** Repertoire-Art aus dem Kursnamen (alle Chessly-2.0-Kurse sind Eröffnungskurse, außer der Name sagt etwas anderes). */
+  function kindOf(name) { return Ly ? Ly.kindOf('', name) : 'opening'; }
+
+  const api = {
+    API_ORIGIN, API_BASE, SITE_ORIGIN, START_FEN, ID_TAG, LINE_TAG, VAR_TAG, MODEL_CHAPTER, MAX_LINES, ENDPOINTS,
+    courseFromPath, isUuid, classifyUrl, accessUrl, catalogUrl, courseUrl, treeUrl, movesUrl, commentsUrl, siteCourseUrl,
+    parseAccess, parseCatalog, parseCourseMeta, parseTree, checkResponse, studyToGames, kindOf,
+    mergeCoursePgn: (a, b, c) => Ly.mergeCoursePgn(a, b, c),
+    lessonIdsInPgn: (p) => Ly.lessonIdsInPgn(p),
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.RepCheckChessly2 = api;
+})(typeof self !== 'undefined' ? self : this);

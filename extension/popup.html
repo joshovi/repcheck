@@ -62,7 +62,6 @@
     <button id="onb-close" class="onb-close" type="button" data-i18n-title="popup.onb.close" title="Ausblenden">×</button>
   </div>
   <ul class="onb-list">
-    <li id="onb-connect"><span class="onb-mark"></span><a href="#" id="onb-connect-link" data-i18n="popup.onb.connect">Mit RookHub verbinden</a></li>
     <li id="onb-course"><span class="onb-mark"></span><a href="#" id="onb-course-link" data-i18n="popup.onb.course">Einen Chessable-Kurs zu RookHub holen</a></li>
     <li id="onb-buttons"><span class="onb-mark"></span><a href="#" id="onb-buttons-link" data-i18n="popup.onb.buttons">Chessable-Buttons auswählen</a></li>
   </ul>
@@ -126,11 +125,11 @@
 </div>
 <div id="chessly-import" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="clImport.heading">RookHub-Import (Chessly)</div>
-  <div id="cl-newsite" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;display:none;" data-i18n="clImport.newSite">Die neue chessly.com wird nicht unterstützt — gekaufte Kurse auf old.chessly.com öffnen.</div>
   <div id="cl-course" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
   <div style="font-size:11px;color:#7a8a9a;margin-bottom:6px;" data-i18n="clImport.target">Landet als Repertoire in RookHub (eine Partie je Linie, Musterpartien als eigenes Kapitel); erneutes Holen holt nur fehlende Lektionen.</div>
   <div id="cl-alert" class="ci-alert" style="display:none;"></div>
   <button id="cl-crawl" class="primary" style="width:100%;margin-bottom:6px;" data-i18n="clImport.crawl">⚡ Kurs nach RookHub holen</button>
+  <button id="cl-crawlall" class="secondary" style="width:100%;margin-bottom:6px;display:none;" data-i18n="clImport2.crawlAll">⚡ Alle Kurse nach RookHub holen</button>
   <div id="cl-warn" class="ci-alert" style="display:none;"></div>
   <button id="cl-importcap" class="secondary" style="width:100%;margin-bottom:6px;display:none;"></button>
   <div class="row" style="margin:0 0 6px 0;">
@@ -161,7 +160,9 @@
 </div>
 <div id="settings-box" style="display:none;">
 <div id="rookhub-conn" class="repertoires">
-  <div class="heading" data-i18n="popup.conn.heading">RookHub-Verbindung</div>
+  <details id="conn-details">
+  <summary class="heading" style="cursor:pointer;" data-i18n="popup.conn.optional">RookHub-Konto verbinden (optional)</summary>
+  <div class="conn-hint" style="margin:0 0 6px 0;" data-i18n="popup.conn.optionalHint">Ohne Konto holt RepCheck Kurse über ein anonymes Gastprofil. Ein Konto brauchst du für Repertoire-Prüfung, Partie speichern, Teilen und Trainingszeit; verbindest du später, werden die Gast-Importe übernommen.</div>
   <div id="conn-state" class="conn-state"></div>
   <input id="conn-url" class="conn-input" placeholder="https://rookhub.example.com" spellcheck="false" autocomplete="off" />
   <button id="conn-pair" class="primary conn-wide" data-i18n="popup.conn.pair">🔗 Mit RookHub verbinden</button>
@@ -174,6 +175,7 @@
       <button id="conn-forget" class="secondary" data-i18n="popup.conn.forget">Trennen</button>
     </div>
     <a id="conn-tokens" href="#" target="_blank" rel="noopener" class="conn-hint" data-i18n="popup.conn.tokens">Tokens in RookHub verwalten ↗</a>
+  </details>
   </details>
 </div>
 <div id="chessable-settings" class="repertoires">

@@ -1,8 +1,9 @@
-// Popup: old.chessly.com-Kurse nach RookHub (v1.79.0) — Kursname, „Kurs holen" mit Bannrisiko-Rückfrage (nennt den Kurs),
-// Stopp, „Mitschnitt importieren", Fortschritt, Status und der Hinweis nach einer unerwarteten Antwort
-// (rcChesslyCrawlAlert, mit Rückfrage vor dem nächsten Holen). Steuert chessly-activity.js per
-// chrome.tabs.sendMessage {type:'rc-chessly', action:'state'|'crawl'|'stop'|'importCaptured'} und pollt den Zustand.
-// Auf der neuen chessly.com (Chessly 2.0) nur ein Hinweis auf old.chessly.com — dort liefert die API Kursinhalte nur mit Abo.
+// Popup: Chessly-Kurse nach RookHub — old.chessly.com (v1.79.0, gekaufte Kurse) und chessly.com (Chessly 2.0 mit Abo,
+// v1.81.0). Kursname, „Kurs holen" mit Bannrisiko-Rückfrage (nennt den Kurs), auf chessly.com zusätzlich „Alle Kurse holen"
+// (Rückfrage nennt die Zahl der Kurse), Stopp, „Mitschnitt importieren", Fortschritt, Status und der Hinweis nach einer
+// unerwarteten Antwort (rcChesslyCrawlAlert, mit Rückfrage vor dem nächsten Holen). Steuert chessly-activity.js
+// ({type:'rc-chessly'}) bzw. chessly2-activity.js ({type:'rc-chessly2'}) per chrome.tabs.sendMessage
+// {action:'state'|'crawl'|'crawlAll'|'stop'|'importCaptured'} und pollt den Zustand.
 // Klassisches Skript im globalen Scope des Popups (nach popup-chesscom-course.js); Neubeschriftung über repaintHooks.
 
 const CL_BOX = document.getElementById('chessly-import');
@@ -13,17 +14,18 @@ const CL_PROGRESS = document.getElementById('cl-progress');
 const CL_STATUS = document.getElementById('cl-status');
 const CL_ALERT = document.getElementById('cl-alert');
 const CL_WARN = document.getElementById('cl-warn');
-const CL_NEWSITE = document.getElementById('cl-newsite');
+const CL_CRAWLALL = document.getElementById('cl-crawlall');
 const CL_DL_LINES = document.getElementById('cl-dl-lines');
 const CL_DL_TREE = document.getElementById('cl-dl-tree');
 const CL_ALERT_KEY = 'rcChesslyCrawlAlert';
 let clTabId = null, clPoll = null, lastClState = null, clAlert = null;
+let clType = 'rc-chessly';   // chessly.com (2.0): 'rc-chessly2'
 repaintHooks.push(() => { if (clTabId != null) { clRender(lastClState); clPaintAlert(); } });
 
 function clSend(action) {
   return new Promise((resolve) => {
     if (clTabId == null) { resolve(null); return; }
-    chrome.tabs.sendMessage(clTabId, { type: 'rc-chessly', action }, (resp) => {
+    chrome.tabs.sendMessage(clTabId, { type: clType, action }, (resp) => {
       if (chrome.runtime.lastError) { resolve(null); return; }
       resolve(resp || null);
     });
@@ -35,25 +37,33 @@ function clRender(st) {
   if (!st) {
     CL_COURSE.textContent = t('import.notReady');
     CL_CRAWL.disabled = true;
+    CL_CRAWLALL.disabled = true;
     CL_IMPORTCAP.style.display = 'none';
     CL_DL_LINES.disabled = CL_DL_TREE.disabled = true;
     return;
   }
-  if (!st.onCourse) CL_COURSE.textContent = t('clImport.openCourse');
+  const neu = st.site === 'chessly2';
+  if (!st.onCourse) CL_COURSE.textContent = t(neu ? 'clImport2.openCourse' : 'clImport.openCourse');
   else {
     let text = t('clImport.course', { name: st.courseName || st.courseId });
-    if (st.lessons != null) text += ' · ' + t('clImport.lessons', { count: st.lessons, models: st.models || 0 });
+    if (st.lessons != null) text += ' · ' + t(neu ? 'clImport2.studies' : 'clImport.lessons', { count: st.lessons, models: st.models || 0 });
     CL_COURSE.textContent = text;
   }
-  CL_CRAWL.textContent = st.busy ? t('ccImport.stop') : t('clImport.crawl');
-  CL_CRAWL.disabled = !st.onCourse || !!st.stopping || st.licensed === false;
+  const gesperrt = st.licensed === false || st.subscribed === false;
+  const allesLaeuft = !!st.busy && st.mode === 'all';
+  CL_CRAWL.textContent = st.busy && !allesLaeuft ? t('ccImport.stop') : t('clImport.crawl');
+  CL_CRAWL.disabled = !st.onCourse || !!st.stopping || gesperrt || allesLaeuft;
+  CL_CRAWLALL.style.display = neu ? 'block' : 'none';
+  CL_CRAWLALL.textContent = allesLaeuft ? t('ccImport.stop') : t('clImport2.crawlAll');
+  CL_CRAWLALL.disabled = !!st.stopping || gesperrt || (!!st.busy && !allesLaeuft);
   CL_DL_LINES.disabled = CL_DL_TREE.disabled = !st.onCourse || !st.courseId;
   CL_IMPORTCAP.style.display = st.onCourse && st.captured > 0 ? 'block' : 'none';
-  CL_IMPORTCAP.textContent = t('clImport.importCaptured', { count: st.captured || 0 });
+  CL_IMPORTCAP.textContent = t(neu ? 'clImport2.importCaptured' : 'clImport.importCaptured', { count: st.captured || 0 });
   CL_IMPORTCAP.disabled = !!st.busy;
   CL_PROGRESS.textContent = st.progress || '';
-  CL_STATUS.textContent = st.status || (st.onCourse && st.licensed === false ? t('clImport.err.noLicense') : '');
-  CL_STATUS.style.color = st.ok === false || (!st.status && st.licensed === false) ? '#b71c1c' : '#2a8c4a';
+  const sperrText = st.subscribed === false ? t('clImport2.err.noSub') : (st.onCourse && st.licensed === false ? t('clImport.err.noLicense') : '');
+  CL_STATUS.textContent = st.status || sperrText;
+  CL_STATUS.style.color = st.ok === false || (!st.status && sperrText) ? '#b71c1c' : '#2a8c4a';
 }
 
 // ---- Hinweis nach einer unerwarteten Antwort (bleibt, bis er ausgeblendet oder ein neuer Lauf bestätigt wird) ----
@@ -88,17 +98,19 @@ function clPaintAlert() {
 // ---- Bannrisiko-Rückfrage: jedes Mal, mit dem Kursnamen ----
 function clHideWarn() { CL_WARN.style.display = 'none'; CL_WARN.replaceChildren(); }
 
-function clShowWarn() {
+function clShowWarn(alle) {
   const st = lastClState;
-  if (!st || !st.onCourse) return;
+  if (!st || (!alle && !st.onCourse)) return;
+  const neu = st.site === 'chessly2';
   const teile = [];
   const absatz = (text) => { const d = document.createElement('div'); d.textContent = text; teile.push(d); };
   if (clAlert) absatz(t('clImport.alert.rerunConfirm', { detail: clAlert.detail || '' }));
   const titel = document.createElement('b');
   titel.textContent = t('import.warn.title');
   teile.push(titel);
-  absatz(t('import.warn.course', { name: st.courseName || st.courseId }));
-  absatz(t('clImport.warn.body'));
+  if (alle) absatz(t('clImport2.warn.all', { count: st.catalogCount != null ? st.catalogCount : '?' }));
+  else absatz(t('import.warn.course', { name: st.courseName || st.courseId }));
+  absatz(t(neu ? 'clImport2.warn.body' : 'clImport.warn.body'));
   absatz(t('import.warn.own'));
   absatz(t('import.warn.confirm'));
   const zeile = document.createElement('div');
@@ -106,7 +118,7 @@ function clShowWarn() {
   const weiter = document.createElement('button');
   weiter.type = 'button';
   weiter.textContent = t('import.warn.yes');
-  weiter.addEventListener('click', clStartCrawl);
+  weiter.addEventListener('click', () => clStartCrawl(alle ? 'crawlAll' : 'crawl'));
   const abbrechen = document.createElement('button');
   abbrechen.type = 'button';
   abbrechen.textContent = t('import.cancel');
@@ -117,13 +129,13 @@ function clShowWarn() {
   CL_WARN.style.display = 'block';
 }
 
-async function clStartCrawl() {
+async function clStartCrawl(action) {
   clHideWarn();
   // Ohne Verbindung: einmal zustimmen, dann Gastprofil (popup-guest.js, v1.80.0).
   if (!(await ensureImportAccess())) return;
   if (clAlert) { try { chrome.storage.local.remove(CL_ALERT_KEY); } catch (e) { /* egal */ } }
   CL_STATUS.textContent = t('import.starting');
-  clRender(await clSend('crawl'));
+  clRender(await clSend(action || 'crawl'));
 }
 
 async function clTick() { clRender(await clSend('state')); }
@@ -131,16 +143,10 @@ async function clTick() { clRender(await clSend('state')); }
 async function initChesslyImport() {
   const tab = await getActiveTab();
   if (!tab || !tab.url) return;
-  if (/^https:\/\/(www\.)?chessly\.com\//.test(tab.url)) {
-    // Chessly 2.0: kein Import (Kursinhalte nur mit Abo, andere API) — nur der Verweis auf die alte Seite.
-    CL_BOX.style.display = 'block';
-    CL_NEWSITE.style.display = 'block';
-    CL_COURSE.textContent = '';
-    CL_CRAWL.style.display = 'none';
-    CL_DL_LINES.style.display = CL_DL_TREE.style.display = 'none';
-    return;
-  }
-  if (!/^https:\/\/old\.chessly\.com\//.test(tab.url)) return;
+  // Chessly 2.0 (chessly.com, Abo) hat eine eigene Welt (chessly2-activity.js), Chessly 1.0 (old.chessly.com) die alte.
+  const neu = /^https:\/\/(www\.)?chessly\.com\//.test(tab.url);
+  if (!neu && !/^https:\/\/old\.chessly\.com\//.test(tab.url)) return;
+  clType = neu ? 'rc-chessly2' : 'rc-chessly';
   clTabId = tab.id;
   CL_BOX.style.display = 'block';
   try {
@@ -154,14 +160,18 @@ async function initChesslyImport() {
     // Tab war vor Installation/Update offen: die isolierte Welt nachladen. Der Mitschnitt (MAIN-World) fehlt bis zum
     // Neuladen — „Kurs holen" geht trotzdem.
     try {
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: manifestScripts('chessly-activity.js') });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: neu ? manifestScripts('chessly2-activity.js') : manifestScripts('chessly-activity.js') });
     } catch (e) { /* ignore */ }
     st = await clSend('state');
   }
   clRender(st);
   CL_CRAWL.addEventListener('click', async () => {
     if (lastClState && lastClState.busy) { clRender(await clSend('stop')); return; }
-    clShowWarn();
+    clShowWarn(false);
+  });
+  CL_CRAWLALL.addEventListener('click', async () => {
+    if (lastClState && lastClState.busy) { clRender(await clSend('stop')); return; }
+    clShowWarn(true);
   });
   CL_IMPORTCAP.addEventListener('click', async () => {
     if (!(await ensureImportAccess())) return;

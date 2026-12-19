@@ -62,26 +62,38 @@ const onboardingState = new Function(schnipsel(lies('extension/popup-settings.js
   'function onboardingState(s) {', 'function openWelcomePage(', 'extension/popup-settings.js')
   + '\nreturn onboardingState;')();
 
-test('Checkliste: neuer Nutzer ohne Erledigtes sieht alle drei Schritte offen', () => {
+test('Checkliste: neuer Nutzer ohne Erledigtes sieht beide Schritte offen (verbinden ist seit v1.81.0 keiner mehr)', () => {
   const st = onboardingState({ rcOnboarding: 'active' });
   assert.strictEqual(st.showChecklist, true);
-  assert.deepStrictEqual(st.steps, { connect: false, course: false, buttons: false });
+  assert.deepStrictEqual(st.steps, { course: false, buttons: false });
   assert.strictEqual(st.showNotice, false);
 });
 
-test('Checkliste: verschwindet, sobald alles erledigt ist', () => {
-  const st = onboardingState({
-    rcOnboarding: 'active', rookhubConfig: { url: 'https://x', token: 'rkh_1' },
-    rcCourseFetched: true, chessableButtons: { copyFen: false },
-  });
-  assert.deepStrictEqual(st.steps, { connect: true, course: true, buttons: true });
+test('Checkliste: verschwindet, sobald alles erledigt ist — auch ohne RookHub-Konto', () => {
+  const st = onboardingState({ rcOnboarding: 'active', rcCourseFetched: true, chessableButtons: { copyFen: false } });
+  assert.deepStrictEqual(st.steps, { course: true, buttons: true });
   assert.strictEqual(st.showChecklist, false);
 });
 
-test('Checkliste: eine URL ohne Token gilt nicht als verbunden, „alles aus" gilt als gewählt', () => {
-  const st = onboardingState({ rcOnboarding: 'active', rookhubConfig: { url: 'https://x' }, chessableButtons: {} });
-  assert.strictEqual(st.steps.connect, false);
+test('Checkliste: „alles aus" gilt als gewählt', () => {
+  const st = onboardingState({ rcOnboarding: 'active', chessableButtons: {} });
   assert.strictEqual(st.steps.buttons, true);
+});
+
+test('Verbinden ist kein Pflichtschritt mehr (v1.81.0): Willkommensseite, Popup und chessable.com drängen nicht', () => {
+  const welcome = lies('extension/welcome.html');
+  // Der Verbinden-Abschnitt steht zugeklappt hinter den nummerierten Schritten und ist als optional beschriftet.
+  assert.ok(welcome.indexOf('id="connect"') > welcome.indexOf('id="buttons"'));
+  assert.match(welcome, /<details id="connect-details">\s*<summary><span data-i18n="popup\.conn\.optional">/);
+  assert.doesNotMatch(welcome, /class="num"><span>3</);
+  const popup = lies('extension/popup.html');
+  assert.doesNotMatch(popup, /onb-connect/);
+  assert.match(popup, /<details id="conn-details">/);
+  // Das Popup klappt die Einstellungen ohne Verbindung nicht mehr selbst auf.
+  assert.doesNotMatch(lies('extension/popup-connection.js'), /else if \(!cfg \|\| !cfg\.token\) \{\s*showSettings\(true\)/);
+  // chessable.com: keine automatische Karte „nicht verbunden".
+  const karte = schnipsel(lies('extension/chessable-activity/banners.js'), 'function installVerbindenKarte() {', '\n  }\n', 'banners.js');
+  assert.doesNotMatch(karte, /maybeShowConnectPrompt\(\)/);
 });
 
 test('Checkliste: weggeklickt oder Bestandsnutzer → nie sichtbar', () => {

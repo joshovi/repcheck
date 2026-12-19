@@ -296,7 +296,8 @@ test('chessable.com, isolierte Welt (chessable-activity.js): Laden, Popup-Abfrag
   vergleiche('chessable-isoliert', u.log);
 });
 
-test('chessable.com, isolierte Welt ohne Verbindung: Verbinden-Karte', async () => {
+// Seit v1.81.0 erscheint ohne Verbindung KEINE Karte mehr (verbinden ist optional, das Gastprofil reicht) — der Golden hält das fest.
+test('chessable.com, isolierte Welt ohne Verbindung: keine Verbinden-Karte', async () => {
   const u = ladeWelt('chessable-activity.js', { href: 'https://www.chessable.com/practice/4711/1', storage: {} });
   await tick();
   u.log.push(['karten', [...u.nachId.keys()].sort()]);

@@ -26,6 +26,8 @@
   .step.done .num span { display: none; }
   .step p { margin: 0 0 12px; }
   .step.flash { box-shadow: 0 0 0 3px var(--accent); }
+  .step.optional summary { cursor: pointer; font-size: 16px; font-weight: 600; }
+  .step.optional details[open] summary { margin-bottom: 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   input[type=text] { flex: 1 1 240px; min-width: 0; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
   button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; font-weight: 500; }
@@ -66,30 +68,21 @@
 </header>
 <p class="intro" data-i18n="welcome.intro">RepCheck verbindet chess.com, lichess, Chessable und chessiverse mit deinem RookHub.</p>
 
-<section class="step" id="connect">
-  <h2><span class="num"><span>1</span></span><span data-i18n="popup.onb.connect">Mit RookHub verbinden</span></h2>
-  <p data-i18n="welcome.connect.text"></p>
-  <div class="row">
-    <input id="conn-url" type="text" placeholder="https://rookhub.example.com" spellcheck="false" autocomplete="off" aria-label="RookHub">
-    <button id="conn-pair" type="button" data-i18n="popup.conn.pair">🔗 Mit RookHub verbinden</button>
-  </div>
-  <div id="conn-state" class="state" aria-live="polite"></div>
-</section>
-
 <section class="step" id="usage">
-  <h2><span class="num"><span>2</span></span><span data-i18n="welcome.usage.title">Was RepCheck wo macht</span></h2>
+  <h2><span class="num"><span>1</span></span><span data-i18n="welcome.usage.title">Was RepCheck wo macht</span></h2>
   <ul class="where">
     <li><span class="ico">♟</span><div><strong>chess.com · lichess</strong><span data-i18n="welcome.usage.games"></span><span class="more" data-i18n="welcome.usage.save"></span></div></li>
     <li><span class="ico">♞</span><div><strong>chessable.com</strong><span data-i18n="welcome.usage.chessable"></span></div></li>
     <li><span class="ico">♛</span><div><strong>chess.com/courses</strong><span data-i18n="welcome.usage.chesscomCourses"></span></div></li>
     <li><span class="ico">♝</span><div><strong>chessiverse.com</strong><span data-i18n="welcome.usage.chessiverse"></span></div></li>
+    <li><span class="ico">♚</span><div><strong>chessly.com</strong><span data-i18n="welcome.usage.chessly2"></span></div></li>
     <li><span class="ico">♚</span><div><strong>old.chessly.com</strong><span data-i18n="welcome.usage.chessly"></span></div></li>
     <li><span class="ico">♜</span><div><strong>RookHub</strong><span data-i18n="welcome.usage.rookhub"></span></div></li>
   </ul>
 </section>
 
 <section class="step" id="buttons">
-  <h2><span class="num"><span>3</span></span><span data-i18n="popup.onb.buttons">Chessable-Buttons auswählen</span></h2>
+  <h2><span class="num"><span>2</span></span><span data-i18n="popup.onb.buttons">Chessable-Buttons auswählen</span></h2>
   <p data-i18n="welcome.buttons.text"></p>
   <div class="buttons">
     <label><input type="checkbox" id="cb-copyFen"><span><span class="name">Copy FEN</span><span class="desc" data-i18n="welcome.btn.copyFen"></span></span></label>
@@ -102,6 +95,19 @@
     <label><input type="checkbox" id="cb-feedback"><span><span class="name" data-i18n="popup.buttons.feedback">Zug-Rückmeldung (+XP)</span><span class="desc" data-i18n="welcome.btn.feedback"></span></span></label>
   </div>
   <div id="buttons-state" class="state" aria-live="polite"></div>
+</section>
+
+<!-- Seit v1.81.0 kein Pflichtschritt mehr: Kurse gehen auch mit dem Gastprofil. Zugeklappt, unter den Einstellungen. -->
+<section class="step optional" id="connect">
+  <details id="connect-details">
+    <summary><span data-i18n="popup.conn.optional">RookHub-Konto verbinden (optional)</span></summary>
+    <p data-i18n="welcome.connect.text"></p>
+    <div class="row">
+      <input id="conn-url" type="text" placeholder="https://rookhub.example.com" spellcheck="false" autocomplete="off" aria-label="RookHub">
+      <button id="conn-pair" type="button" data-i18n="popup.conn.pair">🔗 Mit RookHub verbinden</button>
+    </div>
+    <div id="conn-state" class="state" aria-live="polite"></div>
+  </details>
 </section>
 
 <footer>

@@ -43,7 +43,7 @@ function manifestEintrag(consumer) {
 }
 
 test('jede Nachlade-Liste des Popups ist die Manifest-Liste — vollständig und in derselben Reihenfolge', () => {
-  for (const consumer of ['content.js', 'chessable-activity.js', 'chessiverse-activity.js', 'chesscom-course-activity.js', 'chessly-activity.js']) {
+  for (const consumer of ['content.js', 'chessable-activity.js', 'chessiverse-activity.js', 'chesscom-course-activity.js', 'chessly-activity.js', 'chessly2-activity.js']) {
     assert.deepStrictEqual(manifestScripts(consumer), manifestEintrag(consumer), consumer);
   }
   // Die Lücken bis v1.68.11 sind damit geschlossen.
@@ -92,7 +92,10 @@ test('popup.js führt keine eigene Datei-Liste mehr — jedes executeScript mit 
   assert.doesNotMatch(POPUP_WELT, /files:\s*\[/, 'von Hand gepflegte Nachlade-Liste im Popup');
   const aufrufe = POPUP_WELT.match(/files:\s*[^,}\n]+/g) || [];
   assert.ok(aufrufe.length >= 2, 'Nachlade-Aufrufe nicht gefunden');
-  for (const a of aufrufe) assert.match(a, /files:\s*manifestScripts\('(content|chessable-activity|chessiverse-activity|chesscom-course-activity|chessly-activity)\.js'\)/, a);
+  // Eine Liste je Aufruf — oder (Chessly, v1.81.0) eine Wahl zwischen zwei Manifest-Listen je nach Seite.
+  const LISTE = "manifestScripts\\('(content|chessable-activity|chessiverse-activity|chesscom-course-activity|chessly-activity|chessly2-activity)\\.js'\\)";
+  const erlaubt = new RegExp('files:\\s*(?:' + LISTE + '|\\w+ \\? ' + LISTE + ' : ' + LISTE + ')');
+  for (const a of aufrufe) assert.match(a.trim(), erlaubt, a);
   // triggerInTab lädt über dieselbe Stelle nach wie die Sharebar.
   const trigger = schnipsel(POPUP, 'async function triggerInTab(action) {', '// Aktion ausloesen.', 'extension/popup.js');
   assert.match(trigger, /await ensureContentLoaded\(tab\);/);

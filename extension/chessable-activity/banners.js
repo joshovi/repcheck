@@ -42,7 +42,9 @@
     return bar;
   }
 
-  // ---- Ohne RookHub-Verbindung: bei jedem Seitenaufruf darauf hinweisen (v1.59.0) ----
+  // ---- Ohne RookHub-Verbindung: Karte „nicht verbunden" (v1.59.0) ----
+  // Seit v1.81.0 (Wunsch 19.12.2026) ruft installVerbindenKarte sie NICHT mehr auf — das Gastprofil reicht für alles, was
+  // RepCheck auf chessable.com ohne Konto anbietet; verbinden steht optional in den Einstellungen. Text unten = Stand davor.
   // Seit v1.80.0 ein Tipp statt einer Voraussetzung: Kurs holen geht auch über ein Gastprofil (Zustimmung im Popup);
   // ohne Konto fehlen aber Trainingszeit, Teilen und das Behalten im eigenen Konto. Die Karte
   // kommt deshalb bei JEDEM Laden einer chessable.com-Seite, bis verbunden ist; „Später" blendet sie nur für diese
@@ -123,11 +125,9 @@
   function maybeShowButtonsNotice() {
     if (buttonsNoticeState !== 'unknown' || !self.RepCheckCourseId.isTrainingPage(location.pathname)) return;
     try {
-      chrome.storage.local.get(['rcButtonsNotice', 'rookhubConfig'], (r) => {
+      chrome.storage.local.get(['rcButtonsNotice'], (r) => {
         if (buttonsNoticeState !== 'unknown') return;
         if (!r || r.rcButtonsNotice !== 'pending') { buttonsNoticeState = 'settled'; return; }
-        // Ohne Verbindung hat die Verbinden-Karte Vorrang; der Takt unten fragt weiter, der Hinweis kommt danach.
-        if (!isConnected(r.rookhubConfig)) return;
         if (!document.body || document.getElementById(BUTTONS_NOTICE_ID)) return;
         buttonsNoticeState = 'shown';
         const bar = bannerCard(BUTTONS_NOTICE_ID);
@@ -151,7 +151,9 @@
       });
     } catch (e) {}
   }
-  // Ohne Verbindung bei jedem Seitenaufruf; ein Verbinden in einem anderen Tab raeumt die Karte weg.
+  // Seit v1.81.0 erscheint die Karte „nicht verbunden" NICHT mehr von selbst: „Kurs holen", Mitschnitt und Fortschritt
+  // laufen ohne Konto über das Gastprofil, verbinden ist optional (Popup → Einstellungen). Übrig bleibt das Aufräumen
+  // einer noch stehenden Karte, sobald in einem anderen Tab verbunden wird.
   function installVerbindenKarte() {
     try {
       chrome.storage.onChanged.addListener((ch, area) => {
@@ -160,7 +162,6 @@
         }
       });
     } catch (e) {}
-    maybeShowConnectPrompt();
   }
 
   // Update-Hinweis zu den Buttons (nur /practice), mit Takt fuer die SPA-Navigation.

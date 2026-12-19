@@ -35,15 +35,15 @@ loadChessableButtons();
 // `chessableButtons` wurde je gespeichert (auch „alles aus" ist eine Wahl).
 const ONB_BOX = document.getElementById('onboarding');
 const NOTICE_BOX = document.getElementById('buttons-notice');
-const ONB_STORAGE_KEYS = ['rcOnboarding', 'rcButtonsNotice', 'rcCourseFetched', 'chessableButtons', 'rookhubConfig'];
+const ONB_STORAGE_KEYS = ['rcOnboarding', 'rcButtonsNotice', 'rcCourseFetched', 'chessableButtons'];
 
 function onboardingState(s) {
+  // Verbinden ist seit v1.81.0 kein Schritt mehr (Kurse gehen auch mit dem Gastprofil); es steht in den Einstellungen.
   const steps = {
-    connect: !!(s && s.rookhubConfig && s.rookhubConfig.token),
     course: !!(s && s.rcCourseFetched === true),
     buttons: !!(s && s.chessableButtons),
   };
-  const allDone = steps.connect && steps.course && steps.buttons;
+  const allDone = steps.course && steps.buttons;
   return {
     steps,
     showChecklist: !!(s && s.rcOnboarding === 'active') && !allDone,
@@ -82,7 +82,6 @@ function onClick(id, fn) {
   const el = document.getElementById(id);
   if (el) el.addEventListener('click', (e) => { e.preventDefault(); fn(); });
 }
-onClick('onb-connect-link', () => focusSettings('rookhub-conn'));
 onClick('onb-course-link', () => openWelcomePage('usage'));
 onClick('onb-buttons-link', () => focusSettings('chessable-settings'));
 onClick('onb-welcome', () => openWelcomePage());

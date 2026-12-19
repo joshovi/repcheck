@@ -17,13 +17,14 @@ function t(key, params) { return I18N.translate(rcLang, key, params); }
 const LANG_NAMES = { en: 'English', de: 'Deutsch', hr: 'Hrvatski' };
 const LANG_SELECT = document.getElementById('lang-select');
 
-// ─── Schritt 1: mit RookHub verbinden ───────────────────────────────────
+// ─── Optional: mit RookHub verbinden (seit v1.81.0 kein Pflichtschritt, zugeklappt am Ende) ───
 const ROOKHUB_DEFAULT_URL = 'https://rookhub.oberschmid.homes';
 const PAIR_LIVE = ['waiting', 'waitingLogin', 'creating'];
 const CONN_URL = document.getElementById('conn-url');
 const CONN_PAIR = document.getElementById('conn-pair');
 const CONN_STATE = document.getElementById('conn-state');
 const STEP_CONNECT = document.getElementById('connect');
+const CONNECT_DETAILS = document.getElementById('connect-details');
 
 let connPaint = null;   // { key, params, ok } — für den Sprachwechsel gemerkt
 function setConn(key, params, ok) {
@@ -121,7 +122,7 @@ CONN_PAIR.addEventListener('click', async () => {
   if (st && PAIR_LIVE.indexOf(st.state) >= 0) startPairPoll();
 });
 
-// ─── Schritt 3: Chessable-Buttons ───────────────────────────────────────
+// ─── Schritt 2: Chessable-Buttons ───────────────────────────────────────
 // Gleiche Schlüssel und gleiche Regel wie im Popup (popup.js CB_KEYS): nur ein gespeichertes `true` zeigt
 // ein Element. test/onboarding.test.js hält beide Listen gleich.
 const CB_KEYS = ['copyFen', 'analyse', 'searchFen', 'refresh', 'remember', 'fullscreen', 'pool', 'feedback'];
@@ -192,6 +193,7 @@ function focusSection() {
   const id = location.hash.replace('#', '');
   const el = id && document.getElementById(id);
   if (!el || !el.classList.contains('step')) return;
+  if (el === STEP_CONNECT && CONNECT_DETAILS) CONNECT_DETAILS.open = true;
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   el.classList.add('flash');
   setTimeout(() => el.classList.remove('flash'), 1600);
@@ -205,6 +207,7 @@ chrome.storage.local.get(['rcLang', 'rookhubConfig', 'chessableButtons', 'rookhu
   showButtons(s.chessableButtons);
   // Läuft schon eine Verbindung (etwa aus dem Popup gestartet), hier weiter beobachten.
   if (s.rookhubPairing && PAIR_LIVE.indexOf(s.rookhubPairing.state) >= 0) {
+    if (CONNECT_DETAILS) CONNECT_DETAILS.open = true;
     startPairPoll();
     renderPair(s.rookhubPairing);
   }

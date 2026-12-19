@@ -15,6 +15,9 @@ const CONN_TOKEN = document.getElementById('conn-token');
 const CONN_STATE_EL = document.getElementById('conn-state');
 const CONN_PAIR = document.getElementById('conn-pair');
 const CONN_TOKENS_LINK = document.getElementById('conn-tokens');
+// Seit v1.81.0 ein zugeklappter Abschnitt „RookHub-Konto verbinden (optional)" in den Einstellungen; aufgeklappt wird er
+// nur, während eine Verbindung läuft (oder vom Nutzer).
+const CONN_DETAILS = document.getElementById('conn-details');
 
 let connPaint = null;
 function setConnState(key, params) {
@@ -223,12 +226,13 @@ CONN_PAIR.addEventListener('click', async () => {
     document.getElementById('page-panel-row').style.display = 'flex';
   }
   const st = await sendBg({ type: 'rookhub-pair-state' });
+  // Ohne Verbindung öffnen sich die Einstellungen NICHT mehr von selbst (v1.81.0): Kurse gehen auch mit dem Gastprofil,
+  // verbinden ist optional. Nur eine laufende Verbindung wird wieder sichtbar gemacht.
   if (st && (st.state === 'waiting' || st.state === 'waitingLogin' || st.state === 'creating')) {
     showSettings(true);
+    if (CONN_DETAILS) CONN_DETAILS.open = true;
     CONN_PAIR.disabled = true;
     renderPairState(st);
     startPairPoll();
-  } else if (!cfg || !cfg.token) {
-    showSettings(true);
   }
 })();

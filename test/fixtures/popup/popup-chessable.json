@@ -30,7 +30,6 @@
   "[\"on\",\"notice-ok\",\"click\"]",
   "[\"on\",\"onb-buttons-link\",\"click\"]",
   "[\"on\",\"onb-close\",\"click\"]",
-  "[\"on\",\"onb-connect-link\",\"click\"]",
   "[\"on\",\"onb-course-link\",\"click\"]",
   "[\"on\",\"onb-welcome\",\"click\"]",
   "[\"on\",\"open-chesscom\",\"click\"]",
@@ -55,7 +54,7 @@
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",[\"rcLang\"]]",
-  "[\"storage.get\",[\"rcOnboarding\",\"rcButtonsNotice\",\"rcCourseFetched\",\"chessableButtons\",\"rookhubConfig\"]]",
+  "[\"storage.get\",[\"rcOnboarding\",\"rcButtonsNotice\",\"rcCourseFetched\",\"chessableButtons\"]]",
   "[\"storage.get\",[\"rookhubConfig\",\"rookhubGuest\"]]",
   "[\"storage.get\",[\"rookhubGuest\"]]",
   "[\"storage.onChanged\"]",
@@ -145,13 +144,14 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-crawlall": {},
   "cl-dl-lines": {},
   "cl-dl-tree": {},
   "cl-importcap": {},
-  "cl-newsite": {},
   "cl-progress": {},
   "cl-status": {},
   "cl-warn": {},
+  "conn-details": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},
@@ -197,12 +197,6 @@
   },
   "onb-buttons-link": {},
   "onb-close": {},
-  "onb-connect": {
-   "klassen": [
-    "done"
-   ]
-  },
-  "onb-connect-link": {},
   "onb-course": {},
   "onb-course-link": {},
   "onb-welcome": {},
@@ -305,13 +299,14 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-crawlall": {},
   "cl-dl-lines": {},
   "cl-dl-tree": {},
   "cl-importcap": {},
-  "cl-newsite": {},
   "cl-progress": {},
   "cl-status": {},
   "cl-warn": {},
+  "conn-details": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},
@@ -361,12 +356,6 @@
   },
   "onb-buttons-link": {},
   "onb-close": {},
-  "onb-connect": {
-   "klassen": [
-    "done"
-   ]
-  },
-  "onb-connect-link": {},
   "onb-course": {},
   "onb-course-link": {},
   "onb-welcome": {},
@@ -480,13 +469,14 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-crawlall": {},
   "cl-dl-lines": {},
   "cl-dl-tree": {},
   "cl-importcap": {},
-  "cl-newsite": {},
   "cl-progress": {},
   "cl-status": {},
   "cl-warn": {},
+  "conn-details": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},
@@ -536,12 +526,6 @@
   },
   "onb-buttons-link": {},
   "onb-close": {},
-  "onb-connect": {
-   "klassen": [
-    "done"
-   ]
-  },
-  "onb-connect-link": {},
   "onb-course": {},
   "onb-course-link": {},
   "onb-welcome": {},

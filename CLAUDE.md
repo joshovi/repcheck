@@ -53,6 +53,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 | `lib/fen-extract.js` | `self.RepCheckFenExtract` | FEN der angezeigten Chessable-Stellung (React-Fiber > cm-chessboard > chessground), nur in der MAIN-World vor `chessable-fen.js` (Z38); Golden `test/chessable-fen-extract.test.js` |
 | `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`, seit v1.78.0 `parsePgnTree`/`chaptersToLines` (Variantenbaum → eine Partie je Linie) und `decodeSerialized`/`pickModelGames`/`modelGamesToPgn` (Musterpartien); Test `test/chessiverse-course.test.js` |
 | `lib/chessly-course.js` | `self.RepCheckChessly` | old.chessly.com (v1.79.0): `courseFromPath`, `classifyUrl` (Lektion/Lizenzen/Next-Data), `parseLicenses`, `parseCourse` (Study/Drill = fetchable, Musterpartien, Art aus GameStage), `lessonToGames` (MovesGraph → eine Partie je Linie bzw. Musterpartie mit Varianten), `mergeCoursePgn`/`lessonIdsInPgn` (ohne doppelte Linien, `ChesslyAlsoIn`), `checkResponse` (über `checkRpcResponse` von chesscom-course.js); Tests `test/chessly-course.test.js`, `test/chessly-welt.test.js` |
+| `lib/chessly2-course.js` | `self.RepCheckChessly2` | chessly.com 2.0 (v1.81.0): `courseFromPath`, `classifyUrl` (access/catalog/course/tree/moves/comments, nur `cag.chessly.com/beta`), `parseAccess`/`parseCatalog`/`parseCourseMeta`/`parseTree`, `studyToGames` (FEN-Kantengraph + FEN-Kommentare → eine Partie je Variante, Musterpartie mit Varianten), `checkResponse`; Zusammenführen/`lessonIdsInPgn`/Kommentar-Markierungen aus `lib/chessly-course.js` (muss davor geladen sein); Tests `test/chessly2-course.test.js`, `test/chessly2-welt.test.js` |
 | `lib/chesscom-course.js` | `self.RepCheckChesscomCourse` | chess.com-Kurse (v1.77.0): `courseFromPath`, `classifyRpc`, `readAccessToken`, `learningSessionIdFor` (Sitzungs-Id wie die Seite), `parseSession`, `commentText` (Kommentarbausteine C/M/S/V), `trainingToGame` (Variante → PGN), `mergeCoursePgn`/`variationIdsInPgn`, `checkRpcResponse`, `runCrawl` (geschützter Abruf-Lauf); Test `test/chesscom-course.test.js` |
 
 Eine Lib wird als eigenes Content-Script VOR ihren Konsumenten geladen (Manifest
@@ -214,8 +215,8 @@ Massenholen). Mitschnitt und Endpunkte: `~/claude/chessiverse-mitschnitt/CHESSCO
 ## old.chessly.com → RookHub-Repertoire (v1.79.0, Extension-only)
 
 Wunsch 19.12.2026: gekaufte Kurse von Chessly 1.0 (old.chessly.com) wie chess.com-Kurse holen. Mitschnitt und Endpunkte:
-`~/claude/chessiverse-mitschnitt/CHESSLY.md`, Abschnitt „old.chessly.com" (nicht im Repo). Die neue chessly.com (API `/beta`)
-liefert Kursinhalte nur mit Abo und ist NICHT gebaut — das Popup zeigt dort nur einen Verweis auf old.chessly.com.
+`~/claude/chessiverse-mitschnitt/CHESSLY.md`, Abschnitt „old.chessly.com" (nicht im Repo). Die neue chessly.com (API `/beta`, Abo)
+hat seit v1.81.0 eine eigene Welt — Abschnitt „chessly.com (Chessly 2.0)" unten.
 
 - **Welten**: (1) MAIN, `document_start`, `https://old.chessly.com/*`: `chessly-capture.js` beobachtet XMLHttpRequest (die Seite
   ruft die API per axios) und fetch (Next-Data) und reicht NUR den Antworttext von GET-Lektion, Lizenzen und Kurs-Next-Data per
@@ -253,6 +254,48 @@ liefert Kursinhalte nur mit Abo und ist NICHT gebaut — das Popup zeigt dort nu
 - **Offen**: Lektionen ohne eine einzige Linie werden bei jedem „Kurs holen" erneut abgerufen (kommt praktisch nicht vor);
   ändert Chessly eine Study, verschwinden mit ihren alten Linien auch die per `ChesslyAlsoIn` vermerkten Drills und werden beim
   nächsten Lauf neu geholt.
+
+## chessly.com (Chessly 2.0, mit Abo) → RookHub-Repertoire (v1.81.0, Extension-only)
+
+Wunsch 19.12.2026 (User hat ein Abo, 55 Kurse). Mitschnitt und Endpunkte: `~/claude/chessiverse-mitschnitt/CHESSLY.md`, Abschnitt
+„chessly.com (Chessly 2.0) mit Abo" (nicht im Repo).
+
+- **Welten**: (1) MAIN, `document_start`, `https://chessly.com/*` + `www.`: `chessly2-capture.js` beobachtet fetch UND XMLHttpRequest
+  (welche die Seite nimmt, ist nicht gesehen) und reicht nur den Antworttext von GET `cag.chessly.com/beta/…` access, `openings/courses`,
+  `openings/courses/<kurs>`, `…/<kurs>/tree`, `studies/<id>/moves`, `studies/<id>/comments` weiter. (2) isoliert: `chess.min.js`, `lib/i18n.js`,
+  `lib/chessable-crawl.js`, `lib/rookhub-client.js`, `lib/chesscom-course.js`, `lib/chessly-course.js`, `lib/chessly2-course.js`,
+  `chessly2-activity.js` (Guard `__repcheckChessly2`). Nachrichten `{type:'rc-chessly2', action:'state'|'crawl'|'crawlAll'|'stop'|'importCaptured'}`.
+  Popup: dieselbe Box wie old.chessly (`popup-chessly.js`, `#chessly-import`), auf chessly.com mit `clType = 'rc-chessly2'` und dem Knopf
+  `#cl-crawlall`; Rückfrage bei „Alle" nennt die Kurszahl (`catalogCount`, falls mitgeschnitten).
+- **Ablauf**: Zugang (`/users/current/access`, `mode !== 'subscription'` → `clImport2.err.noSub`, kein Inhaltsabruf, kein Alarm) →
+  RookHub-Stand (`GET course-import`) → `/tree` (Studies nach Kapitel-/Study-`index`; Studies nur mit Video-Kacheln werden nie abgerufen) →
+  Name (Verzeichnis/Mitschnitt, sonst `/openings/courses/<kurs>`) → je fehlender Study moves + comments über `runCrawl` (ein „Item" = Study,
+  `fetchTraining` holt beide Teile; nach 429 wird nur der fehlende Teil neu geholt). **Pause vor JEDEM echten Abruf außer dem ersten**
+  (`holen()`, `S.abrufe`), `runCrawl` selbst pausiert nicht (`pauseMs: () => 0`). „Alle Kurse": Verzeichnis `/openings/courses`, dann
+  dasselbe je Kurs; ein vollständiger Kurs kostet nur `/tree`. Stopp greift nach der laufenden Study bzw. vor dem nächsten Kurs.
+- **Endpunkt-Namen** für `unexpected-response`: dieselben wie old.chessly (`ChesslyLicenses` = Zugang/Verzeichnis, `ChesslyCourse` = Struktur/Kurs,
+  `ChesslyLesson` = Study, `variationId` = Study-UUID) — bewusst KEINE RookHub-Änderung. Folge: der Admin-Link in der Meldung zeigt auf
+  `old.chessly.com/dashboard/courses/<kurs>` (`ChessableResponseAlertService`), obwohl der Kurs auf chessly.com liegt.
+- **PGN**: eine Partie je `variationId` (Kanten mit dieser Id ab ihrer Startstellung; Stellung auf dem Weg nicht zweimal), `[White]` = Study ·
+  Variation n, `[Black]` = Kapitel, `[ChesslyLessonId]` = Study-Id (damit greifen `mergeCoursePgn`/`lessonIdsInPgn` aus lib/chessly-course.js
+  unverändert), `[ChesslyLine]`, `[ChesslyVariationId]`, `[Site]` = `https://chessly.com/courses/<kurs>`. Kommentare über `comments[nextFen]`
+  (exakt, sonst erste vier FEN-Felder), Highlights → `[%csl]` (threats R, opportunities G); `arrows` war im Mitschnitt immer `null` —
+  angenommen sind Feldpaare als Text oder `{from,to,color}`. Ohne variationIds: je Blatt eine Partie. Kreis zurück zur Startstellung → erster
+  Schlüssel gilt als Start. Musterpartien (Kapitel/Study „Model Game(s)") EINE Partie mit Varianten.
+- **Nie**: `/progress/…`, `tiles/<id>/claim`, Klicks auf der Seite (auch Cookie-Banner). Alarm-Schlüssel `rcChesslyCrawlAlert` wie old.chessly.
+- **Rechte**: keine neuen host_permissions; neue `content_scripts.matches` `https://chessly.com/*`, `https://www.chessly.com/*` (isoliert + MAIN).
+- **Offen**: Testdaten nachgebaut (Chrome-Abgleich am 19.12. nicht möglich, Erweiterung nicht verbunden) — Format von `/tree` (Objekt mit
+  `chapters` oder Array) und Verzeichnis (Array oder `{courses}`) werden beide angenommen. Studies ohne eine einzige Linie werden bei jedem Lauf
+  erneut abgerufen.
+
+## Verbinden optional (v1.81.0, Wunsch 19.12.2026)
+
+Die RookHub-Verbindung ist kein Pflichtschritt mehr: Willkommensseite = (1) was RepCheck wo tut, (2) Chessable-Buttons; Verbinden steht
+zugeklappt am Ende (`#connect` → `<details id="connect-details">`, `#connect` im Hash klappt auf). Popup: „Erste Schritte" ohne
+Verbinden (`onboardingState` kennt nur course/buttons), Einstellungen öffnen sich ohne Verbindung NICHT mehr selbst, die Verbindung liegt in
+`<details id="conn-details">` „RookHub-Konto verbinden (optional)" (läuft eine Verbindung, klappt sie auf). chessable.com: `installVerbindenKarte`
+zeigt die Karte „nicht verbunden" nicht mehr (Code von `maybeShowConnectPrompt` bleibt), der Buttons-Hinweis wartet nicht mehr auf eine
+Verbindung. Die Statuszeile „Gast – mit Konto verbinden, um zu behalten/teilen" bleibt (vom User so gewünscht). Test: `test/onboarding.test.js`.
 
 ## Gastprofil + PGN-Download (v1.80.0, braucht RookHub ≥ 1.171.0)
 
@@ -297,11 +340,11 @@ Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (al
 
 ## Einführung für neue Nutzer (v1.59.0, Extension-only)
 
-- **Willkommensseite** `welcome.html` + `welcome.js` (in der Extension, kein Netzabruf): `background.js` öffnet sie bei `runtime.onInstalled` mit `reason: 'install'` genau einmal; danach erreichbar über Popup → „Einstellungen" → „Einführung öffnen" (auch aus der Checkliste). Drei Schritte, jeder mit Aktion: (1) verbinden — dieselbe Ein-Klick-Verbindung (`rookhub-pair`) wie im Popup, Zustand live über `storage.onChanged`; (2) was RepCheck wo tut — chess.com/lichess (Prüfung, 💾 und Knopf je Partiezeile, Kopfdaten auf lichess-Übertragungen), chessable.com, chess.com-Kurse (Kurs holen + Mitschnitt), chessiverse.com (Kurs holen), RookHub; seit v1.77.1 mit den Kursquellen von v1.76.0/v1.77.0; (3) Chessable-Buttons ankreuzen — derselbe Speicher `chessableButtons`. `#usage`/`#buttons` springen direkt zum Abschnitt.
+- **Willkommensseite** `welcome.html` + `welcome.js` (in der Extension, kein Netzabruf): `background.js` öffnet sie bei `runtime.onInstalled` mit `reason: 'install'` genau einmal; danach erreichbar über Popup → „Einstellungen" → „Einführung öffnen" (auch aus der Checkliste). Bis v1.80.x drei Schritte (seit v1.81.0 nur noch 2 und 3, Verbinden optional am Ende — s. „Verbinden optional"), jeder mit Aktion: (1) verbinden — dieselbe Ein-Klick-Verbindung (`rookhub-pair`) wie im Popup, Zustand live über `storage.onChanged`; (2) was RepCheck wo tut — chess.com/lichess (Prüfung, 💾 und Knopf je Partiezeile, Kopfdaten auf lichess-Übertragungen), chessable.com, chess.com-Kurse (Kurs holen + Mitschnitt), chessiverse.com (Kurs holen), RookHub; seit v1.77.1 mit den Kursquellen von v1.76.0/v1.77.0; (3) Chessable-Buttons ankreuzen — derselbe Speicher `chessableButtons`. `#usage`/`#buttons` springen direkt zum Abschnitt.
 - **„Erste Schritte" im Popup**: nur bei `rcOnboarding === 'active'` (setzt der Install-Handler — Bestandsnutzer sehen sie nie) und bis alles erledigt oder weggeklickt ist (`'dismissed'`). Erledigt = Token in `rookhubConfig` · `rcCourseFetched` (setzt `chessable-activity.js` nach jedem erfolgreichen Import: Kurs holen, Mitschnitt, Live) · `chessableButtons` je gespeichert.
 - **Hinweis für Updater**: `onInstalled` mit `reason: 'update'` und `previousVersion` < 1.59.0 setzt `rcButtonsNotice: 'pending'` → Hinweis im Popup UND einmal als Banner auf der Trainingsseite (`isTrainingPage`: `/practice`, `/learn`, `/variation` — genau dort fehlen die Buttons; bis 1.74.0 nur `/practice`). „OK", „Buttons auswählen" oder jede gespeicherte Button-Auswahl setzen `'done'`. Content-Scripts öffnen die Willkommensseite über `{type:'rc-open-welcome'}` am Worker (Absender-Prüfung wie beim Fetch-Proxy).
 - Die Entscheidungen sind rein und getestet (`versionLess`/`onboardingPlan` in background.js, `onboardingState` in popup-settings.js → `test/onboarding.test.js`); die Button-Schlüssel stehen in popup-settings.js UND welcome.js, der Test hält sie gleich und prüft, dass jeder benutzte Text-Schlüssel existiert.
-- **Ohne RookHub-Verbindung** (kein Token in `rookhubConfig`) zeigt `chessable-activity.js` bei JEDEM Laden einer chessable.com-Seite die Karte „RepCheck ist noch nicht mit RookHub verbunden" — ohne Token kann die Extension dort fast nichts. „Später" gilt nur für diese Seite, „Jetzt verbinden" öffnet die Willkommensseite bei `#connect`; ein Verbinden in einem anderen Tab räumt die Karte live weg. Solange sie gilt, wartet der Update-Hinweis. Alle Karten (Verbinden, Zustimmung zu getReview, Update-Hinweis) stapeln sich in EINEM Halter `#repcheck-banners` unten links (`bannerHost`/`bannerCard`) statt einzeln fixiert übereinander zu liegen.
+- **Bis v1.80.x — seit v1.81.0 entfallen**: **Ohne RookHub-Verbindung** (kein Token in `rookhubConfig`) zeigte `chessable-activity.js` bei JEDEM Laden einer chessable.com-Seite die Karte „RepCheck ist noch nicht mit RookHub verbunden" — ohne Token kann die Extension dort fast nichts. „Später" gilt nur für diese Seite, „Jetzt verbinden" öffnet die Willkommensseite bei `#connect`; ein Verbinden in einem anderen Tab räumt die Karte live weg. Solange sie gilt, wartet der Update-Hinweis. Alle Karten (Verbinden, Zustimmung zu getReview, Update-Hinweis) stapeln sich in EINEM Halter `#repcheck-banners` unten links (`bannerHost`/`bannerCard`) statt einzeln fixiert übereinander zu liegen.
 
 ## Oberflächensprache (v1.42.0+)
 
@@ -758,7 +801,9 @@ extension/
 ├── popup-chesscom-course.js    # Popup: chess.com-Kurs holen, Stopp, Mitschnitt, Hinweis
 ├── chessly-activity.js  # Content-Script (isoliert) auf old.chessly.com: „Kurs holen“/Mitschnitt → RookHub (v1.79.0, Abschnitt „old.chessly.com“)
 ├── chessly-capture.js   # Content-Script (MAIN, document_start): Lizenzen, Kursstruktur, Lektionen der Seite mitlesen (XHR + fetch)
-├── popup-chessly.js     # Popup: Chessly-Kurs holen, Stopp, Mitschnitt, Hinweis; auf chessly.com nur Verweis auf old.chessly.com
+├── chessly2-activity.js # Content-Script (isoliert) auf chessly.com (2.0, Abo): „Kurs holen“/„Alle Kurse holen“/Mitschnitt → RookHub (v1.81.0)
+├── chessly2-capture.js  # Content-Script (MAIN, document_start): Zugang, Kursliste, Struktur, Züge, Kommentare der Seite mitlesen
+├── popup-chessly.js     # Popup: Chessly-Kurs holen (old.chessly.com und chessly.com), „Alle Kurse holen“ (nur chessly.com), Stopp, Mitschnitt, Hinweis
 ├── popup-import.js     # Popup: RookHub-Import auf chessable.com (Kurs holen, Bannrisiko-Box, Mitschnitt, Fortschritt), pollt rc-import — Z39
 ├── popup.html / .js    # Toolbar-Button: Repertoire-Status (nur RookHub: die IndexedDB des Seiten-Origins ist im Popup leer, der tote Lese-Pfad ist seit v1.68.13 weg) + „Chessable-Token kopieren" + Sharebar + RookHub-Import (Browser) auf chessable.com [Ziel/Crawl/Mitschnitt/Live/Fortschritt, pollt chessable-activity.js per rc-import; Extension-only] + Chessable-Button-Einstellungen [chrome.storage.local `chessableButtons`, pro Button ein-/ausblendbar]. „Einstellungen"-Knopf klappt seit v1.55.0 IMMER die Popup-Einstellungen auf (`#settings-box`): RookHub-Verbindung [1-Klick-Verbinden + Rückfall „Token von Hand"] + Chessable-Buttons + Kurs-holen-Pause [`crawlDelay`, nur nach oben] + auf chess.com/lichess zusätzlich „Ordner / PGN auf der Seite…" → In-Page-Panel (openSettings)
 ├── icons/              # 16/48/128 PNG
