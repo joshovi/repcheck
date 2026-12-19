@@ -132,8 +132,8 @@ test('Variante → PGN: Kopf mit Kurs/Kapitel/Id, Züge mit NAGs und Kommentaren
     '[Site "https://www.chess.com/courses/learn/' + SLUG + '/variations/qga-3-e4-e5"]',
     '[Date "????.??.??"]',
     '[Round "1"]',
-    '[White "Queen’s Gambit"]',
-    '[Black "QGA 3.e4 e5"]',
+    '[White "QGA 3.e4 e5"]', // Linie (wie Chessable: RookHub liest [White] als Linienname)
+    '[Black "Queen’s Gambit"]', // Kapitel
     '[Result "*"]',
     '[ChesscomVariationId "' + V1 + '"]',
     '[ChesscomChapterId "' + CH + '"]',

@@ -51,7 +51,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 | `lib/rookhub-client.js` | `self.RepCheckRookhub` | Gemeinsamer RookHub-Client (v1.68.4): Standard-Adresse, `readConfig`, `buildMessage` (Bearer/JSON), `responseError` (401 → `err.tokenInvalid`, sonst Servertext/HTTP-Status), `create({ t }).request(path, { body })`. Bisher laufen die Import-Pfade von `chessable-activity.js` (`ingest`, `ingest/chunk`, `ingest/live`) und „Trennen" im Popup (`token/self`) darüber; die übrigen Aufrufer (Best-effort-Pfade, `rookhubProxy` in content.js, popup.js) ziehen mit der Zerlegung nach. Die Standard-Adresse steht zusätzlich in background.js/popup-connection.js/welcome.js/chessable-activity/capture-harvest.js — `test/rookhub-client.test.js` hält alle gleich |
 | `lib/site-adapters.js` | `self.RepCheckSiteAdapters` | Site-Adapter chess.com/lichess (`ADAPTERS`, `chessComMoveList`, `LICHESS_FIGURINES`), nur vor `content.js` geladen (Z37); siehe „Site-Adapter" |
 | `lib/fen-extract.js` | `self.RepCheckFenExtract` | FEN der angezeigten Chessable-Stellung (React-Fiber > cm-chessboard > chessground), nur in der MAIN-World vor `chessable-fen.js` (Z38); Golden `test/chessable-fen-extract.test.js` |
-| `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`; Test `test/chessiverse-course.test.js` |
+| `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`, seit v1.78.0 `parsePgnTree`/`chaptersToLines` (Variantenbaum → eine Partie je Linie) und `decodeSerialized`/`pickModelGames`/`modelGamesToPgn` (Musterpartien); Test `test/chessiverse-course.test.js` |
 | `lib/chesscom-course.js` | `self.RepCheckChesscomCourse` | chess.com-Kurse (v1.77.0): `courseFromPath`, `classifyRpc`, `readAccessToken`, `learningSessionIdFor` (Sitzungs-Id wie die Seite), `parseSession`, `commentText` (Kommentarbausteine C/M/S/V), `trainingToGame` (Variante → PGN), `mergeCoursePgn`/`variationIdsInPgn`, `checkRpcResponse`, `runCrawl` (geschützter Abruf-Lauf); Test `test/chesscom-course.test.js` |
 
 Eine Lib wird als eigenes Content-Script VOR ihren Konsumenten geladen (Manifest
@@ -155,6 +155,23 @@ Endpunkte: `~/claude/chessiverse-mitschnitt/NOTIZEN.md` (nicht im Repo).
   ≥ 1.168.0, `ExternalCourseImportService`): erstes Holen legt ein Eröffnungsrepertoire an (`UseForExtension` aus wie bei
   Chessable-Importen), weitere ersetzen die Datei `chessiverse-<kurs>.pgn`, gleicher Inhalt = `unchanged`. Kein Ziel
   „Kurs/Buch" — chessiverse-Kurse sind Repertoires. Erfolg setzt `rcCourseFetched` (Einführung).
+- **Eine Partie je Linie** (v1.78.0, Vorgabe des Users): chessiverse liefert je Kapitel EINE Partie mit allen Varianten
+  (Wayward: 197 Linien, 1611 Knoten). RookHub zählt Partien als Linien — der erste Import lag dort als EINE Linie
+  (Prod-Repertoire 355, 19.12.2026). `chaptersToLines` zerlegt den Baum in seine Wege Wurzel → Blatt, in Chessable-Form:
+  `[White]` = Linienname (die Abzweigungen von der Hauptlinie, z. B. „3. Qf3 4. d3“, Hauptlinie „Main line“),
+  `[Black]` = Kapitel, `[Round]` = „Kapitel.Linie“, `[Event]` = Kurs; Kommentare, Zugzeichen (`??` → `$4`) und
+  NAGs bleiben an ihren Zügen, der Einleitungstext steht vor der ersten Linie. Gleiche Züge an derselben Stelle werden
+  ein Knoten, gleiche Linien über Kapitel hinweg einmal; Zugumstellungen sind getrennte Linien (Baum, keine Schleifen).
+  Mit chess.js geprüft: ein unspielbarer Zug fällt mit seinem Zweig heraus. Gilt für beide Quellen (IndexedDB und
+  Explorer). Test gegen den echten Zugbaum: `test/fixtures/chessiverse/wayward-explorer.pgn` → 197 Linien.
+- **Musterpartien** (v1.78.0, Wunsch des Users): die Seite legt ihre geparsten Musterpartien in derselben IndexedDB ab
+  (`parsed:2:<uid>:<UUID>:…:model`, `data.serialized` = Objektgraph `{ root, entries: [{ kind: array|object|map,
+  values }] }`, Werte `{ref}`/`{undefined:true}`; je Partie `headerData` (echte Lichess-Kopfzeilen), `rootComments`,
+  `courseTree`). Sie kommen als eigenes Kapitel „Model Games“ (Name wie der Reiter der Seite, sprachunabhängig, damit
+  ein erneutes Holen in anderer Sprache nicht „geändert“ meldet) hinter die Linien: `[White]` = „Model Game n: Weiß –
+  Schwarz“, echte Spieler/Elo als `ModelWhite`/`ModelBlack`/`…Elo`, `Site`/`Date`/`Result` der Partie, Einleitung mit
+  Spielern, Elo, Ergebnis und Link. Sie zählen in RookHub wie jede Linie (RookHub kennt keine Linie „nicht prüfen“
+  außer `[RookHubHidden]`, und das blendet sie ganz aus). Über den Explorer-Rückweg gibt es keine Musterpartien.
 - **Offen**: Stellungsprüfung über `POST positions/lookup` (in welchem eigenen chessiverse-Kurs steht diese Stellung?) ist
   bewusst nicht gebaut — der Aufruf ist ein POST an chessiverse.
 
@@ -185,7 +202,9 @@ Massenholen). Mitschnitt und Endpunkte: `~/claude/chessiverse-mitschnitt/CHESSCO
   „nicht mehr zeigen"), nach einem Alarm mit Rückfrage. Inkrementell: `GET /api/extension/course-import` liefert den
   gespeicherten Stand, `[ChesscomVariationId]` je Partie ist die Identität; alle 10 Varianten und bei jedem Abbruch wird
   gesichert (`POST course-import` mit dem zusammengeführten PGN, Datei `chesscom-<kurs>.pgn`).
-- **PGN**: eine Partie je Variante, White = Kapitel, Black = Variante, Round = Position im Kurs. Kommentare aus
+- **PGN**: eine Partie je Variante, White = Variante (Linienname), Black = Kapitel, Round = Position im Kurs — dieselbe
+  Lesart wie Chessable-Repertoires (`RepertoireLineSource.ParseGames`: Kapitel = `[Black]`, Linie = `[White]`); bis v1.77.1
+  standen beide vertauscht. Kommentare aus
   `postComment` (V-Blöcke nach Text in runden Klammern, als Freitext — keine PGN-Varianten), NAGs als `$n`. Die
   `alternativeMoves` bleiben bewusst draußen: sie sind keine Empfehlung des Autors und würden Abweichungen als
   „im Repertoire" werten.

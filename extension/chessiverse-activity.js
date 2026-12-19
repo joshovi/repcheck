@@ -17,6 +17,7 @@
   window.__repcheckChessiverse = true;
 
   const Lib = self.RepCheckChessiverse;
+  const ChessCtor = typeof Chess !== 'undefined' ? Chess : undefined;
   const API = 'https://api.chessiverse.com/api';
   const CONTENT_DB = 'chessiverse-course-content';
   const AUTH_DB = 'firebaseLocalStorageDb';
@@ -118,13 +119,15 @@
     if (!shortName || S.busy) return;
     S.busy = true; S.ok = null; S.status = t('cvImport.reading');
     try {
-      let pgn = '', source = 'idb', games = 0;
-      const picked = Lib.pickChapters(await readAll(CONTENT_DB, 'content'), shortName);
+      let kapitelPgn = '', source = 'idb', titles = [], pack = null;
+      const entries = await readAll(CONTENT_DB, 'content');
+      const picked = Lib.pickChapters(entries, shortName);
       const auth = await readAuth();
       if (auth && S.nameFor !== shortName) await ensureName(shortName);
       if (picked && picked.chapters.length) {
-        pgn = Lib.joinChapters(picked.chapters);
-        games = picked.chapters.length;
+        kapitelPgn = Lib.joinChapters(picked.chapters);
+        titles = picked.titles || [];
+        pack = picked.packId || null;
         if (!S.courseUuid) S.courseUuid = picked.courseUuid;
       } else {
         if (!auth) throw Object.assign(new Error(t('cvImport.err.login')), { shown: true });
@@ -132,19 +135,27 @@
         if (!uuid) throw Object.assign(new Error(t('cvImport.err.noData')), { shown: true });
         const data = await apiGet(auth, '/users/' + encodeURIComponent(auth.uid) + '/courses/' + encodeURIComponent(uuid) + '/explorer?library=main');
         if (!S.courseName && data && data.title) S.courseName = data.title;
-        const res = Lib.explorerToPgn(data, typeof Chess !== 'undefined' ? Chess : undefined, { site: location.origin + '/courses/' + shortName, courseName: S.courseName });
+        const res = Lib.explorerToPgn(data, ChessCtor, { site: location.origin + '/courses/' + shortName, courseName: S.courseName });
         if (!res.pgn || !res.moves) throw Object.assign(new Error(t('cvImport.err.noData')), { shown: true });
-        pgn = res.pgn; games = res.games; source = 'explorer';
+        kapitelPgn = res.pgn; source = 'explorer';
       }
-      const name = S.courseName || Lib.pgnHeader(pgn, 'StudyName') || shortName;
+      const name = S.courseName || Lib.pgnHeader(kapitelPgn, 'StudyName') || shortName;
+      // Eine Partie je Linie (wie Chessable-Repertoires), dahinter die Musterpartien als eigenes Kapitel.
+      const site = location.origin + '/courses/' + shortName;
+      const lines = Lib.chaptersToLines(kapitelPgn, { Chess: ChessCtor, courseName: name, site, titles });
+      if (!lines.lines) throw Object.assign(new Error(t('cvImport.err.noData')), { shown: true });
+      const models = Lib.modelGamesToPgn(Lib.pickModelGames(entries, shortName, pack),
+        { Chess: ChessCtor, courseName: name, round: lines.chapters + 1 });
+      const pgn = lines.pgn + (models.games ? '\n' + models.pgn : '');
       S.status = t('cvImport.sending');
       if (!Rookhub) throw new Error(t('err.libMissing'));
       const r = await Rookhub.request('/api/extension/course-import', {
         method: 'POST',
         body: { source: 'chessiverse', courseId: shortName, courseName: name, pgn },
       });
-      const params = { name: (r && r.name) || name, count: (r && r.games) || games, source: t(SOURCE_KEYS[source]) };
-      S.status = t(r && r.created ? 'cvImport.doneCreated' : (r && r.unchanged ? 'cvImport.doneUnchanged' : 'cvImport.doneReplaced'), params);
+      const params = { name: (r && r.name) || name, count: lines.lines, source: t(SOURCE_KEYS[source]) };
+      const done = r && r.created ? 'cvImport.doneCreated' : (r && r.unchanged ? 'cvImport.doneUnchanged' : 'cvImport.doneReplaced');
+      S.status = t(done, params) + (models.games && !(r && r.unchanged) ? ' ' + t('cvImport.models', { count: models.games }) : '');
       S.ok = true;
       try { chrome.storage.local.set({ rcCourseFetched: true }); } catch (e) { /* nur Einführung */ }
     } catch (e) {

@@ -264,8 +264,9 @@
       ['Site', site],
       ['Date', '????.??.??'],
       ['Round', o.round != null ? String(o.round) : ''],
-      ['White', o.chapterName || ''],
-      ['Black', v.name || ''],
+      // RookHub liest wie bei Chessable [White] = Linienname, [Black] = Kapitel (RepertoireLineSource.ParseGames).
+      ['White', v.name || ''],
+      ['Black', o.chapterName || ''],
       ['Result', '*'],
       ['ChesscomVariationId', String(v.id).toLowerCase()],
       ['ChesscomChapterId', v.chapterId ? String(v.chapterId).toLowerCase() : ''],

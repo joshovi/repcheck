@@ -122,7 +122,7 @@ test('Kurs holen: Sitzung selbst lesen, nur Fehlendes holen, Pause dazwischen, i
   assert.strictEqual(b.courseId, SLUG);
   assert.strictEqual(b.courseName, 'Mein Kurs');
   assert.deepStrictEqual([...b.pgn.matchAll(/ChesscomVariationId "([^"]+)"/g)].map((m) => m[1]), ids);
-  assert.match(b.pgn, /\[White "Kapitel 1"\]/);
+  assert.match(b.pgn, /\[Black "Kapitel 1"\]/); // Kapitel in [Black] wie bei Chessable (seit 1.78.0)
   assert.strictEqual(w.store.rcCourseFetched, true);
 });
 

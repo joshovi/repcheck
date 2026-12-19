@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RepCheck — Opening Repertoire Checker",
-  "version": "1.77.1",
+  "version": "1.78.0",
   "description": "Repertoire-Check für chess.com & lichess (PGN/RookHub); Chessable-Tools; Kurse von Chessable, chess.com, chessiverse nach RookHub.",
   "homepage_url": "https://github.com/kahalm/repcheck",
   "icons": {

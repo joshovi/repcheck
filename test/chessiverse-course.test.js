@@ -164,3 +164,163 @@ test('das Content-Script legt in den Datenbanken der Seite nichts an und schreib
   assert.strictEqual((src.match(/\bfetch\(/g) || []).length, 1);
   assert.doesNotMatch(src, /\/content\?/);
 });
+
+// ---- v1.78.0: Kapitel → einzelne Linien, Musterpartien ----
+// Anlass: der Import vom 19.12.2026 lag in RookHub als EINE Linie (Prod-Repertoire „The Wayward Countergambit", 1 Linie,
+// 1588 Stellungen) — chessiverse liefert je Kapitel eine Partie mit allen Varianten, RookHub zählt Partien als Linien.
+
+test('Kapitel mit Varianten → eine Partie je Linie in Chessable-Form (White = Linie, Black = Kapitel)', () => {
+  const pgn = '[Event "Kap"]\n[Annotator "jt"]\n\n{ Intro } 1. e4 e5 2. Qh5 Nf6 { Falle } 3. Qxe5+ (3. Qf3 { selten } 3... d5 4. exd5?? $14) 3... Be7 *';
+  const r = L.chaptersToLines(pgn, { Chess, courseName: 'The Wayward Countergambit', site: 'https://chessiverse.com/courses/waywardcounter', titles: ['Wayward Counter: Chapter 1'] });
+  assert.strictEqual(r.lines, 2);
+  assert.strictEqual(r.chapters, 1);
+  assert.strictEqual(r.pgn, [
+    '[Event "The Wayward Countergambit"]', '[Site "https://chessiverse.com/courses/waywardcounter"]', '[Round "1.1"]',
+    '[White "Main line"]', '[Black "Wayward Counter: Chapter 1"]', '[Result "*"]', '[Annotator "jt"]', '',
+    '{ Intro } 1. e4 e5 2. Qh5 Nf6 { Falle } 3. Qxe5+ Be7 *', '',
+    '[Event "The Wayward Countergambit"]', '[Site "https://chessiverse.com/courses/waywardcounter"]', '[Round "1.2"]',
+    '[White "3. Qf3"]', '[Black "Wayward Counter: Chapter 1"]', '[Result "*"]', '[Annotator "jt"]', '',
+    '1. e4 e5 2. Qh5 Nf6 { Falle } 3. Qf3 { selten } 3... d5 4. exd5 $4 $14 *', '',
+  ].join('\n'));
+  // jede Linie ist ein ladbares PGN ohne Varianten
+  for (const g of r.pgn.trim().split(/\n\n(?=\[Event)/)) {
+    assert.doesNotMatch(g, /\(/);
+    const b = new Chess();
+    assert.ok(b.load_pgn ? b.load_pgn(g) : b.loadPgn(g), g);
+  }
+});
+
+test('gleiche Züge an derselben Stelle ergeben keine doppelte Linie; Kommentare beider Stellen bleiben', () => {
+  const pgn = '[Event "K"]\n\n1. e4 { A } e5 (1... e5 { B } 2. Nf3) (1... c5) 2. Nf3 *';
+  const r = L.chaptersToLines(pgn, { Chess });
+  assert.strictEqual(r.lines, 2, 'e4 e5 Nf3 und e4 c5');
+  assert.match(r.pgn, /1\. e4 \{ A \} 1\.\.\. e5 \{ B \} 2\. Nf3 \*/);
+  assert.match(r.pgn, /\[White "1\.\.\. c5"\][\s\S]*1\. e4 \{ A \} 1\.\.\. c5 \*/);
+});
+
+test('Zugumstellung: dieselbe Stellung über zwei Zugfolgen = zwei Linien, keine Schleife', () => {
+  const r = L.chaptersToLines('[Event "K"]\n\n1. e4 e5 2. Nf3 Nc6 (2... d6 3. d4) 3. d4 (3. Nc3 d6 4. d4) *', { Chess });
+  assert.strictEqual(r.lines, 3);
+  assert.deepStrictEqual(r.pgn.match(/\[White "[^"]*"\]/g), ['[White "Main line"]', '[White "3. Nc3"]', '[White "2... d6"]']);
+});
+
+test('doppelte Linien über Kapitel hinweg nur einmal; Kapitel ohne Züge bleibt als Einleitung', () => {
+  const r = L.chaptersToLines('[Event "Eins"]\n\n1. d4 d5 *\n\n[Event "Zwei"]\n\n1. d4 d5 (1... Nf6) *\n\n[Event "Drei"]\n\n{ Nur Text } *', { Chess });
+  assert.strictEqual(r.lines, 3);
+  assert.match(r.pgn, /\[Round "2\.1"\]\n\[White "1\.\.\. Nf6"\]\n\[Black "Zwei"\]/);
+  assert.match(r.pgn, /\[Black "Drei"\][\s\S]*\{ Nur Text \} \*/);
+});
+
+test('unspielbarer Zug fällt mit seinem Zweig heraus; eigene Startstellung bleibt als SetUp/FEN', () => {
+  const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  const r = L.chaptersToLines('[Event "K"]\n[SetUp "1"]\n[FEN "' + fen + '"]\n\n1... e5 (1... Ke3 2. d4) 2.Nf3 *', { Chess });
+  assert.strictEqual(r.lines, 1);
+  assert.strictEqual(r.skipped, 2);
+  assert.ok(r.pgn.includes('[SetUp "1"]\n[FEN "' + fen + '"]'));
+  assert.match(r.pgn, /\n1\.\.\. e5 2\. Nf3 \*\n$/);
+});
+
+test('echter Kurs (Zugbaum aus dem Explorer-Mitschnitt): 197 Linien wie im Manifest (lineCount), alle legal, Namen eindeutig', () => {
+  const pgn = fs.readFileSync(path.join(__dirname, 'fixtures', 'chessiverse', 'wayward-explorer.pgn'), 'utf8');
+  const r = L.chaptersToLines(pgn, { Chess, courseName: 'The Wayward Countergambit', titles: ['Wayward Counter: Chapter 1'] });
+  assert.strictEqual(r.lines, 197);
+  assert.strictEqual(r.skipped, 0);
+  const games = L.parsePgnTree(r.pgn);
+  assert.strictEqual(games.length, 197);
+  assert.strictEqual(new Set(games.map((g) => g.headers.White)).size, 197);
+  const folgen = new Set();
+  for (const g of games) {
+    assert.strictEqual(g.headers.Black, 'Wayward Counter: Chapter 1');
+    const b = new Chess();
+    const zuege = [];
+    for (let n = g.root; n.children.length;) { assert.strictEqual(n.children.length, 1, 'keine Varianten mehr'); n = n.children[0]; assert.ok(b.move(n.san), n.san); zuege.push(n.san); }
+    folgen.add(zuege.join(' '));
+  }
+  assert.strictEqual(folgen.size, 197, 'keine doppelte Linie');
+  // jede Linie endet an einem Blatt des Ausgangsbaums: keine ist Anfang einer anderen
+  const liste = [...folgen];
+  assert.ok(!liste.some((a) => liste.some((b) => b !== a && b.startsWith(a + ' '))));
+});
+
+// Objektgraph wie im Eintrag parsed:2:…:model der Seite (Mitschnitt 19.12.2026, Musterpartie 3 von „The Wayward Countergambit").
+function serialisiere(wert) {
+  const entries = [];
+  const seen = new Map();
+  const ref = (v) => {
+    if (v === undefined) return { undefined: true };
+    if (v === null || typeof v !== 'object') return v;
+    if (seen.has(v)) return { ref: seen.get(v) };
+    const i = entries.length;
+    seen.set(v, i);
+    if (v instanceof Map) { entries.push({ kind: 'map', values: [] }); entries[i].values = [...v].map(([k, x]) => [k, ref(x)]); }
+    else if (Array.isArray(v)) { entries.push({ kind: 'array', values: [] }); entries[i].values = v.map(ref); }
+    else { entries.push({ kind: 'object', values: [] }); entries[i].values = Object.entries(v).map(([k, x]) => [k, ref(x)]); }
+    return { ref: i };
+  };
+  const root = ref(wert);
+  return JSON.stringify({ root, entries });
+}
+function musterpartie(id, kopf, ucis, sans, kommentare) {
+  const tree = { children: [] };
+  let cur = tree;
+  sans.forEach((san, i) => {
+    const n = { data: { san, startingComments: [], comments: (kommentare || {})[i], uci: ucis[i], fen: 'x', uid: i, type: ['main'], ply: i + 1, depth: 0, folded: false, variationStart: false, parents: [] }, children: [] };
+    cur.children.push(n); cur = n;
+  });
+  return { headerData: new Map(Object.entries(kopf)), rootComments: ['***MODEL GAME ' + id + '***'], rootFen: START, fens: [], courseTree: tree, courseQueue: [], uidToNode: {}, gameReferences: undefined, commentIdentity: { rootFen: START, gameKey: 'x' }, legacyModelId: String(id) };
+}
+const MP3_KOPF = { Event: 'rated rapid game', Site: 'https://lichess.org/OBJbX7uR', Date: '2021.11.13', Round: '-', White: 'Jelek', Black: 'Awesome41214008', Result: '0-1', GameId: 'OBJbX7uR', WhiteElo: '2127', BlackElo: '2276', Variant: 'Standard', TimeControl: '600+0', ECO: 'C20', Opening: "King's Pawn Game: Wayward Queen Attack, Kiddie Countergambit", Termination: 'Normal' };
+const MP3_SAN = ['e4', 'e5', 'Qh5', 'Nf6', 'Qxe5+', 'Be7', 'Bc4', 'O-O', 'd3', 'Re8', 'Qg3', 'd5', 'exd5', 'Bd6+'];
+const MP3_UCI = ['e2e4', 'e7e5', 'd1h5', 'g8f6', 'h5e5', 'f8e7', 'f1c4', 'e8g8', 'd2d3', 'f8e8', 'e5g3', 'd7d5', 'e4d5', 'e7d6'];
+const modelEintrag = (pack, games) => ({ key: 'parsed:2:' + UID + ':' + UUID + ':aa:bb:model', courseKeys: KEYS, packId: pack, data: { schema: 1, checksum: 'c', serialized: serialisiere(games) } });
+
+test('Objektgraph der Seite wird gelesen (array/object/map, Verweise, undefined, Zyklen)', () => {
+  const a = { name: 'a' }; a.selbst = a;
+  const v = L.decodeSerialized(serialisiere([a, new Map([['k', 1]]), undefined, 'x']));
+  assert.strictEqual(v[0].name, 'a');
+  assert.strictEqual(v[0].selbst, v[0]);
+  assert.deepStrictEqual(v[1], { k: 1 });
+  assert.strictEqual(v[2], undefined);
+  assert.strictEqual(L.decodeSerialized('kein json'), null);
+  assert.strictEqual(L.decodeSerialized({ root: { ref: 0 } }), null);
+});
+
+test('Musterpartien → eigenes Kapitel „Model Games", echte Spieler/Elo/Ergebnis als Kopfzeilen und Einleitung', () => {
+  const mp = musterpartie(3, MP3_KOPF, MP3_UCI, MP3_SAN, { 13: ['Weiß gibt auf.'] });
+  const models = L.pickModelGames([kapitel(PACK, 0, KAPITEL1), boot(PACK, 9), modelEintrag(PACK, [mp])], 'waywardcounter', PACK);
+  assert.strictEqual(models.length, 1);
+  assert.strictEqual(models[0].headers.White, 'Jelek');
+  assert.deepStrictEqual(models[0].comments, [], 'die Überschrift ***MODEL GAME 3*** fällt weg');
+  const r = L.modelGamesToPgn(models, { Chess, courseName: 'The Wayward Countergambit', round: 2 });
+  assert.strictEqual(r.games, 1);
+  assert.strictEqual(r.skipped, 0);
+  assert.strictEqual(r.pgn, [
+    '[Event "The Wayward Countergambit"]', '[Site "https://lichess.org/OBJbX7uR"]', '[Date "2021.11.13"]', '[Round "2.1"]',
+    '[White "Model Game 3: Jelek – Awesome41214008"]', '[Black "Model Games"]', '[Result "0-1"]',
+    '[ModelWhite "Jelek"]', '[ModelBlack "Awesome41214008"]', '[ModelWhiteElo "2127"]', '[ModelBlackElo "2276"]',
+    '[ECO "C20"]', '[Opening "King\'s Pawn Game: Wayward Queen Attack, Kiddie Countergambit"]', '[TimeControl "600+0"]', '',
+    '{ Jelek (2127) – Awesome41214008 (2276), 0-1 · rated rapid game, 2021.11.13 · https://lichess.org/OBJbX7uR } '
+      + '1. e4 e5 2. Qh5 Nf6 3. Qxe5+ Be7 4. Bc4 O-O 5. d3 Re8 6. Qg3 d5 7. exd5 Bd6+ { Weiß gibt auf. } 0-1', '',
+  ].join('\n'));
+});
+
+test('Musterpartien: fremder Kurs, fehlender Eintrag oder kaputter Graph → keine; Varianten bleiben in der Partie', () => {
+  const mp = musterpartie(1, { White: 'A', Black: 'B', Result: '*' }, ['e2e4', 'e7e5'], ['e4', 'e5']);
+  mp.courseTree.children[0].children.push({ data: { san: 'c5', comments: ['Sizilianisch'] }, children: [] });
+  assert.deepStrictEqual(L.pickModelGames([modelEintrag(PACK, [mp])], 'anderer', PACK), []);
+  assert.deepStrictEqual(L.pickModelGames([kapitel(PACK, 0, KAPITEL1)], 'waywardcounter', PACK), []);
+  assert.deepStrictEqual(L.pickModelGames([{ key: 'parsed:2:x:model', courseKeys: KEYS, data: { serialized: '{' } }], 'waywardcounter'), []);
+  const r = L.modelGamesToPgn(L.pickModelGames([modelEintrag('alt', [mp])], 'waywardcounter', PACK), { Chess });
+  assert.match(r.pgn, /1\. e4 e5 \(1\.\.\. c5 \{ Sizilianisch \}\) \*\n$/);
+});
+
+test('Content-Script: Linien statt Kapitel, Musterpartien dahinter, Meldung nennt Linien', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'extension', 'chessiverse-activity.js'), 'utf8');
+  assert.match(src, /Lib\.chaptersToLines\(kapitelPgn/);
+  assert.match(src, /Lib\.modelGamesToPgn\(Lib\.pickModelGames\(entries, shortName, pack\)/);
+  assert.match(src, /count: lines\.lines/);
+  const i18n = require('../extension/lib/i18n.js');
+  const T = i18n.rcTranslate;
+  assert.match(T('de', 'cvImport.doneCreated', { name: 'X', count: 197, source: 'mit Kommentaren' }), /197 Linien/);
+  assert.match(T('de', 'cvImport.models', { count: 3 }), /3 Musterpartien/);
+});
