@@ -38,6 +38,7 @@
   ul.where li:first-child { border-top: none; padding-top: 0; }
   ul.where .ico { flex: 0 0 28px; font-size: 20px; line-height: 1.3; text-align: center; }
   ul.where strong { display: block; }
+  ul.where .more { display: block; margin-top: 4px; }
   .buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 2px 18px; }
   .buttons label { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
   .buttons input { margin-top: 4px; width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--accent); }
@@ -63,7 +64,7 @@
     </select>
   </label>
 </header>
-<p class="intro" data-i18n="welcome.intro">RepCheck verbindet chess.com, lichess und Chessable mit deinem RookHub.</p>
+<p class="intro" data-i18n="welcome.intro">RepCheck verbindet chess.com, lichess, Chessable und chessiverse mit deinem RookHub.</p>
 
 <section class="step" id="connect">
   <h2><span class="num"><span>1</span></span><span data-i18n="popup.onb.connect">Mit RookHub verbinden</span></h2>
@@ -78,8 +79,10 @@
 <section class="step" id="usage">
   <h2><span class="num"><span>2</span></span><span data-i18n="welcome.usage.title">Was RepCheck wo macht</span></h2>
   <ul class="where">
-    <li><span class="ico">♟</span><div><strong>chess.com · lichess</strong><span data-i18n="welcome.usage.games"></span></div></li>
+    <li><span class="ico">♟</span><div><strong>chess.com · lichess</strong><span data-i18n="welcome.usage.games"></span><span class="more" data-i18n="welcome.usage.save"></span></div></li>
     <li><span class="ico">♞</span><div><strong>chessable.com</strong><span data-i18n="welcome.usage.chessable"></span></div></li>
+    <li><span class="ico">♛</span><div><strong>chess.com/courses</strong><span data-i18n="welcome.usage.chesscomCourses"></span></div></li>
+    <li><span class="ico">♝</span><div><strong>chessiverse.com</strong><span data-i18n="welcome.usage.chessiverse"></span></div></li>
     <li><span class="ico">♜</span><div><strong>RookHub</strong><span data-i18n="welcome.usage.rookhub"></span></div></li>
   </ul>
 </section>
