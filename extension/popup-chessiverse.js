@@ -9,17 +9,32 @@ const CV_FETCH = document.getElementById('cv-fetch');
 const CV_STATUS = document.getElementById('cv-status');
 const CV_DL_LINES = document.getElementById('cv-dl-lines');
 const CV_DL_TREE = document.getElementById('cv-dl-tree');
-let cvTabId = null, cvPoll = null, lastCvState = null;
+let cvTabId = null, cvPoll = null, lastCvState = null, cvNachgeladen = false;
 repaintHooks.push(() => { if (cvTabId != null) cvRender(lastCvState); });
 
-function cvSend(action) {
+function cvSendOnce(action) {
   return new Promise((resolve) => {
-    if (cvTabId == null) { resolve(null); return; }
+    if (cvTabId == null) { resolve({ resp: null }); return; }
     chrome.tabs.sendMessage(cvTabId, { type: 'rc-chessiverse', action }, (resp) => {
-      if (chrome.runtime.lastError) { resolve(null); return; }
-      resolve(resp || null);
+      if (chrome.runtime.lastError) { resolve({ resp: null, error: chrome.runtime.lastError.message || 'runtime error' }); return; }
+      resolve({ resp: resp || null });
     });
   });
+}
+
+// Kein Empfänger im Tab („Receiving end does not exist": Tab war vor Installation/Update offen, oder die alte Welt ist
+// abgehängt) → die Welt EINMAL je Popup nachladen und die Nachricht wiederholen (v1.81.2). Der Guard
+// __repcheckChessiverse verhindert ein doppeltes Einrichten.
+async function cvSend(action) {
+  let r = await cvSendOnce(action);
+  if (!r.resp && r.error && !cvNachgeladen && cvTabId != null) {
+    cvNachgeladen = true;
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: cvTabId }, files: manifestScripts('chessiverse-activity.js') });
+    } catch (e) { /* ignore */ }
+    r = await cvSendOnce(action);
+  }
+  return r.resp;
 }
 
 function cvRender(st) {
@@ -46,14 +61,7 @@ async function initChessiverseImport() {
   if (!tab || !tab.url || !/^https:\/\/(www\.)?chessiverse\.com\//.test(tab.url)) return;
   cvTabId = tab.id;
   CV_BOX.style.display = 'block';
-  let st = await cvSend('state');
-  if (!st) {
-    try {
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: manifestScripts('chessiverse-activity.js') });
-    } catch (e) { /* ignore */ }
-    st = await cvSend('state');
-  }
-  cvRender(st);
+  cvRender(await cvSend('state'));   // lädt die Welt in alte Tabs selbst nach (cvSend)
   CV_FETCH.addEventListener('click', async () => {
     // Ohne Verbindung: einmal zustimmen, dann Gastprofil (popup-guest.js, v1.80.0).
     if (!(await ensureImportAccess())) return;

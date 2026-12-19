@@ -58,8 +58,39 @@
     const c = apiOf(chromeApi);
     return new Promise((resolve) => { try { c.storage.local.remove(key, () => resolve()); } catch (e) { resolve(); } });
   }
-  function sendVia(chromeApi, msg) {
-    const c = apiOf(chromeApi);
+  // ─── Hintergrund nicht erreichbar (v1.81.2) ─────────────────────────────────────────────────────────────
+  // „Could not establish connection. Receiving end does not exist." heißt: runtime.sendMessage fand KEINEN Empfänger —
+  // das Hintergrundskript (Chrome: Service-Worker, Firefox: Event-Page) lief nicht oder startete gerade (nach
+  // Update/Neuladen, nach Absturz des Erweiterungsprozesses, beim Aufwachen aus dem Leerlauf). Gemeldet 19.12.2026
+  // (RepCheck 1.81.0, „Als Linien/Als Baum herunterladen" auf chessiverse): das Popup zeigte die englische Browsermeldung
+  // roh in „Download fehlgeschlagen: …". Jetzt: Hintergrund wecken (getBackgroundPage, wo es das gibt), mit kurzer Pause
+  // bis zu dreimal neu senden, danach eine übersetzte Meldung (err.backgroundUnreachable, `backgroundUnreachable`).
+  const NO_RECEIVER_RE = /receiving end does not exist|could not establish connection/i;
+  function isNoReceiver(e) { return NO_RECEIVER_RE.test(String((e && e.message) || e || '')); }
+  // Pausen vor dem 2./3./4. Versuch; der Test setzt sie auf 0 (dasselbe Array-Objekt ist exportiert).
+  const WAKE_RETRY_MS = [250, 750, 1500];
+  function pause(ms) { return new Promise((r) => { if (ms > 0) setTimeout(r, ms); else r(); }); }
+  // Weckt eine Event-Page (Firefox) bzw. eine Hintergrundseite; im Chrome-Service-Worker gibt es das nicht (lastError
+  // wird geschluckt), in Content-Scripts fehlt die Funktion. Höchstens 1 s, Fehler zählen nicht.
+  function wakeBackground(c) {
+    return new Promise((resolve) => {
+      let fertig = false;
+      const ende = () => { if (!fertig) { fertig = true; resolve(); } };
+      try {
+        if (!c || !c.runtime || typeof c.runtime.getBackgroundPage !== 'function') { ende(); return; }
+        setTimeout(ende, 1000);
+        const p = c.runtime.getBackgroundPage(() => { try { void c.runtime.lastError; } catch (e) { /* egal */ } ende(); });
+        if (p && typeof p.then === 'function') p.then(ende, ende);
+      } catch (e) { ende(); }
+    });
+  }
+  function backgroundError(t, cause) {
+    const err = new Error(trOf(t)('err.backgroundUnreachable'));
+    err.backgroundUnreachable = true;
+    err.cause = cause;
+    return err;
+  }
+  function sendOnce(c, msg) {
     return new Promise((resolve, reject) => {
       try {
         c.runtime.sendMessage(msg, (resp) => {
@@ -68,6 +99,20 @@
         });
       } catch (e) { reject(e); }
     });
+  }
+  async function sendWithWake(c, msg, t) {
+    for (let i = 0; ; i++) {
+      try { return await sendOnce(c, msg); }
+      catch (e) {
+        if (!isNoReceiver(e)) throw e;
+        if (i >= WAKE_RETRY_MS.length) throw backgroundError(t, e);
+        if (i === 0) await wakeBackground(c);
+        await pause(WAKE_RETRY_MS[i]);
+      }
+    }
+  }
+  function sendVia(chromeApi, msg, t) {
+    return sendWithWake(apiOf(chromeApi), msg, t);
   }
 
   // ─── Gastprofil (v1.80.0) ───────────────────────────────────────────────────────────────────────────────
@@ -131,7 +176,7 @@
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ client: clientLabel(ua) }), expect: 'json',
     };
-    const resp = await sendVia(chromeApi, msg);
+    const resp = await sendVia(chromeApi, msg, t);
     if (resp && resp.status === 404) throw tooOldError(t);
     if (!resp || !resp.ok) throw responseError(resp, t);
     const b = resp.body || {};
@@ -193,7 +238,7 @@
     const g = await readGuest(chromeApi);
     if (!g || !g.token || !sameOrigin(g.url, cfg.url)) return null;
     let resp;
-    try { resp = await sendVia(chromeApi, buildMessage(cfg, '/api/extension/guest/merge', { body: { guestToken: g.token } })); }
+    try { resp = await sendVia(chromeApi, buildMessage(cfg, '/api/extension/guest/merge', { body: { guestToken: g.token } }), t); }
     catch (e) { return { error: String((e && e.message) || e) }; }
     if (resp && resp.ok) {
       await clearGuest(chromeApi, g.token);
@@ -227,7 +272,7 @@
     if (!cfg) return { none: true };
     const path = '/api/extension/course-pgn?source=' + encodeURIComponent(source) + '&courseId=' + encodeURIComponent(courseId) +
       '&format=' + pgnFormat(format);
-    const resp = await sendVia(chromeApi, buildMessage(cfg, path, { method: 'GET', expect: 'text' }));
+    const resp = await sendVia(chromeApi, buildMessage(cfg, path, { method: 'GET', expect: 'text' }), t);
     // Ab RookHub 1.172.1: 404 + code 'not_imported' = Kurs liegt (noch) nicht vor. Ein 404 ohne diesen Code heißt, die
     // Instanz kennt den Endpunkt nicht (zu alt).
     if (resp && resp.status === 404) {
@@ -301,15 +346,7 @@
     const chromeApi = () => o.chrome || root.chrome || (typeof chrome !== 'undefined' ? chrome : undefined);
 
     function send(msg) {
-      return new Promise((resolve, reject) => {
-        const c = chromeApi();
-        try {
-          c.runtime.sendMessage(msg, (resp) => {
-            if (c.runtime.lastError) { reject(new Error(c.runtime.lastError.message || 'runtime error')); return; }
-            resolve(resp);
-          });
-        } catch (e) { reject(e); }
-      });
+      return sendWithWake(chromeApi(), msg, t);
     }
 
     // Wirft bei fehlender Verbindung (`notConnected`), Laufzeitfehler und HTTP-Fehler (`status`, `tokenInvalid`);
@@ -363,6 +400,7 @@
     DEFAULT_URL, GUEST_KEY, GUEST_CONSENT_KEY, baseUrl, contextInvalidated, isConnected, readConfig, buildMessage,
     responseError, create, sameOrigin, hostOf, guestTargetUrl, guestFor, readGuest, clearGuest, readImportConfig,
     clientLabel, createGuest, ensureImportConfig, mergeGuest, pgnFormat, pgnFileName, fetchCoursePgn, saveTextFile,
+    isNoReceiver, sendWithWake, WAKE_RETRY_MS,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckRookhub = api;

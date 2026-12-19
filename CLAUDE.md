@@ -337,6 +337,14 @@ Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (al
 - **Zu alte RookHub-Instanz** (v1.80.2): ein 404 auf `POST guest`, `guest/merge` oder `course-pgn` OHNE `code: 'not_imported'`
   heißt, der Endpunkt fehlt → `tooOldError` mit `err.rookhubTooOld` („braucht eine neuere RookHub-Version“, übersetzt),
   das Popup zeigt den Schlüssel in `#import-note`. Nur 404 + `not_imported` (RookHub ≥ 1.172.1) ist `download.none`.
+- **Hintergrund nicht erreichbar** (v1.81.2, gemeldet 19.12.2026 mit 1.81.0 beim Download auf chessiverse, Browser unbekannt): „Could not
+  establish connection. Receiving end does not exist." = `runtime.sendMessage` ohne Empfänger (Worker/Event-Page läuft nicht oder startet
+  gerade — nach Update, Absturz des Erweiterungsprozesses, Aufwachen). Ursache beim Melder nicht nachgestellt. `sendWithWake` in
+  lib/rookhub-client.js (alle Wege des Clients: Gast, Übernahme, Download, Import-Client der Content-Scripts) weckt einmal
+  (`getBackgroundPage`, wo vorhanden), wiederholt nach `WAKE_RETRY_MS` (250/750/1500 ms) und wirft danach `err.backgroundUnreachable`
+  (`backgroundUnreachable`, übersetzt: Seite neu laden, sonst Add-on aus/an bzw. Browser neu starten); andere Laufzeitfehler werden nicht
+  wiederholt. popup.js/popup-share.js übersetzen dieselbe Meldung. Das chessiverse-Popup lädt bei fehlendem Empfänger IM TAB die Welt
+  einmal je Popup nach und wiederholt (`cvSend`). Test: `test/empfaenger-fehlt.test.js`.
 - **Download** (seit v1.80.1 ZWEI Knöpfe je Kurs-Box, gleichzeitig sichtbar, kein Auswahlmenü: `#xx-dl-lines` „Als Linien
   herunterladen" und `#xx-dl-tree` „Als Baum herunterladen"): `GET /api/extension/course-pgn?source=&courseId=&format=lines|tree`
   (bei Chessable die bid; ohne `format` liefert der Server lines; `tree` = alle Linien zu einem Zugbaum je Startstellung,

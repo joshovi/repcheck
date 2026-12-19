@@ -51,7 +51,12 @@ function postShareLine(cfg, moves, title) {
       body: JSON.stringify({ moves, title }),
       expect: 'json',
     }, (resp) => {
-      if (chrome.runtime.lastError) { reject(new Error(chrome.runtime.lastError.message)); return; }
+      if (chrome.runtime.lastError) {
+        const m = chrome.runtime.lastError.message;
+        // Kein Empfänger (Hintergrund läuft nicht, v1.81.2): übersetzt statt der rohen Browsermeldung.
+        reject(new Error(self.RepCheckRookhub && self.RepCheckRookhub.isNoReceiver(m) ? t('err.backgroundUnreachable') : m));
+        return;
+      }
       if (!resp) { reject(new Error(t('err.noBackground'))); return; }
       if (resp.status === 401) { reject(new Error(t('err.tokenInvalid'))); return; }
       if (!resp.ok) { reject(new Error(resp.error || t('err.http', { status: resp.status }))); return; }

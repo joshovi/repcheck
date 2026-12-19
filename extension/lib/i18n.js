@@ -436,6 +436,7 @@ const RC_MESSAGES = {
 
     // — Fehlertexte —
     'err.noBackground': 'no response from the background worker',
+    'err.backgroundUnreachable': 'RepCheck could not reach its background part (it was probably just updated or restarted). Close this popup, reload the page (F5) and try again. If it keeps happening, turn RepCheck off and on again in the add-on settings or restart the browser.',
     'err.tokenInvalid': 'Token invalid or expired.',
     'err.http': 'HTTP {status}',
     'err.rookhubTooOld': 'This feature needs a newer RookHub version.',
@@ -857,6 +858,7 @@ const RC_MESSAGES = {
     'progress.countTitle': 'Auf RookHub: {done} von {total}',
 
     'err.noBackground': 'keine Antwort vom Background-Worker',
+    'err.backgroundUnreachable': 'RepCheck erreicht seinen Hintergrundteil nicht (vermutlich gerade aktualisiert oder neu gestartet). Popup schließen, Seite neu laden (F5) und noch einmal versuchen. Bleibt es so: RepCheck in der Add-on-Verwaltung aus- und wieder einschalten oder den Browser neu starten.',
     'err.tokenInvalid': 'Token ungültig oder abgelaufen.',
     'err.http': 'HTTP {status}',
     'err.rookhubTooOld': 'Diese Funktion braucht eine neuere RookHub-Version.',
@@ -1277,6 +1279,7 @@ const RC_MESSAGES = {
     'tools.savedWithLink': 'Spremljeno · poveznica za dijeljenje kopirana',
     'tools.savedNoNames': 'Spremljeno, ali bez imena igrača — stranica ih još nije dala. Klikni ponovno za trenutak da se dopune.',
     'err.noBackground': 'nema odgovora od background workera',
+    'err.backgroundUnreachable': 'RepCheck ne može dosegnuti svoj pozadinski dio (vjerojatno je upravo ažuriran ili ponovno pokrenut). Zatvori ovaj prozor, ponovno učitaj stranicu (F5) i pokušaj ponovno. Ako se to ponavlja, isključi i ponovno uključi RepCheck u postavkama dodataka ili ponovno pokreni preglednik.',
     'err.tokenInvalid': 'Token nije valjan ili je istekao.',
     'err.http': 'HTTP {status}',
     'err.rookhubTooOld': 'Ova funkcija treba noviju verziju RookHuba.',

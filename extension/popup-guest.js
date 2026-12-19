@@ -81,6 +81,7 @@ async function ensureImportAccess() {
   } catch (e) {
     if (e && e.consentDenied) setImportNote('guest.err.denied', null, true);
     else if (e && e.rookhubTooOld) setImportNote('err.rookhubTooOld', null, true);
+    else if (e && e.backgroundUnreachable) setImportNote('err.backgroundUnreachable', null, true);
     else setImportNote('guest.err.create', { error: (e && e.message) || String(e) }, true);
     return false;
   }
@@ -111,6 +112,8 @@ async function downloadCoursePgn(source, courseId, courseName, button, format) {
     setImportNote('download.saved', { name });
   } catch (e) {
     if (e && e.rookhubTooOld) { setImportNote('err.rookhubTooOld', null, true); return; }
+    // Kein Empfänger für runtime.sendMessage (v1.81.2): übersetzter Hinweis statt der rohen Browsermeldung.
+    if (e && (e.backgroundUnreachable || self.RepCheckRookhub.isNoReceiver(e))) { setImportNote('err.backgroundUnreachable', null, true); return; }
     setImportNote('download.failed', { error: (e && e.message) || String(e) }, true);
   } finally {
     if (button) button.disabled = false;
