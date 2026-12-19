@@ -53,7 +53,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 | `lib/fen-extract.js` | `self.RepCheckFenExtract` | FEN der angezeigten Chessable-Stellung (React-Fiber > cm-chessboard > chessground), nur in der MAIN-World vor `chessable-fen.js` (Z38); Golden `test/chessable-fen-extract.test.js` |
 | `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`, seit v1.78.0 `parsePgnTree`/`chaptersToLines` (Variantenbaum → eine Partie je Linie) und `decodeSerialized`/`pickModelGames`/`modelGamesToPgn` (Musterpartien); Test `test/chessiverse-course.test.js` |
 | `lib/chessly-course.js` | `self.RepCheckChessly` | old.chessly.com (v1.79.0): `courseFromPath`, `classifyUrl` (Lektion/Lizenzen/Next-Data), `parseLicenses`, `parseCourse` (Study/Drill = fetchable, Musterpartien, Art aus GameStage), `lessonToGames` (MovesGraph → eine Partie je Linie bzw. Musterpartie mit Varianten), `mergeCoursePgn`/`lessonIdsInPgn` (ohne doppelte Linien, `ChesslyAlsoIn`), `checkResponse` (über `checkRpcResponse` von chesscom-course.js); Tests `test/chessly-course.test.js`, `test/chessly-welt.test.js` |
-| `lib/chessly2-course.js` | `self.RepCheckChessly2` | chessly.com 2.0 (v1.81.0): `courseFromPath`, `classifyUrl` (access/catalog/course/tree/moves/comments, nur `cag.chessly.com/beta`), `parseAccess`/`parseCatalog`/`parseCourseMeta`/`parseTree`, `studyToGames` (FEN-Kantengraph + FEN-Kommentare → eine Partie je Variante, Musterpartie mit Varianten), `checkResponse`; Zusammenführen/`lessonIdsInPgn`/Kommentar-Markierungen aus `lib/chessly-course.js` (muss davor geladen sein); Tests `test/chessly2-course.test.js`, `test/chessly2-welt.test.js` |
+| `lib/chessly2-course.js` | `self.RepCheckChessly2` | chessly.com 2.0 (v1.81.0): `courseFromPath`, `classifyUrl` (access/catalog/course/tree/moves/comments, nur `cag.chessly.com/beta`), `parseAccess`/`parseCatalog`/`parseCourseMeta`/`parseTree`, `studyToGames` (FEN-Kantengraph + FEN-Kommentare → eine Partie je Variante, Musterpartie mit Varianten), `checkResponse`; seit v1.82.0 die Nicht-Eröffnungskurse (`courseRefFromPath`, `classifyLegacyUrl`, `parseLegacy*`, `legacyTree`, `checkLegacyResponse`, `legacyLessonToGames` inkl. Quizze, `legacyKindOf`); Zusammenführen/`lessonIdsInPgn`/Kommentar-Markierungen aus `lib/chessly-course.js` (muss davor geladen sein); Tests `test/chessly2-course.test.js`, `test/chessly2-welt.test.js` |
 | `lib/chesscom-course.js` | `self.RepCheckChesscomCourse` | chess.com-Kurse (v1.77.0): `courseFromPath`, `classifyRpc`, `readAccessToken`, `learningSessionIdFor` (Sitzungs-Id wie die Seite), `parseSession`, `commentText` (Kommentarbausteine C/M/S/V), `trainingToGame` (Variante → PGN), `mergeCoursePgn`/`variationIdsInPgn`, `checkRpcResponse`, `runCrawl` (geschützter Abruf-Lauf); Test `test/chesscom-course.test.js` |
 
 Eine Lib wird als eigenes Content-Script VOR ihren Konsumenten geladen (Manifest
@@ -299,6 +299,31 @@ Wunsch 19.12.2026 (User hat ein Abo, 55 Kurse). Mitschnitt und Endpunkte: `~/cla
 - **Offen**: Testdaten nachgebaut (Chrome-Abgleich am 19.12. nicht möglich, Erweiterung nicht verbunden) — Format von `/tree` (Objekt mit
   `chapters` oder Array) und Verzeichnis (Array oder `{courses}`) werden beide angenommen. Studies ohne eine einzige Linie werden bei jedem Lauf
   erneut abgerufen.
+
+## chessly.com Nicht-Eröffnungskurse → RookHub-KURS (v1.82.0, Extension-only)
+
+Wunsch 19.12.2026 („Tactics Masterclass" u. a.; Ziel KURS, nicht Repertoire). Mitschnitt: `~/claude/chessiverse-mitschnitt/CHESSLY.md`,
+Abschnitt „chessly.com non-opening-courses" (Chrome mit Abo, 19.12.). Echte Antworten gekürzt in `test/fixtures/chessly2/legacy-*.json`.
+
+- **API**: `cag.chessly.com/beta/legacy/…` — die alten Chessly-1.0-Kurse in camelCase: `/legacy/courses` (Verzeichnis, 18 Kurse, `tags`
+  Middlegame/Endgame/Beginners/Coming soon), `/legacy/courses/<kurs>`, `…/<kurs>/chapters`, `/legacy/courses/chapters/<kapitel>/lessons`
+  (`type` VIDEO, STUDY, DRILL_AND_PRACTICE, VANILLA_/MOVE_/SAN_/SPOTTER_QUIZ), `/legacy/courses/lessons/<id>` (`study`|`drill`|`quiz`).
+  Seiten-Pfad `/non-opening-courses/<kurs>[/chapters/<k>/lessons/<l>]` → `courseRefFromPath` liefert `{ id, legacy: true }`.
+- **Welt**: derselbe Code wie Chessly 2.0 (`chessly2-activity.js`, `chessly2-capture.js` liest die legacy-Antworten mit), Zweig über
+  `istLegacy(cid)` (`S.legacy` aus Pfad/Verzeichnis/Mitschnitt). Struktur = Kapitel + Lektionsliste je Kapitel (`legacyTree`, gleiche Form wie
+  `parseTree`), Inhalt = EIN Abruf je Study/Drill/Quiz (`runCrawl`, `check` = `checkLegacyResponse('legacyLesson')`), Videos nie.
+  Endpunkt-Namen für `unexpected-response`: `LEGACY_ENDPOINTS` → dieselben drei Chessly-Namen (keine RookHub-Änderung).
+  „Alle Kurse holen" = Eröffnungsverzeichnis + `/legacy/courses` (`catalogCount` = Summe), Fortsetzen wie gehabt.
+- **PGN**: Study/Drill werden in die PascalCase-Form von old.chessly umgesetzt (`grossGraph`) und laufen durch `lessonToGames` (eine Partie je
+  Linie, `Hint: …`, `CompletionComments`, `[%cal]`/`[%csl]`), `[Site]` = `https://chessly.com/non-opening-courses/<kurs>`. Quiz = EINE Partie
+  (`quizToGame`): `[FEN]` = `positionFen`, erster Zug `contextMove` mit der Frage; MOVE/SAN_QUIZ: Lösung als Zug mit Rückmeldung, falsche Züge
+  als Varianten „Wrong: …", `*` als „Other moves: …"; VANILLA/SPOTTER_QUIZ: „Answer: …"/„Wrong: …" im Kommentar. `[ChesslyLessonType "Quiz"]`,
+  `[ChesslyQuizType]`. `mergeCoursePgn` (lib/chessly-course.js) lässt Quizze wie Musterpartien unangetastet (keine Teilfolgen-Dublette).
+- **RookHub**: `POST course-import` mit `target: 'course'` und `kind` aus `legacyKindOf` (Endgame-Tag/Name → endgame, tactic/checkmate → tactics,
+  opening → opening, sonst middlegame) — RookHub legt einen KURS an bzw. aktualisiert ihn; `GET course-import`/`course-pgn` wie gehabt.
+  Eröffnungskurse bleiben Repertoire (kein `target`).
+- Tests: `test/chessly2-nonopening.test.js` (Lib gegen echte Antworten), `test/chessly2-welt.test.js` (Kurs holen, inkrementell, Mitschnitt,
+  Alle Kurse).
 
 ## Verbinden optional (v1.81.0, Wunsch 19.12.2026)
 

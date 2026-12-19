@@ -1,0 +1,27 @@
+[
+ {
+  "id": "e414ad63-97d1-4ca0-bb34-507408d1dec0",
+  "name": "Introduction to Forks",
+  "type": "VIDEO"
+ },
+ {
+  "id": "3cb04681-db3a-48e3-901e-e8c9d34c4cb0",
+  "name": "Study 1: Forks 101 - Winning Material",
+  "type": "STUDY"
+ },
+ {
+  "id": "e8bd0d9d-b938-4fe8-a194-60a45abe3883",
+  "name": "Drill 1",
+  "type": "DRILL_AND_PRACTICE"
+ },
+ {
+  "id": "7d266f71-d37c-4227-b3cd-30db5836d5a5",
+  "name": "Quiz 1 ",
+  "type": "VANILLA_QUIZ"
+ },
+ {
+  "id": "b439865d-d59f-41b4-895d-3801af0c0d38",
+  "name": "Quiz 3",
+  "type": "MOVE_QUIZ"
+ }
+]

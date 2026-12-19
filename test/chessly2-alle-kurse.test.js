@@ -51,6 +51,7 @@ function welt(opts) {
       let text = '';
       if (url === B + '/users/current/access') text = JSON.stringify({ mode: 'subscription' });
       else if (url === B + '/openings/courses') text = JSON.stringify(KURSE);
+      else if (url === B + '/legacy/courses') text = '[]';
       else if (/\/tree$/.test(url)) text = JSON.stringify(baum(kursVon(url)));
       else if (/\/moves$/.test(url)) text = zuege(SID[studyKurs(url)].find((s) => url.includes(s)));
       else if (/\/comments$/.test(url)) text = '{}';

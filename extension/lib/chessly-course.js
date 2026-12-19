@@ -514,7 +514,8 @@
     const linie = (e) => Number(tagOf(e.pgn, LINE_TAG)) || 0;
     eintraege.sort((a, b) => (rang(a) - rang(b)) || (rang(a) === Infinity ? a.alt - b.alt : (linie(a) - linie(b)) || (a.alt - b.alt)));
     for (const e of eintraege) {
-      e.model = tagOf(e.pgn, 'ChesslyLessonType') === 'ModelGame';
+      // Musterpartien und Quizze (chessly.com non-opening-courses, v1.82.0: eine Aufgabe = eine Partie) bleiben, wie sie sind.
+      e.model = /^(ModelGame|Quiz)$/.test(tagOf(e.pgn, 'ChesslyLessonType') || '');
       e.key = e.model ? null : lineKeyOf(e.pgn);
     }
     const linien = eintraege.filter((e) => !e.model);

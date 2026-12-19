@@ -64,7 +64,7 @@ function clRender(st) {
   if (!st.onCourse) CL_COURSE.textContent = t(neu ? 'clImport2.openCourse' : 'clImport.openCourse');
   else {
     let text = t('clImport.course', { name: st.courseName || st.courseId });
-    if (st.lessons != null) text += ' · ' + t(neu ? 'clImport2.studies' : 'clImport.lessons', { count: st.lessons, models: st.models || 0 });
+    if (st.lessons != null) text += ' · ' + t(neu ? (st.legacy ? 'clImport2.lessons' : 'clImport2.studies') : 'clImport.lessons', { count: st.lessons, models: st.models || 0 });
     CL_COURSE.textContent = text;
   }
   const gesperrt = st.licensed === false || st.subscribed === false;

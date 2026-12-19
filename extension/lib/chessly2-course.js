@@ -474,6 +474,295 @@
   /** Repertoire-Art aus dem Kursnamen (alle Chessly-2.0-Kurse sind Eröffnungskurse, außer der Name sagt etwas anderes). */
   function kindOf(name) { return Ly ? Ly.kindOf('', name) : 'opening'; }
 
+
+  // ---- Nicht-Eröffnungskurse (non-opening-courses, v1.82.0) ----
+  // Mitschnitt 19.12.2026 (CHESSLY.md, Abschnitt „chessly.com non-opening-courses"): eigene API unter /beta/legacy/… —
+  // die alten Chessly-1.0-Kurse (Taktik, Mittelspiel, Endspiel) in camelCase:
+  // - GET /legacy/courses → [{ id, name, shortName, description, imageUrl, tags: ['Middlegame'|'Endgame'|'Beginners'|…] }]
+  // - GET /legacy/courses/<kurs> → dieselben Felder; GET /legacy/courses/<kurs>/chapters → [{ id, name }]
+  // - GET /legacy/courses/chapters/<kapitel>/lessons → [{ id, name, type }], type = VIDEO, STUDY, DRILL_AND_PRACTICE,
+  //   VANILLA_QUIZ, MOVE_QUIZ, SAN_QUIZ, SPOTTER_QUIZ
+  // - GET /legacy/courses/lessons/<lektion> → { id, name, type, videoVimeoId, study, drill, quiz } (genau eins gefüllt):
+  //   study/drill = { rootNodeId, movesGraph: { id: { san, afterMoveFen, parentNodeId, adjacentNodeIds, comments[{ text,
+  //   arrows, highlights }], errorMessages? } }, studentColor?, withFirstAutoMove?, completionComments? } — dieselbe Form wie
+  //   old.chessly in PascalCase, deshalb läuft das PGN über lessonToGames aus lib/chessly-course.js;
+  //   quiz = { question, answers[], distractors[] ({ text, feedback: { text, arrows, highlights }, comment, afterMoveFen }),
+  //   positionFen, arrows, highlights, contextMove: { san, afterMoveFen } }.
+  // Ziel in RookHub: ein KURS (target 'course'), nicht ein Repertoire — Wunsch 19.12.2026.
+  const LEGACY_PATH_RE = new RegExp('^/non-opening-courses/(' + UUID + ')(?:[/?#]|$)');
+  const L_CATALOG_PATH = '/beta/legacy/courses';
+  const L_COURSE_RE = new RegExp('^/beta/legacy/courses/(' + UUID + ')$');
+  const L_CHAPTERS_RE = new RegExp('^/beta/legacy/courses/(' + UUID + ')/chapters$');
+  const L_LESSONS_RE = new RegExp('^/beta/legacy/courses/chapters/(' + UUID + ')/lessons$');
+  const L_LESSON_RE = new RegExp('^/beta/legacy/courses/lessons/(' + UUID + ')$');
+  const QUIZ_TYPES = Object.freeze(['VANILLA_QUIZ', 'MOVE_QUIZ', 'SAN_QUIZ', 'SPOTTER_QUIZ']);
+  const LEGACY_FETCHABLE = Object.freeze(['STUDY', 'DRILL_AND_PRACTICE'].concat(QUIZ_TYPES));
+  const LEGACY_ENDPOINTS = Object.freeze({ legacyCatalog: 'ChesslyLicenses', legacyCourse: 'ChesslyCourse',
+    legacyChapters: 'ChesslyCourse', legacyLessons: 'ChesslyCourse', legacyLesson: 'ChesslyLesson' });
+
+  /** Kurs-Id aus /non-opening-courses/<uuid>…, klein; sonst null. */
+  function legacyCourseFromPath(pathname) {
+    const m = LEGACY_PATH_RE.exec(String(pathname || ''));
+    return m ? lower(m[1]) : null;
+  }
+
+  /** Kurs der Seite: { id, legacy } (Eröffnungskurs /courses/… oder Nicht-Eröffnungskurs) oder null. */
+  function courseRefFromPath(pathname) {
+    const o = courseFromPath(pathname);
+    if (o) return { id: o, legacy: false };
+    const l = legacyCourseFromPath(pathname);
+    return l ? { id: l, legacy: true } : null;
+  }
+
+  /** Legacy-Adressen: { kind: 'legacyCatalog' | 'legacyCourse' | 'legacyChapters' | 'legacyLessons' | 'legacyLesson', … } | null. */
+  function classifyLegacyUrl(url) {
+    const { origin, path } = splitUrl(url);
+    if (origin !== API_ORIGIN) return null;
+    let m;
+    if (path === L_CATALOG_PATH) return { kind: 'legacyCatalog' };
+    if ((m = L_COURSE_RE.exec(path))) return { kind: 'legacyCourse', courseId: lower(m[1]) };
+    if ((m = L_CHAPTERS_RE.exec(path))) return { kind: 'legacyChapters', courseId: lower(m[1]) };
+    if ((m = L_LESSONS_RE.exec(path))) return { kind: 'legacyLessons', chapterId: lower(m[1]) };
+    if ((m = L_LESSON_RE.exec(path))) return { kind: 'legacyLesson', lessonId: lower(m[1]) };
+    return null;
+  }
+
+  function legacyCatalogUrl() { return API_BASE + '/legacy/courses'; }
+  function legacyCourseUrl(cid) { return API_BASE + '/legacy/courses/' + enc(cid); }
+  function legacyChaptersUrl(cid) { return API_BASE + '/legacy/courses/' + enc(cid) + '/chapters'; }
+  function legacyLessonsUrl(chid) { return API_BASE + '/legacy/courses/chapters/' + enc(chid) + '/lessons'; }
+  function legacyLessonUrl(lid) { return API_BASE + '/legacy/courses/lessons/' + enc(lid); }
+  function legacySiteUrl(cid) { return SITE_ORIGIN + '/non-opening-courses/' + cid; }
+
+  /** Legacy-Verzeichnis → [{ id, name, tags, legacy: true }] oder null. */
+  function parseLegacyCatalog(input) {
+    const a = listOf(parseJson(input), ['courses', 'data', 'items']);
+    if (!a) return null;
+    const out = [], seen = new Set();
+    for (const c of a) {
+      if (!c || !isUuid(c.id)) continue;
+      const id = lower(c.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, name: nameOf(c.name) || null, tags: Array.isArray(c.tags) ? c.tags.map(String) : [], legacy: true });
+    }
+    return out;
+  }
+
+  /** Legacy-Kurs → { id, name, tags } oder null. */
+  function parseLegacyCourse(input) {
+    const j = parseJson(input);
+    if (!j || typeof j !== 'object' || Array.isArray(j) || !isUuid(j.id)) return null;
+    return { id: lower(j.id), name: nameOf(j.name) || null, tags: Array.isArray(j.tags) ? j.tags.map(String) : [] };
+  }
+
+  /** Kapitel → [{ id, name, order }] oder null. */
+  function parseLegacyChapters(input) {
+    const a = listOf(parseJson(input), ['chapters']);
+    if (!a) return null;
+    return a.filter((c) => c && isUuid(c.id)).map((c, i) => ({ id: lower(c.id), name: nameOf(c.name), order: ord(c, i) }));
+  }
+
+  /** Lektionen eines Kapitels → [{ id, name, type }] oder null. */
+  function parseLegacyLessons(input) {
+    const a = listOf(parseJson(input), ['lessons']);
+    if (!a) return null;
+    return a.filter((l) => l && isUuid(l.id)).map((l) => ({ id: lower(l.id), name: nameOf(l.name), type: String(l.type || '').toUpperCase() }));
+  }
+
+  /**
+   * Kapitel + Lektionslisten (Map Kapitel-Id → Liste) → Kursstruktur in derselben Form wie parseTree: { legacy: true,
+   * chapters, studies: [{ id, name, type, chapterId, chapterName, chapterNo, order, pos, fetchable, model }], complete }.
+   * fetchable = Study, Drill und die vier Quizarten (Videos nie); complete = für jedes Kapitel liegt die Lektionsliste vor.
+   */
+  function legacyTree(chapters, lessonsByChapter) {
+    const chs = (chapters || []).slice().sort((a, b) => a.order - b.order);
+    const studies = [];
+    let pos = 0, complete = true;
+    chs.forEach((c, ci) => {
+      const ls = lessonsByChapter && lessonsByChapter.get ? lessonsByChapter.get(c.id) : null;
+      if (!ls) { complete = false; return; }
+      ls.forEach((l, i) => {
+        const fetchable = LEGACY_FETCHABLE.includes(l.type);
+        studies.push({ id: l.id, name: l.name, type: l.type, chapterId: c.id, chapterName: c.name, chapterNo: ci + 1, order: i,
+          pos: fetchable ? ++pos : null, fetchable, model: fetchable && (MODEL_RE.test(c.name) || MODEL_RE.test(l.name)) });
+      });
+    });
+    return { legacy: true, chapters: chs, studies, complete };
+  }
+
+  function isLegacyLesson(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o) || !isUuid(o.id) || typeof o.type !== 'string') return false;
+    const t = o.type.toUpperCase();
+    if (t === 'VIDEO') return true;
+    if (t === 'STUDY') return !!(o.study && o.study.movesGraph && typeof o.study.movesGraph === 'object');
+    if (t === 'DRILL_AND_PRACTICE') return !!(o.drill && o.drill.movesGraph && typeof o.drill.movesGraph === 'object');
+    if (QUIZ_TYPES.includes(t)) return !!(o.quiz && typeof o.quiz === 'object');
+    // Unbekannte Art: Form passt, solange eines der Inhaltsfelder da ist (wird dann übersprungen).
+    return 'study' in o || 'drill' in o || 'quiz' in o;
+  }
+
+  function legacyShapeOf(kind) {
+    if (kind === 'legacyCatalog') return (o) => !!parseLegacyCatalog(o.items || o);
+    if (kind === 'legacyCourse') return (o) => !!parseLegacyCourse(o);
+    if (kind === 'legacyChapters') return (o) => !!parseLegacyChapters(o.items || o);
+    if (kind === 'legacyLessons') return (o) => !!parseLegacyLessons(o.items || o);
+    if (kind === 'legacyLesson') return (o) => isLegacyLesson(o);
+    return () => true;
+  }
+
+  /** Prüfung einer Legacy-Antwort (wie checkResponse; Arrays werden für die Prüfung in { items } gelegt). */
+  function checkLegacyResponse(kind, text, status, Cc, Crawl, cfMitigated) {
+    let t = text;
+    const code = status == null ? 200 : Number(status);
+    if (code >= 200 && code < 300) {
+      const j = parseJson(text);
+      if (Array.isArray(j)) t = JSON.stringify({ items: j });
+    }
+    return Cc.checkRpcResponse(legacyShapeOf(kind), t, status, Crawl, cfMitigated);
+  }
+
+  // camelCase → PascalCase der old.chessly-Form (Kommentare, Pfeile, Markierungen, Hinweise).
+  function grossMarken(m) {
+    if (!m || typeof m !== 'object') return null;
+    return { Threats: Array.isArray(m.threats) ? m.threats : [], Opportunities: Array.isArray(m.opportunities) ? m.opportunities : [] };
+  }
+  function grossKommentare(a) {
+    return (Array.isArray(a) ? a : []).filter((c) => c && typeof c === 'object')
+      .map((c) => ({ Text: typeof c.text === 'string' ? c.text : '', Arrows: grossMarken(c.arrows), Highlights: grossMarken(c.highlights) }));
+  }
+  function grossGraph(d) {
+    const G = {};
+    for (const [id, n] of Object.entries(d.movesGraph || {})) {
+      if (!n || typeof n !== 'object') continue;
+      G[id] = {
+        SAN: typeof n.san === 'string' ? n.san : null, AfterMoveFEN: n.afterMoveFen || null, ParentNodeID: n.parentNodeId,
+        AdjacentNodeIDs: Array.isArray(n.adjacentNodeIds) ? n.adjacentNodeIds.map(String) : [],
+        Comments: grossKommentare(n.comments),
+        ErrorMessages: (Array.isArray(n.errorMessages) ? n.errorMessages : []).map((e) => ({ Text: e && e.text })),
+      };
+    }
+    return { RootNodeID: d.rootNodeId, MovesGraph: G,
+      CompletionComments: (Array.isArray(d.completionComments) ? d.completionComments : []).map((c) => ({ Text: c && c.text })) };
+  }
+
+  function setzeKopf(pgn, tag, wert) {
+    const re = new RegExp('^\\[' + tag + ' "[^"]*"\\]$', 'm');
+    const zeile = '[' + tag + ' "' + headerValue(wert) + '"]';
+    return re.test(pgn) ? pgn.replace(re, () => zeile) : pgn.replace(/^(\[Event "[^"]*"\])$/m, (z) => z + '\n' + zeile);
+  }
+
+  // Ein Quiz-Kommentar: Frage bzw. Rückmeldung mit [%csl]/[%cal].
+  function quizKommentar(text, marken, extra) {
+    const node = { Comments: [{ Text: text || '', Arrows: grossMarken(marken && marken.arrows), Highlights: grossMarken(marken && marken.highlights) }] };
+    return Ly.nodeComment(node, extra);
+  }
+
+  function spielbarIn(Chess, fen, san) {
+    if (typeof Chess !== 'function') return fen ? { fen: null } : null;
+    try {
+      const b = new Chess();
+      if (typeof b.load === 'function' && !b.load(fenTeile(fen).join(' '))) return null;
+      const m = b.move(String(san || '').trim(), { sloppy: true });
+      return m ? { fen: b.fen(), san: m.san } : null;
+    } catch (e) { return null; }
+  }
+
+  /**
+   * Quiz → EINE Partie: Startstellung = positionFen, erster Zug = contextMove (der Zug des Gegners, nach dem die Frage
+   * kommt) mit der Frage als Kommentar. MOVE/SAN_QUIZ: die Lösung als Zug mit der Rückmeldung, falsche Züge (distractors mit
+   * echtem Zug) als PGN-Varianten mit „Wrong: …"; „*" (jeder andere Zug) als Satz an der Lösung. VANILLA/SPOTTER_QUIZ
+   * (Textantworten): „Answer: …" und „Wrong: …" im Kommentar nach der Frage.
+   */
+  function quizToGame(lesson, o, Chess) {
+    const q = lesson.quiz;
+    const typ = String(lesson.type || '').toUpperCase();
+    const ctx = q.contextMove && typeof q.contextMove.san === 'string' && q.contextMove.san.trim() ? q.contextMove : null;
+    let startFen = q.positionFen ? fenTeile(q.positionFen).join(' ') : null;
+    let fragFen = startFen;
+    const tokens = [];
+    const frage = quizKommentar(q.question, { arrows: q.arrows, highlights: q.highlights });
+    if (ctx && startFen) {
+      const z = spielbarIn(Chess, startFen, ctx.san);
+      if (z) {
+        tokens.push(zugText(startFen, z.san || ctx.san.trim(), true));
+        fragFen = z.fen || (ctx.afterMoveFen ? fenTeile(ctx.afterMoveFen).join(' ') : null);
+      } else if (ctx.afterMoveFen) { startFen = fenTeile(ctx.afterMoveFen).join(' '); fragFen = startFen; }
+    } else if (ctx && ctx.afterMoveFen) { startFen = fenTeile(ctx.afterMoveFen).join(' '); fragFen = startFen; }
+    if (!startFen) return null;
+    const answers = Array.isArray(q.answers) ? q.answers.filter((a) => a && typeof a.text === 'string') : [];
+    const distractors = Array.isArray(q.distractors) ? q.distractors.filter((a) => a && typeof a.text === 'string') : [];
+    const fb = (a) => (a.feedback && typeof a.feedback === 'object' ? a.feedback : {});
+    const satz = (vor, a) => [vor + ': ' + Ly.cleanText(a.text) + (a.comment ? ' (' + Ly.cleanText(a.comment) + ')' : ''), Ly.cleanText(fb(a).text)].filter(Boolean).join(' — ');
+    let moves = tokens.length;
+    const zugArt = typ === 'MOVE_QUIZ' || typ === 'SAN_QUIZ';
+    const loesung = zugArt && fragFen ? answers.map((a) => ({ a, z: spielbarIn(Chess, fragFen, a.text) })).find((x) => x.z) : null;
+    if (loesung) {
+      const sonst = distractors.filter((d) => d.text.trim() === '*').map((d) => 'Other moves: ' + Ly.cleanText(fb(d).text));
+      if (frage) tokens.push('{ ' + frage + ' }');
+      tokens.push(zugText(fragFen, loesung.z.san || loesung.a.text.trim(), !!frage || !tokens.length)); moves++;
+      const lk = quizKommentar(fb(loesung.a).text, fb(loesung.a), (loesung.a.comment ? [loesung.a.comment] : []).concat(sonst));
+      if (lk) tokens.push('{ ' + lk + ' }');
+      for (const d of distractors) {
+        if (d.text.trim() === '*') continue;
+        const z = spielbarIn(Chess, fragFen, d.text);
+        if (!z) continue;
+        const dk = quizKommentar('Wrong: ' + (fb(d).text || ''), fb(d), d.comment ? [d.comment] : null);
+        tokens.push('(' + zugText(fragFen, z.san || d.text.trim(), true) + (dk ? ' { ' + dk + ' }' : '') + ')'); moves++;
+      }
+    } else {
+      const extra = answers.map((a) => satz('Answer', a)).concat(distractors.filter((d) => d.text.trim() !== '*').map((d) => satz('Wrong', d)),
+        distractors.filter((d) => d.text.trim() === '*' && fb(d).text).map((d) => 'Other answers: ' + Ly.cleanText(fb(d).text)));
+      const k = Ly.nodeComment({ Comments: [{ Text: q.question || '', Arrows: grossMarken(q.arrows), Highlights: grossMarken(q.highlights) }] }, extra);
+      if (k) tokens.push('{ ' + k + ' }');
+    }
+    const kopf = [
+      ['Event', o.courseName || '?'], ['Site', o.courseId ? legacySiteUrl(o.courseId) : ''], ['Date', '????.??.??'],
+      ['Round', o.pos != null ? String(o.pos) : ''], ['White', nameOf(lesson.name) || 'Quiz'], ['Black', nameOf(o.chapterName)],
+      ['Result', '*'], [ID_TAG, lower(lesson.id)], ['ChesslyLessonType', 'Quiz'], ['ChesslyQuizType', typ],
+    ].concat(istGrundstellung(startFen) ? [] : [['SetUp', '1'], ['FEN', startFen]]);
+    return { pgn: kopfzeilen(kopf) + '\n\n' + (tokens.length ? tokens.join(' ') + ' ' : '') + '*', moves };
+  }
+
+  /**
+   * Legacy-Lektion (Antwort von /legacy/courses/lessons/<id>) → { lessonId, name, kind, games: [{ lessonId, line, pgn }],
+   * moves, skipped, truncated } oder null (Video, unbekannte Art, kein Inhalt).
+   * Study/Drill über lessonToGames (eine Partie je Linie, Drill-Hinweise als „Hint: …"), Quiz als eine Partie (quizToGame).
+   * opts: { courseName, courseId, chapterName, pos, model, Chess }.
+   */
+  function legacyLessonToGames(input, opts) {
+    const o = opts || {};
+    const j = parseJson(input);
+    if (!j || !isUuid(j.id)) return null;
+    const typ = String(j.type || '').toUpperCase();
+    const lessonId = lower(j.id);
+    if (QUIZ_TYPES.includes(typ)) {
+      if (!j.quiz || !Ly) return null;
+      const g = quizToGame(j, o, o.Chess);
+      if (!g) return null;
+      return { lessonId, name: nameOf(j.name), kind: 'quiz', games: [{ lessonId, line: 1, model: false, pgn: g.pgn }], moves: g.moves, skipped: 0, truncated: false };
+    }
+    const teil = typ === 'STUDY' ? j.study : typ === 'DRILL_AND_PRACTICE' ? j.drill : null;
+    if (!teil || !teil.movesGraph || !Ly) return null;
+    const alt = { Lesson: { ID: j.id, Name: j.name, LessonType: typ } };
+    alt.Lesson[typ === 'STUDY' ? 'Study' : 'DrillAndPractice'] = grossGraph(teil);
+    const res = Ly.lessonToGames(alt, { courseName: o.courseName, courseId: null, moduleName: o.chapterName, pos: o.pos, model: o.model, Chess: o.Chess });
+    if (!res) return null;
+    const site = o.courseId ? legacySiteUrl(o.courseId) : '';
+    for (const g of res.games) if (site) g.pgn = setzeKopf(g.pgn, 'Site', site);
+    return res;
+  }
+
+  /** Kursart für RookHub aus Tags und Name: 'endgame' | 'tactics' | 'opening' | 'middlegame'. */
+  function legacyKindOf(name, tags) {
+    const t = (Array.isArray(tags) ? tags : []).map((x) => String(x).toLowerCase());
+    const n = String(name || '');
+    if (t.includes('endgame') || /end\s*game/i.test(n)) return 'endgame';
+    if (/tactic|checkmate|mates?\b/i.test(n)) return 'tactics';
+    if (/opening/i.test(n)) return 'opening';
+    return 'middlegame';
+  }
+
   // ---- Fortsetzen von „Alle Kurse holen" (v1.81.1) ----
   // Stand des Laufs in chrome.storage.local (RUN_KEY): { startedAt, updatedAt, total, done: [Kurs-Ids] }. Nach jedem fertigen
   // Kurs (geholt, schon aktuell, leer) kommt seine Id dazu; ein abgebrochener Kurs bleibt draußen und wird beim Fortsetzen
@@ -521,6 +810,10 @@
     parseAccess, parseCatalog, parseCourseMeta, parseTree, checkResponse, studyToGames, kindOf,
     mergeCoursePgn: (a, b, c) => Ly.mergeCoursePgn(a, b, c),
     lessonIdsInPgn: (p) => Ly.lessonIdsInPgn(p),
+    QUIZ_TYPES, LEGACY_FETCHABLE, LEGACY_ENDPOINTS, legacyCourseFromPath, courseRefFromPath, classifyLegacyUrl,
+    legacyCatalogUrl, legacyCourseUrl, legacyChaptersUrl, legacyLessonsUrl, legacyLessonUrl, legacySiteUrl,
+    parseLegacyCatalog, parseLegacyCourse, parseLegacyChapters, parseLegacyLessons, legacyTree, checkLegacyResponse,
+    legacyLessonToGames, legacyKindOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckChessly2 = api;

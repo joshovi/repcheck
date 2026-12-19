@@ -12,7 +12,9 @@
 
   const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
   const RELEVANT = new RegExp('^https://cag\\.chessly\\.com/beta/(?:openings/courses(?:/' + UUID + '(?:/tree)?'
-    + '|/studies/' + UUID + '/(?:moves|comments))?|users/current/access)/?(?:[?#]|$)');
+    + '|/studies/' + UUID + '/(?:moves|comments))?|users/current/access'
+    // Nicht-Eröffnungskurse (v1.82.0): Verzeichnis, Kurs, Kapitel, Lektionslisten, Lektionen.
+    + '|legacy/courses(?:/' + UUID + '(?:/chapters)?|/chapters/' + UUID + '/lessons|/lessons/' + UUID + ')?)/?(?:[?#]|$)');
   const MAX_TEXT = 8 * 1024 * 1024;
 
   function absolut(u) {

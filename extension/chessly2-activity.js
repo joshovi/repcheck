@@ -12,6 +12,9 @@
 //     (rcChesslyCrawlAlert), nur fehlende Studies (der Stand in RookHub wird vorher gelesen), unterwegs sichern, Stopp-Knopf.
 //   - „Alle Kurse holen": dasselbe nacheinander für jeden Kurs des Kursverzeichnisses (/openings/courses); Kurse, die schon
 //     vollständig in RookHub liegen, kosten nur den /tree-Abruf.
+// Nicht-Eröffnungskurse (/non-opening-courses/<kurs>, v1.82.0): eigene API /beta/legacy/… — Struktur = Kapitel + Lektionsliste
+// je Kapitel, Inhalt je Study/Drill/Quiz-Lektion EIN Abruf /legacy/courses/lessons/<id> (Videos nie). Sie landen in RookHub als
+// KURS (course-import mit target 'course'), nicht als Repertoire; „Alle Kurse holen" nimmt das Verzeichnis /legacy/courses dazu.
 // Angemeldet wird nur mit dem Session-Cookie der Seite (credentials: 'include'), Ziel nur cag.chessly.com/beta. NUR GET: nie
 // /progress/… (Drill-/Video-/Review-Fortschritt), nie tiles/<id>/claim; kein Klick auf der Seite (auch nicht aufs Cookie-Banner).
 (function () {
@@ -58,18 +61,46 @@
     busy: false, stop: false, status: '', ok: null, progress: '', mode: null,
     subscribed: null,       // Abo laut /users/current/access (mitgeschnitten oder eigener Abruf)
     catalog: null,          // [{ id, name }] aus dem Kursverzeichnis
+    lcatalog: null,         // [{ id, name, tags, legacy }] aus dem Verzeichnis der Nicht-Eröffnungskurse (v1.82.0)
+    legacy: new Set(),      // Kurs-Ids der Nicht-Eröffnungskurse
+    tags: new Map(),        // Kurs-Id → Tags (Nicht-Eröffnungskurse: Middlegame/Endgame/…)
+    lChapters: new Map(),   // Kurs-Id → [{ id, name, order }] (Nicht-Eröffnungskurse)
+    lLessons: new Map(),    // Kapitel-Id → [{ id, name, type }]
     names: new Map(),       // Kurs-Id → Name
     trees: new Map(),       // Kurs-Id → parseTree
     captured: new Map(),    // Study-Id → { moves?, comments? } (Texte aus dem Mitschnitt)
     abrufe: 0,              // echte Abrufe bei Chessly im laufenden Lauf (vor jedem außer dem ersten: Pause)
   };
 
-  function currentCourseId() { return L2 ? L2.courseFromPath(location.pathname) : null; }
+  function currentRef() { return L2 ? L2.courseRefFromPath(location.pathname) : null; }
+  function currentCourseId() { const r = currentRef(); return r ? r.id : null; }
+  function istLegacy(cid) { return S.legacy.has(cid); }
+  { const r = currentRef(); if (r && r.legacy) S.legacy.add(r.id); }
 
   function merkeKatalog(list) {
     if (!list) return;
     S.catalog = list;
     for (const c of list) if (c.name) S.names.set(c.id, c.name);
+  }
+
+  function merkeLegacyKatalog(list) {
+    if (!list) return;
+    S.lcatalog = list;
+    for (const c of list) { S.legacy.add(c.id); S.tags.set(c.id, c.tags || []); if (c.name) S.names.set(c.id, c.name); }
+  }
+
+  // Kursstruktur eines Nicht-Eröffnungskurses aus Kapiteln + Lektionslisten (mitgeschnitten oder geholt).
+  function legacyBaumAusStand(cid) {
+    const chs = S.lChapters.get(cid);
+    if (!chs) return null;
+    const tr = L2.legacyTree(chs, S.lLessons);
+    if (tr.complete) S.trees.set(cid, tr);
+    return tr;
+  }
+
+  function capturedLesson(id) {
+    const c = S.captured.get(id);
+    return c && c.lesson != null ? c.lesson : null;
   }
 
   function capturedStudy(id) {
@@ -82,6 +113,8 @@
     if (e.source !== window || e.origin !== location.origin) return;
     const d = e.data;
     if (!d || d.__repcheck !== 'chessly2-capture' || typeof d.body !== 'string' || !L2 || !Cc) return;
+    const la = L2.classifyLegacyUrl(d.url);
+    if (la) { legacyMitschnitt(la, d.body); return; }
     const art = L2.classifyUrl(d.url);
     if (!art) return;
     if (L2.checkResponse(art.kind, d.body, 200, Cc, Crawl)) return;
@@ -96,6 +129,21 @@
       while (S.captured.size > MAX_CAPTURED) S.captured.delete(S.captured.keys().next().value);
     }
   });
+
+  function legacyMitschnitt(art, body) {
+    if (L2.checkLegacyResponse(art.kind, body, 200, Cc, Crawl)) return;
+    if (art.kind === 'legacyCatalog') merkeLegacyKatalog(L2.parseLegacyCatalog(body));
+    else if (art.kind === 'legacyCourse') {
+      const m = L2.parseLegacyCourse(body);
+      if (m) { S.legacy.add(m.id); S.tags.set(m.id, m.tags); if (m.name) S.names.set(m.id, m.name); }
+    } else if (art.kind === 'legacyChapters') { S.legacy.add(art.courseId); S.lChapters.set(art.courseId, L2.parseLegacyChapters(body)); }
+    else if (art.kind === 'legacyLessons') S.lLessons.set(art.chapterId, L2.parseLegacyLessons(body));
+    else if (art.kind === 'legacyLesson') {
+      S.captured.delete(art.lessonId);
+      S.captured.set(art.lessonId, { lesson: body });
+      while (S.captured.size > MAX_CAPTURED) S.captured.delete(S.captured.keys().next().value);
+    }
+  }
 
   // ---- Abrufe bei Chessly (nur GET, nur mit dem Cookie der Seite, vor jedem außer dem ersten eine Pause) ----
   const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function') ? content.fetch.bind(content) : fetch;
@@ -120,10 +168,12 @@
       S.status = t('clImport.throttled', { status: r.status, seconds: Math.round(wait / 1000), attempt, max: Cc.MAX_ATTEMPTS - 1 });
       await sleep(wait);
     }
-    const bad = L2.checkResponse(kind, r.text, r.status, Cc, Crawl, r.cfMitigated);
+    const legacy = /^legacy/.test(kind);
+    const bad = legacy ? L2.checkLegacyResponse(kind, r.text, r.status, Cc, Crawl, r.cfMitigated)
+      : L2.checkResponse(kind, r.text, r.status, Cc, Crawl, r.cfMitigated);
     if (bad) {
       if (bad.reason === 'auth') return { auth: true };
-      return { unexpected: Object.assign({ endpoint: L2.ENDPOINTS[kind], variationId: null }, bad) };
+      return { unexpected: Object.assign({ endpoint: (legacy ? L2.LEGACY_ENDPOINTS : L2.ENDPOINTS)[kind], variationId: null }, bad) };
     }
     return { text: r.text };
   }
@@ -142,6 +192,31 @@
     return r;
   }
 
+  async function ladeLegacyKatalog() {
+    if (S.lcatalog) return {};
+    const r = await holenGeprueft('legacyCatalog', L2.legacyCatalogUrl());
+    if (r.text) merkeLegacyKatalog(L2.parseLegacyCatalog(r.text));
+    return r;
+  }
+
+  // Struktur eines Nicht-Eröffnungskurses: Kapitel, dann die Lektionsliste jedes Kapitels (Mitgeschnittenes wird nicht neu geholt).
+  async function ladeLegacyBaum(cid) {
+    if (!S.lChapters.get(cid)) {
+      const r = await holenGeprueft('legacyChapters', L2.legacyChaptersUrl(cid));
+      if (!r.text) return r;
+      S.lChapters.set(cid, L2.parseLegacyChapters(r.text));
+    }
+    for (const ch of S.lChapters.get(cid)) {
+      if (S.lLessons.get(ch.id)) continue;
+      S.status = t('clImport2.readingChapters', { done: S.lChapters.get(cid).indexOf(ch) + 1, total: S.lChapters.get(cid).length });
+      const r = await holenGeprueft('legacyLessons', L2.legacyLessonsUrl(ch.id));
+      if (!r.text) return r;
+      S.lLessons.set(ch.id, L2.parseLegacyLessons(r.text));
+    }
+    legacyBaumAusStand(cid);
+    return {};
+  }
+
   async function ladeBaum(cid) {
     const r = await holenGeprueft('tree', L2.treeUrl(cid));
     if (r.text) S.trees.set(cid, L2.parseTree(r.text));
@@ -149,6 +224,12 @@
   }
 
   async function ladeName(cid) {
+    if (istLegacy(cid)) {
+      if (S.names.has(cid) && S.tags.has(cid)) return {};
+      const r = await holenGeprueft('legacyCourse', L2.legacyCourseUrl(cid));
+      if (r.text) { const m = L2.parseLegacyCourse(r.text); if (m) { S.tags.set(cid, m.tags); if (m.name) S.names.set(cid, m.name); } }
+      return r;
+    }
     if (S.names.has(cid)) return {};
     const r = await holenGeprueft('course', L2.courseUrl(cid));
     if (r.text) { const m = L2.parseCourseMeta(r.text); if (m && m.name) S.names.set(cid, m.name); }
@@ -164,6 +245,13 @@
   function kursName(cid) { return S.names.get(cid) || cid; }
 
   function zuPartien(text, study, cid) {
+    if (istLegacy(cid)) {
+      const res = L2.legacyLessonToGames(text, {
+        courseName: kursName(cid), courseId: cid, chapterName: study.chapterName, pos: study.pos, model: study.model,
+        Chess: typeof Chess !== 'undefined' ? Chess : undefined,
+      });
+      return res && res.games.length ? res : null;
+    }
     let j = null;
     try { j = typeof text === 'string' ? JSON.parse(text) : text; } catch (e) { j = null; }
     if (!j) return null;
@@ -177,9 +265,11 @@
   async function nachRookhub(cid, tree, basePgn, fresh) {
     const order = tree.studies.filter((s) => s.fetchable).map((s) => s.id);
     const merged = L2.mergeCoursePgn(basePgn, fresh.map((f) => ({ lessonId: f.lessonId, games: f.games })), order);
-    return Rookhub.request('/api/extension/course-import', {
-      method: 'POST', body: { source: 'chessly', courseId: cid, courseName: kursName(cid), kind: L2.kindOf(kursName(cid)), pgn: merged.pgn },
-    });
+    // Nicht-Eröffnungskurse als KURS (RookHub legt einen Kurs an bzw. aktualisiert ihn), Eröffnungskurse wie bisher als Repertoire.
+    const body = istLegacy(cid)
+      ? { source: 'chessly', courseId: cid, courseName: kursName(cid), kind: L2.legacyKindOf(kursName(cid), S.tags.get(cid)), target: 'course', pgn: merged.pgn }
+      : { source: 'chessly', courseId: cid, courseName: kursName(cid), kind: L2.kindOf(kursName(cid)), pgn: merged.pgn };
+    return Rookhub.request('/api/extension/course-import', { method: 'POST', body });
   }
 
   // ---- Unerwartete Antwort: Hinweis, Karte, Meldung ----
@@ -247,8 +337,10 @@
     } catch (e) { /* Meldung best effort */ }
   }
 
-  function fertigText(r, name, n) {
+  function fertigText(r, name, n, legacy) {
     const p = { name: (r && r.name) || name, count: n };
+    if (legacy && r && r.created) return t('clImport2.doneCourseCreated', p);
+    if (legacy && r && !r.unchanged) return t('clImport2.doneCourseUpdated', p);
     if (r && r.created) return t('clImport2.doneCreated', p);
     if (r && r.unchanged) return t('clImport.doneUnchanged', p);
     return t('clImport2.doneUpdated', p);
@@ -257,14 +349,15 @@
   // Ergebnis: { done, saved, result, upToDate, empty } | { unexpected, saved } | { auth } | { stopped, saved } | { error }
   async function einenKurs(cid, vorspann) {
     const basePgn = await gespeichertesPgn(cid);
+    const legacy = istLegacy(cid);
     let tree = S.trees.get(cid);
     if (!tree) {
-      const b = await ladeBaum(cid);
+      const b = legacy ? await ladeLegacyBaum(cid) : await ladeBaum(cid);
       if (b.stopped) return { stopped: true, saved: 0 };
       if (b.auth || b.unexpected) return b;
       tree = S.trees.get(cid);
     }
-    if (!S.names.has(cid)) {
+    if (!S.names.has(cid) || (legacy && !S.tags.has(cid))) {
       const n = await ladeName(cid);
       if (n.stopped) return { stopped: true, saved: 0 };
       if (n.auth || n.unexpected) return n;
@@ -289,9 +382,18 @@
     const res = await Cc.runCrawl({
       variations: studies, skipIds: skip, Crawl,
       endpoint: L2.ENDPOINTS.study,
-      check: (r) => L2.checkResponse(r.part || 'study', r.text, r.status, Cc, Crawl, r.cfMitigated),
+      check: (r) => (r.part === 'legacyLesson'
+        ? L2.checkLegacyResponse('legacyLesson', r.text, r.status, Cc, Crawl, r.cfMitigated)
+        : L2.checkResponse(r.part || 'study', r.text, r.status, Cc, Crawl, r.cfMitigated)),
       pauseMs: () => 0,   // die Pause steckt in holen() — vor jedem echten Abruf, auch zwischen moves und comments
       fetchTraining: async (s) => {
+        if (legacy) {
+          // Nicht-Eröffnungskurs: EIN Abruf je Lektion (oder der Mitschnitt der Seite).
+          const cap = capturedLesson(s.id);
+          if (cap != null) return { status: 200, text: cap, part: 'legacyLesson' };
+          const r = await holen(L2.legacyLessonUrl(s.id));
+          return Object.assign(r, { part: 'legacyLesson' });
+        }
         const a = await teil(s, 'moves', L2.movesUrl(s.id));
         if (a) return a;
         const b = await teil(s, 'comments', L2.commentsUrl(s.id));
@@ -348,7 +450,7 @@
       S.ok = true;
       if (r.empty) S.status = t('clImport2.err.noStudies');
       else if (r.upToDate) S.status = t('clImport2.nothingNew', { count: r.total });
-      else S.status = fertigText(r.result, kursName(cid), r.saved);
+      else S.status = fertigText(r.result, kursName(cid), r.saved, istLegacy(cid));
       if (r.saved) try { chrome.storage.local.set({ rcCourseFetched: true }); } catch (e) { /* nur Einführung */ }
     } catch (e) {
       S.ok = false;
@@ -379,6 +481,8 @@
     if (cid === currentCourseId()) return;
     S.trees.delete(cid);
     if (tree) for (const s of tree.studies) S.captured.delete(s.id);
+    const chs = S.lChapters.get(cid);
+    if (chs) { for (const ch of chs) S.lLessons.delete(ch.id); S.lChapters.delete(cid); }
   }
 
   async function alleHolen(opts) {
@@ -390,11 +494,14 @@
       if (!Rookhub) throw new Error(t('err.libMissing'));
       const zg = await zugangPruefen();
       if (zg.unexpected) { await chesslyMelden(null, null, zg.unexpected, 0); return; }
-      const k = await ladeKatalog();
-      if (k.stopped) { S.ok = true; S.status = t('clImport2.allStopped', { done: 0, total: 0, count: 0 }); return; }
-      if (k.auth) throw Object.assign(new Error(t('clImport2.err.login')), { shown: true });
-      if (k.unexpected) { await chesslyMelden(null, null, k.unexpected, 0); return; }
-      const kurse = S.catalog || [];
+      for (const lade of [ladeKatalog, ladeLegacyKatalog]) {
+        const k = await lade();
+        if (k.stopped) { S.ok = true; S.status = t('clImport2.allStopped', { done: 0, total: 0, count: 0 }); return; }
+        if (k.auth) throw Object.assign(new Error(t('clImport2.err.login')), { shown: true });
+        if (k.unexpected) { await chesslyMelden(null, null, k.unexpected, 0); return; }
+      }
+      // Eröffnungskurse, dann die Nicht-Eröffnungskurse (v1.82.0).
+      const kurse = (S.catalog || []).concat(S.lcatalog || []);
       if (!kurse.length) throw Object.assign(new Error(t('clImport2.err.noCatalog')), { shown: true });
       const lauf = L2.startRun(await laufLesen(), resume);
       lauf.total = kurse.length;
@@ -436,7 +543,8 @@
   async function mitschnittImport() {
     const cid = currentCourseId();
     if (!cid || S.busy || !L2) return;
-    const tree = S.trees.get(cid);
+    const legacy = istLegacy(cid);
+    const tree = S.trees.get(cid) || (legacy ? legacyBaumAusStand(cid) : null);
     if (!tree) { S.ok = false; S.status = t('clImport.err.course'); return; }
     S.busy = true; S.ok = null; S.progress = ''; S.mode = 'course'; S.status = t('ccImport.saving');
     try {
@@ -444,16 +552,23 @@
       const fresh = [];
       for (const s of tree.studies) {
         if (!s.fetchable) continue;
-        const cap = capturedStudy(s.id);
-        if (!cap) continue;
-        const g = zuPartien('{"moves":' + cap.moves + ',"comments":' + cap.comments + '}', s, cid);
+        let g = null;
+        if (legacy) {
+          const cap = capturedLesson(s.id);
+          if (cap == null) continue;
+          g = zuPartien(cap, s, cid);
+        } else {
+          const cap = capturedStudy(s.id);
+          if (!cap) continue;
+          g = zuPartien('{"moves":' + cap.moves + ',"comments":' + cap.comments + '}', s, cid);
+        }
         if (g) fresh.push(g);
       }
       if (!fresh.length) throw Object.assign(new Error(t('clImport2.err.noCaptured')), { shown: true });
       const basePgn = await gespeichertesPgn(cid);
       const r = await nachRookhub(cid, tree, basePgn, fresh);
       S.ok = true;
-      S.status = fertigText(r, kursName(cid), fresh.length);
+      S.status = fertigText(r, kursName(cid), fresh.length, legacy);
       try { chrome.storage.local.set({ rcCourseFetched: true }); } catch (e) { /* nur Einführung */ }
     } catch (e) {
       S.ok = false;
@@ -464,9 +579,10 @@
   }
 
   function mitgeschnitten(cid) {
-    const tree = S.trees.get(cid);
+    const legacy = istLegacy(cid);
+    const tree = S.trees.get(cid) || (legacy ? legacyBaumAusStand(cid) : null);
     if (!tree) return 0;
-    return tree.studies.filter((s) => s.fetchable && capturedStudy(s.id)).length;
+    return tree.studies.filter((s) => s.fetchable && (legacy ? capturedLesson(s.id) != null : capturedStudy(s.id))).length;
   }
 
   function zustand() {
@@ -474,12 +590,12 @@
     const tree = cid ? S.trees.get(cid) || null : null;
     const ss = tree ? tree.studies.filter((s) => s.fetchable) : null;
     return {
-      site: 'chessly2', onCourse: !!cid, courseId: cid,
+      site: 'chessly2', onCourse: !!cid, courseId: cid, legacy: !!(cid && istLegacy(cid)),
       courseName: cid ? S.names.get(cid) || null : null,
       lessons: ss ? ss.length : null,
       models: ss ? ss.filter((s) => s.model).length : null,
       subscribed: S.subscribed,
-      catalogCount: S.catalog ? S.catalog.length : null,
+      catalogCount: S.catalog || S.lcatalog ? (S.catalog ? S.catalog.length : 0) + (S.lcatalog ? S.lcatalog.length : 0) : null,
       captured: cid ? mitgeschnitten(cid) : 0,
       busy: S.busy, stopping: S.busy && S.stop, mode: S.mode, status: S.status, ok: S.ok, progress: S.progress,
     };

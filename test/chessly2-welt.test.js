@@ -24,6 +24,13 @@ const S = ['5a000000-0000-4000-8000-000000000001', '5a000000-0000-4000-8000-0000
 const S2 = '5b000000-0000-4000-8000-000000000001';
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+// Nicht-Eröffnungskurse (v1.82.0): echte, gekürzte Antworten.
+const LES = JSON.parse(fs.readFileSync(path.join(FX, 'legacy-lessons.json'), 'utf8'));
+const LKAT = JSON.parse(fs.readFileSync(path.join(FX, 'legacy-catalog.json'), 'utf8'));
+const LISTE = fs.readFileSync(path.join(FX, 'legacy-ch1-lessons.json'), 'utf8');
+const LC = 'fd553528-dcac-4f4f-a735-774502af7612';
+const LCH = '0cb79bd9-5f1b-45bc-87fb-b294f063f5ca';
+const lesById = (id) => Object.values(LES).find((l) => l.id === id);
 const kleinMoves = JSON.stringify({ [START]: [{ fen: START, san: 'e4', nextFen: E4, variationId: 'v', variationIndex: 1 }] });
 
 function baum(cid) {
@@ -54,6 +61,11 @@ function welt(opts) {
       if (!res) {
         if (url === B + '/users/current/access') res = { status: 200, text: JSON.stringify({ mode: o.ohneAbo ? 'free-tile' : 'subscription', canClaim: !!o.ohneAbo }) };
         else if (url === B + '/openings/courses') res = { status: 200, text: JSON.stringify([{ id: C1, name: 'The Grunfeld Defense' }, { id: C2, name: 'Second Course' }]) };
+        else if (url === B + '/legacy/courses') res = { status: 200, text: JSON.stringify(o.legacyKatalog || []) };
+        else if (url === B + '/legacy/courses/' + LC) res = { status: 200, text: JSON.stringify(LKAT[0]) };
+        else if (url === B + '/legacy/courses/' + LC + '/chapters') res = { status: 200, text: JSON.stringify([{ id: LCH, name: 'Chapter 1: Forks and Double Attacks' }]) };
+        else if (url === B + '/legacy/courses/chapters/' + LCH + '/lessons') res = { status: 200, text: LISTE };
+        else if (url.startsWith(B + '/legacy/courses/lessons/') && lesById(url.slice(-36))) res = { status: 200, text: JSON.stringify(lesById(url.slice(-36))) };
         else if (url === B + '/openings/courses/' + C1) res = { status: 200, text: JSON.stringify({ id: C1, name: 'The Grunfeld Defense' }) };
         else if (/\/tree$/.test(url)) res = { status: 200, text: JSON.stringify(baum(url.includes(C2) ? C2 : C1)) };
         else if (/\/moves$/.test(url)) res = { status: 200, text: url.includes(S2) ? kleinMoves : MOVES };
@@ -142,7 +154,7 @@ test('Alle Kurse holen: Verzeichnis, jeder Kurs nacheinander, schon vollständig
   const st = await w.fertig();
   assert.strictEqual(st.ok, true, st.status);
   const urls = w.chessly.map((c) => c.url);
-  assert.deepStrictEqual(urls.slice(0, 3), [B + '/users/current/access', B + '/openings/courses', B + '/openings/courses/' + C1 + '/tree']);
+  assert.deepStrictEqual(urls.slice(0, 4), [B + '/users/current/access', B + '/openings/courses', B + '/legacy/courses', B + '/openings/courses/' + C1 + '/tree']);
   // Kurs 2 liegt vollständig vor: nur /tree, keine Study.
   assert.ok(urls.includes(B + '/openings/courses/' + C2 + '/tree'));
   assert.ok(!urls.some((u) => u.includes(S2)));
@@ -247,4 +259,77 @@ test('Capture-Skript (MAIN): nur GET-Antworten der API-Adressen, nur Antworttext
   assert.deepStrictEqual(fetched.map((f) => f[0]), [B + '/openings/courses/studies/' + S[0] + '/moves', B + '/progress/openings/videos/' + S[0], B + '/openings/courses/' + C1 + '/tree']);
   const cap = manifest.content_scripts.find((cs) => cs.js.includes('chessly2-capture.js'));
   assert.deepStrictEqual([cap.world, cap.run_at, cap.matches], ['MAIN', 'document_start', ['https://chessly.com/*', 'https://www.chessly.com/*']]);
+});
+
+
+// ---- Nicht-Eröffnungskurse (/non-opening-courses, v1.82.0) ----
+
+test('Nicht-Eröffnungskurs holen: Kapitel, Lektionslisten, je Study/Drill/Quiz EIN Abruf (Videos nie), Ziel KURS', async () => {
+  const w = welt({ pfad: '/non-opening-courses/' + LC + '/chapters/' + LCH + '/lessons/' + LES.STUDY.id });
+  assert.strictEqual(w.send('state').legacy, true);
+  w.send('crawl');
+  const st = await w.fertig();
+  assert.strictEqual(st.ok, true, st.status);
+  assert.deepStrictEqual(w.chessly.map((c) => c.url), [
+    B + '/users/current/access', B + '/legacy/courses/' + LC + '/chapters', B + '/legacy/courses/chapters/' + LCH + '/lessons',
+    B + '/legacy/courses/' + LC,
+    B + '/legacy/courses/lessons/' + LES.STUDY.id, B + '/legacy/courses/lessons/' + LES.DRILL_AND_PRACTICE.id,
+    B + '/legacy/courses/lessons/' + LES.VANILLA_QUIZ.id, B + '/legacy/courses/lessons/' + LES.MOVE_QUIZ.id]);
+  for (const c of w.chessly) { assert.strictEqual(c.init.method, 'GET'); assert.strictEqual(c.init.credentials, 'include'); }
+  assert.strictEqual(pausen(w), w.chessly.length - 1);
+  assert.strictEqual(w.rookhub.find((m) => m.method === 'GET').url, 'https://rh.test/api/extension/course-import?source=chessly&courseId=' + LC);
+  const p = posts(w);
+  assert.strictEqual(p.length, 1);
+  assert.deepStrictEqual([p[0].source, p[0].courseId, p[0].courseName, p[0].kind, p[0].target], ['chessly', LC, 'Tactics Masterclass', 'tactics', 'course']);
+  assert.strictEqual((p[0].pgn.match(/\[ChesslyLessonType "Study"\]/g) || []).length, 4);
+  assert.strictEqual((p[0].pgn.match(/\[ChesslyLessonType "Quiz"\]/g) || []).length, 2);
+  assert.match(p[0].pgn, /\[ChesslyLessonType "Drill"\]/);
+  assert.match(p[0].pgn, /\[Site "https:\/\/chessly\.com\/non-opening-courses\//);
+  assert.match(st.status, /Kurs „.*“ in RookHub angelegt \(4 Lektionen\)/);
+  assert.strictEqual(st.lessons, 4);
+});
+
+test('Nicht-Eröffnungskurs inkrementell: schon in RookHub liegende Lektionen werden nicht geholt', async () => {
+  const vorhanden = '[Event "Tactics Masterclass"]\n[ChesslyLessonId "' + LES.STUDY.id + '"]\n[ChesslyLessonType "Study"]\n\n1. e4 *\n\n'
+    + '[Event "Tactics Masterclass"]\n[ChesslyLessonId "' + LES.VANILLA_QUIZ.id + '"]\n[ChesslyLessonType "Quiz"]\n\n*\n';
+  const w = welt({ pfad: '/non-opening-courses/' + LC, rookhub: (m) => (m.method === 'GET' ? { ok: true, status: 200, body: { found: true, pgn: vorhanden } } : null) });
+  w.send('crawl');
+  const st = await w.fertig();
+  assert.strictEqual(st.ok, true, st.status);
+  const lektionen = w.chessly.map((c) => c.url).filter((u) => u.includes('/legacy/courses/lessons/'));
+  assert.deepStrictEqual(lektionen, [B + '/legacy/courses/lessons/' + LES.DRILL_AND_PRACTICE.id, B + '/legacy/courses/lessons/' + LES.MOVE_QUIZ.id]);
+  const p = posts(w)[0];
+  assert.strictEqual(p.target, 'course');
+  for (const id of [LES.STUDY.id, LES.VANILLA_QUIZ.id, LES.DRILL_AND_PRACTICE.id, LES.MOVE_QUIZ.id]) assert.ok(p.pgn.includes(id), id);
+});
+
+test('Nicht-Eröffnungskurs: Mitschnitt importieren ohne einen einzigen Abruf', async () => {
+  const w = welt({ pfad: '/non-opening-courses/' + LC });
+  w.post(B + '/legacy/courses/' + LC, JSON.stringify(LKAT[0]));
+  w.post(B + '/legacy/courses/' + LC + '/chapters', JSON.stringify([{ id: LCH, name: 'Chapter 1: Forks and Double Attacks' }]));
+  w.post(B + '/legacy/courses/chapters/' + LCH + '/lessons', LISTE);
+  w.post(B + '/legacy/courses/lessons/' + LES.STUDY.id, JSON.stringify(LES.STUDY));
+  w.post(B + '/legacy/courses/lessons/' + LES.MOVE_QUIZ.id, JSON.stringify(LES.MOVE_QUIZ));
+  w.post(B + '/legacy/courses/lessons/' + LES.MOVE_QUIZ.id + 'x', '{}');   // fremde Adresse: nichts
+  const vor = w.send('state');
+  assert.strictEqual(vor.captured, 2);
+  assert.strictEqual(vor.courseName, 'Tactics Masterclass');
+  w.send('importCaptured');
+  const st = await w.fertig();
+  assert.strictEqual(st.ok, true, st.status);
+  assert.strictEqual(w.chessly.length, 0);
+  const p = posts(w)[0];
+  assert.deepStrictEqual([p.target, p.kind], ['course', 'tactics']);
+  assert.match(p.pgn, /\[ChesslyQuizType "MOVE_QUIZ"\]/);
+});
+
+test('Alle Kurse holen nimmt die Nicht-Eröffnungskurse dazu (als Kurs, Eröffnungskurse weiter als Repertoire)', async () => {
+  const w = welt({ pfad: '/home', legacyKatalog: [LKAT[0]] });
+  w.send('crawlAll');
+  const st = await w.fertig();
+  assert.strictEqual(st.ok, true, st.status);
+  assert.strictEqual(st.catalogCount, 3);
+  const p = posts(w);
+  assert.deepStrictEqual(p.map((x) => [x.courseId, x.target || null]), [[C1, null], [C2, null], [LC, 'course']]);
+  assert.match(st.status, /3 Kurse geprüft: 3 geholt/);
 });

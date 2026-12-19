@@ -1,0 +1,1039 @@
+{
+ "STUDY": {
+  "id": "3cb04681-db3a-48e3-901e-e8c9d34c4cb0",
+  "name": "Study 1: Forks 101 - Winning Material",
+  "type": "STUDY",
+  "videoVimeoId": null,
+  "videoDurationSec": null,
+  "study": {
+   "rootNodeId": "0",
+   "movesGraph": {
+    "0": {
+     "adjacentNodeIds": [
+      "x"
+     ],
+     "comments": [
+      {
+       "text": "Welcome to the Tactics Masterclass course! I really hope you have a lot of fun becoming a true tactical wizard.\n\nLet's start by seeing this game against Cosmographia on chess.com, who is rated 2700. I had Black.\n\nA fork is when one piece attacks two or more pieces. A double attack is when one move creates two threats. This game includes both.",
+       "arrows": null,
+       "highlights": null
+      },
+      {
+       "text": "Here's the link to the game:\nwww.chess.com/analysis/game/live/78351800279",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2rqk2r/1p3pp1/p3bn1p/2np4/8/2NBP1NP/PPQ2PP1/R3K2R b KQk - 1 1",
+     "parentNodeId": null,
+     "san": null
+    },
+    "8": {
+     "adjacentNodeIds": [
+      "X9"
+     ],
+     "comments": [
+      {
+       "text": "I recaptured, and suddenly my queen was centralized on d4.\n\nIf allowed to remain there, it could cause some problems for White in the future.",
+       "arrows": null,
+       "highlights": {
+        "threats": [],
+        "opportunities": [
+         "d4"
+        ]
+       }
+      }
+     ],
+     "afterMoveFen": "2r1k2r/1p3pp1/p3bn1p/2n5/3q4/2NB2NP/PPQ2PP1/R3K2R w KQk - 0 3",
+     "parentNodeId": "A",
+     "san": "Qxd4"
+    },
+    "11": {
+     "adjacentNodeIds": [
+      "k1"
+     ],
+     "comments": [
+      {
+       "text": "And we traded rooks.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r2rk1/5pp1/p4n1p/1pn2B2/7q/2N2QNP/PP3PP1/3R1bK1 w - - 0 8",
+     "parentNodeId": "sj",
+     "san": "Bxf1"
+    },
+    "44": {
+     "adjacentNodeIds": [
+      "9s"
+     ],
+     "comments": [
+      {
+       "text": "After something like ...Qc4 to escape...",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3pp1/p4n1p/2n2N2/2q5/2N4P/PPQ2PP1/3R1RK1 w - - 1 7",
+     "parentNodeId": "3b",
+     "san": "Qc4"
+    },
+    "58": {
+     "adjacentNodeIds": [
+      "H7"
+     ],
+     "comments": [
+      {
+       "text": "However, White wasn't afraid.\n\nThey correctly just castled.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r1k2r/1p3pp1/p3bn1p/2n5/7q/2NB2NP/PPQ2PP1/3R1RK1 b k - 3 4",
+     "parentNodeId": "Hg",
+     "san": "O-O"
+    },
+    "0C": {
+     "adjacentNodeIds": [
+      "w0"
+     ],
+     "comments": [
+      {
+       "text": "In the game, I waved the White flag and let them checkmate me.\n\nThey had deserved it.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r3k1/5pp1/p4n1p/1pn2N2/q7/2N4P/PP3PQ1/3R2K1 w - - 2 11",
+     "parentNodeId": "Fw",
+     "san": "Qa4"
+    },
+    "2O": {
+     "adjacentNodeIds": [
+      "iM"
+     ],
+     "comments": [
+      {
+       "text": "Well, if I do, I fall victim to a discovered attack by White!",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3pp1/p3bn1p/2n5/3q4/2NB2NP/PPQ2PP1/3RK2R w K - 2 4",
+     "parentNodeId": "X9",
+     "san": "O-O"
+    },
+    "3b": {
+     "adjacentNodeIds": [
+      "44"
+     ],
+     "comments": [
+      {
+       "text": "Capturing with the knight actually creates a double threat!\n\nThe knight attacks the queen on h4 and threatens to jump to e7 with check at the same time.\n\nI can't stop both threats here.",
+       "arrows": {
+        "threats": [],
+        "opportunities": [
+         "f5-e7"
+        ]
+       },
+       "highlights": {
+        "threats": [
+         "h4",
+         "c8",
+         "g8"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3pp1/p4n1p/2n2N2/7q/2N4P/PPQ2PP1/3R1RK1 b - - 0 6",
+     "parentNodeId": "gh",
+     "san": "Nxf5"
+    },
+    "9s": {
+     "adjacentNodeIds": [],
+     "comments": [
+      {
+       "text": "White would get a fork on e7 and win the rook. \n\nThis tactical idea becomes relevant later as well.",
+       "arrows": null,
+       "highlights": {
+        "threats": [
+         "c8",
+         "g8"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p2Npp1/p4n1p/2n5/2q5/2N4P/PPQ2PP1/3R1RK1 b - - 2 7",
+     "parentNodeId": "44",
+     "san": "Ne7+"
+    },
+    "A": {
+     "adjacentNodeIds": [
+      "8"
+     ],
+     "comments": [
+      {
+       "text": "And White took on d4.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2rqk2r/1p3pp1/p3bn1p/2n5/3P4/2NB2NP/PPQ2PP1/R3K2R b KQk - 0 2",
+     "parentNodeId": "x",
+     "san": "exd4"
+    },
+    "CH": {
+     "adjacentNodeIds": [
+      "Fw"
+     ],
+     "comments": [
+      {
+       "text": "My mistake was not realizing that in fact, I was completely lost in this position!\n\nBut what's the winning move for White?\n\nI'm sure you can see it.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r3k1/5pp1/p4n1p/1pn5/7q/2N3NP/PP3PQ1/3R2K1 w - - 0 10",
+     "parentNodeId": "fe",
+     "san": "Rxc8"
+    },
+    "Fw": {
+     "adjacentNodeIds": [
+      "0C",
+      "wb"
+     ],
+     "comments": [
+      {
+       "text": "Once again, it's Nf5!\n\nThis time, this move is even stronger as it's actually a triple threat!\n\nThe queen is under attack, checkmate on g7 is threatened, as well as the fork on e7.\n\nThis is why going for the ...Bxg2 intermezzo loses for me.",
+       "arrows": {
+        "threats": [],
+        "opportunities": [
+         "f5-e7"
+        ]
+       },
+       "highlights": {
+        "threats": [
+         "h4",
+         "g7",
+         "g8",
+         "c8"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r3k1/5pp1/p4n1p/1pn2N2/7q/2N4P/PP3PQ1/3R2K1 b - - 1 10",
+     "parentNodeId": "CH",
+     "san": "Nf5"
+    },
+    "H7": {
+     "adjacentNodeIds": [
+      "P1"
+     ],
+     "comments": [
+      {
+       "text": "I castled as well.\n\nHaving developed all our pieces and already deep in the middlegame, it was time to start creating complications on the board.\n\nAnd White definitely started first with a tactical shot!",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3pp1/p3bn1p/2n5/7q/2NB2NP/PPQ2PP1/3R1RK1 w - - 4 5",
+     "parentNodeId": "58",
+     "san": "O-O"
+    },
+    "Hg": {
+     "adjacentNodeIds": [
+      "58"
+     ],
+     "comments": [
+      {
+       "text": "In the game, I realized the danger of a discovered attack by White and moved the queen out of the way.\n\nOn h5, it was still pressuring some of White's weak spots and being a potential threat.",
+       "arrows": null,
+       "highlights": {
+        "threats": [
+         "g3",
+         "h3"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r1k2r/1p3pp1/p3bn1p/2n5/7q/2NB2NP/PPQ2PP1/3RK2R w Kk - 2 4",
+     "parentNodeId": "X9",
+     "san": "Qh4"
+    },
+    "IG": {
+     "adjacentNodeIds": [
+      "gG"
+     ],
+     "comments": [
+      {
+       "text": "The best move is to capture the bishop...",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3ppn/p3b2p/2n5/3q4/2N3NP/PPQ2PP1/3RK2R w K - 0 5",
+     "parentNodeId": "iM",
+     "san": "Nxh7"
+    },
+    "Oq": {
+     "adjacentNodeIds": [
+      "uK"
+     ],
+     "comments": [
+      {
+       "text": "I realized the threat and played ...b5 with a concrete idea in mind.\n\nAn idea that would cause a firework of tactics on the board!",
+       "arrows": {
+        "threats": [
+         "b5-b4"
+        ],
+        "opportunities": [
+         "e6-c4"
+        ]
+       },
+       "highlights": {
+        "threats": [
+         "c3"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r2rk1/5pp1/p3bn1p/1pn2B2/7q/2N3NP/PPQ2PP1/3R1RK1 w - b6 0 6",
+     "parentNodeId": "P1",
+     "san": "b5"
+    },
+    "P1": {
+     "adjacentNodeIds": [
+      "Oq",
+      "gh"
+     ],
+     "comments": [
+      {
+       "text": "They played Bf5, creating tension between the bishops.\n\nIs it a good move for me to capture the bishop here?",
+       "arrows": {
+        "threats": [
+         "e6-f5"
+        ],
+        "opportunities": []
+       },
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3pp1/p3bn1p/2n2B2/7q/2N3NP/PPQ2PP1/3R1RK1 b - - 5 5",
+     "parentNodeId": "H7",
+     "san": "Bf5"
+    },
+    "Pr": {
+     "adjacentNodeIds": [
+      "sj"
+     ],
+     "comments": [
+      {
+       "text": "I played ...Bc4, with a skewer on the queen and the rook on f1.\n\nHowever, I left my own rook hanging in the process!\n\nI thought this trade was good for me, as the tension on e6 had been resolved.",
+       "arrows": null,
+       "highlights": {
+        "threats": [
+         "e2",
+         "f1",
+         "c8"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r2rk1/5pp1/p4n1p/1pn2B2/2b4q/2N3NP/PP2QPP1/3R1RK1 w - - 2 7",
+     "parentNodeId": "uK",
+     "san": "Bc4"
+    },
+    "RA": {
+     "adjacentNodeIds": [
+      "nV"
+     ],
+     "comments": [
+      {
+       "text": "Once I recapture, the third threat still remains.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r3k1/5pp1/p4n2/1pn2Np1/8/2N4P/PP3P2/3R2K1 w - - 0 12",
+     "parentNodeId": "aa",
+     "san": "hxg5"
+    },
+    "X9": {
+     "adjacentNodeIds": [
+      "Hg",
+      "2O"
+     ],
+     "comments": [
+      {
+       "text": "However, White had other ideas!\n\nThey placed the rook on the d-file, setting up a discovered attack on the queen.\n\nIs it a good move for me to castle here?",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r1k2r/1p3pp1/p3bn1p/2n5/3q4/2NB2NP/PPQ2PP1/3RK2R b Kk - 1 3",
+     "parentNodeId": "8",
+     "san": "Rd1"
+    },
+    "aa": {
+     "adjacentNodeIds": [
+      "RA"
+     ],
+     "comments": [
+      {
+       "text": "But White can still just simply trade.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r3k1/5pp1/p4n1p/1pn2NQ1/8/2N4P/PP3P2/3R2K1 b - - 0 11",
+     "parentNodeId": "wb",
+     "san": "Qxg5"
+    },
+    "fe": {
+     "adjacentNodeIds": [
+      "CH"
+     ],
+     "comments": [
+      {
+       "text": "And that's exactly what happened.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2B2rk1/5pp1/p4n1p/1pn5/7q/2N3NP/PP3PQ1/3R2K1 b - - 0 9",
+     "parentNodeId": "gZ",
+     "san": "Qxg2"
+    },
+    "gG": {
+     "adjacentNodeIds": [],
+     "comments": [
+      {
+       "text": "But I'd lose my queen in this line.\n\nWe'll learn more about discovered attacks in Chapter 3.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3ppn/p3b2p/2n5/3R4/2N3NP/PPQ2PP1/4K2R b K - 0 5",
+     "parentNodeId": "IG",
+     "san": "Rxd4"
+    },
+    "gZ": {
+     "adjacentNodeIds": [
+      "fe"
+     ],
+     "comments": [
+      {
+       "text": "However, I thought I saw the opportunity for an intermezzo!\n\nI captured on g2, forcing White to take the bishop since the queen's under attack.\n\nMy idea was that I would have ...Rxc8 after.",
+       "arrows": {
+        "threats": [],
+        "opportunities": [
+         "f3-g2",
+         "f8-c8"
+        ]
+       },
+       "highlights": {
+        "threats": [
+         "f3",
+         "c8"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2B2rk1/5pp1/p4n1p/1pn5/7q/2N2QNP/PP3Pb1/3R2K1 w - - 0 9",
+     "parentNodeId": "k1",
+     "san": "Bxg2"
+    },
+    "gh": {
+     "adjacentNodeIds": [
+      "3b"
+     ],
+     "comments": [
+      {
+       "text": "Well, let's take a look at what happens if I do.\n\nWhich piece do you think White should take back with?",
+       "arrows": {
+        "threats": [],
+        "opportunities": [
+         "g3-f5",
+         "c2-f5"
+        ]
+       },
+       "highlights": {
+        "threats": [
+         "f5"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3pp1/p4n1p/2n2b2/7q/2N3NP/PPQ2PP1/3R1RK1 w - - 0 6",
+     "parentNodeId": "P1",
+     "san": "Bxf5"
+    },
+    "iM": {
+     "adjacentNodeIds": [
+      "IG"
+     ],
+     "comments": [
+      {
+       "text": "The bishop gives a check on h7 and the rook attacks the queen on the d4-square, which can't be saved now as Black has to react to the check.",
+       "arrows": null,
+       "highlights": {
+        "threats": [
+         "g8",
+         "d4"
+        ],
+        "opportunities": [
+         "d1",
+         "h7"
+        ]
+       }
+      }
+     ],
+     "afterMoveFen": "2r2rk1/1p3ppB/p3bn1p/2n5/3q4/2N3NP/PPQ2PP1/3RK2R b K - 3 4",
+     "parentNodeId": "2O",
+     "san": "Bh7+"
+    },
+    "k1": {
+     "adjacentNodeIds": [
+      "gZ"
+     ],
+     "comments": [
+      {
+       "text": "This maneuver by both players actually kept the position in the balance.\n\nNow, both bishops were hanging.\n\nThe best move for me here was something like ...Qg5 to avoid the deadly threat that soon followed.",
+       "arrows": {
+        "threats": [],
+        "opportunities": [
+         "h4-g5"
+        ]
+       },
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2B2rk1/5pp1/p4n1p/1pn5/7q/2N2QNP/PP3PP1/3R1bK1 b - - 0 8",
+     "parentNodeId": "11",
+     "san": "Bxc8"
+    },
+    "nV": {
+     "adjacentNodeIds": [],
+     "comments": [
+      {
+       "text": "And it's the topic of this chapter.\n\nA fork, winning the rook.",
+       "arrows": null,
+       "highlights": {
+        "threats": [
+         "g8",
+         "c8"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r3k1/4Npp1/p4n2/1pn3p1/8/2N4P/PP3P2/3R2K1 b - - 1 12",
+     "parentNodeId": "RA",
+     "san": "Ne7+"
+    },
+    "sj": {
+     "adjacentNodeIds": [
+      "11"
+     ],
+     "comments": [
+      {
+       "text": "White continued with Qf3...",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r2rk1/5pp1/p4n1p/1pn2B2/2b4q/2N2QNP/PP3PP1/3R1RK1 b - - 3 7",
+     "parentNodeId": "Pr",
+     "san": "Qf3"
+    },
+    "uK": {
+     "adjacentNodeIds": [
+      "Pr"
+     ],
+     "comments": [
+      {
+       "text": "White slid the queen to e2, targeting the bishop on e6 once again and perhaps intending to transfer to f3.\n\n\nAnd that was a move I had a reply to!",
+       "arrows": {
+        "threats": [],
+        "opportunities": [
+         "e2-f3"
+        ]
+       },
+       "highlights": {
+        "threats": [
+         "e6"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r2rk1/5pp1/p3bn1p/1pn2B2/7q/2N3NP/PP2QPP1/3R1RK1 b - - 1 6",
+     "parentNodeId": "Oq",
+     "san": "Qe2"
+    },
+    "w0": {
+     "adjacentNodeIds": [],
+     "comments": [
+      {
+       "text": "Checkmate.\n\nNf5: a fork to win it all!",
+       "arrows": null,
+       "highlights": {
+        "threats": [
+         "g8"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2r3k1/5pQ1/p4n1p/1pn2N2/q7/2N4P/PP3P2/3R2K1 b - - 0 11",
+     "parentNodeId": "0C",
+     "san": "Qxg7#"
+    },
+    "wb": {
+     "adjacentNodeIds": [
+      "aa"
+     ],
+     "comments": [
+      {
+       "text": "One of the ways to defend against two out of three threats is ...Qg5.",
+       "arrows": null,
+       "highlights": null
+      }
+     ],
+     "afterMoveFen": "2r3k1/5pp1/p4n1p/1pn2Nq1/8/2N4P/PP3PQ1/3R2K1 w - - 2 11",
+     "parentNodeId": "Fw",
+     "san": "Qg5"
+    },
+    "x": {
+     "adjacentNodeIds": [
+      "A"
+     ],
+     "comments": [
+      {
+       "text": "In this position, I pushed my d-pawn forward to the d4-square, forcing White to capture.\n\nI wanted to trade off that pawn and open up the center before White castles.",
+       "arrows": {
+        "threats": [],
+        "opportunities": [
+         "e3-d4"
+        ]
+       },
+       "highlights": {
+        "threats": [
+         "c3",
+         "d4"
+        ],
+        "opportunities": []
+       }
+      }
+     ],
+     "afterMoveFen": "2rqk2r/1p3pp1/p3bn1p/2n5/3p4/2NBP1NP/PPQ2PP1/R3K2R w KQk - 0 2",
+     "parentNodeId": "0",
+     "san": "d4"
+    }
+   },
+   "isBoardFlipDefault": false
+  },
+  "quiz": null,
+  "drill": null
+ },
+ "DRILL_AND_PRACTICE": {
+  "id": "e8bd0d9d-b938-4fe8-a194-60a45abe3883",
+  "name": "Drill 1",
+  "type": "DRILL_AND_PRACTICE",
+  "videoVimeoId": null,
+  "videoDurationSec": null,
+  "study": null,
+  "quiz": null,
+  "drill": {
+   "rootNodeId": "0",
+   "movesGraph": {
+    "0": {
+     "adjacentNodeIds": [
+      "2"
+     ],
+     "comments": [],
+     "errorMessages": [],
+     "afterMoveFen": "2b1r1k1/8/2p5/5npp/2P2p2/1PN4P/P4BP1/4R1K1 b - - 1 1",
+     "parentNodeId": null,
+     "san": null
+    },
+    "2": {
+     "adjacentNodeIds": [
+      "X"
+     ],
+     "comments": [
+      {
+       "text": "Black plays ...Rd8.\n\nThere is a tactic brewing to win a pawn.\n\nWhat pawn can we win and how can we begin to attack it?"
+      }
+     ],
+     "errorMessages": [],
+     "afterMoveFen": "2br2k1/8/2p5/5npp/2P2p2/1PN4P/P4BP1/4R1K1 w - - 2 2",
+     "parentNodeId": "0",
+     "san": "Rd8"
+    },
+    "48": {
+     "adjacentNodeIds": [
+      "Ys"
+     ],
+     "comments": [],
+     "errorMessages": [
+      {
+       "text": "Can you find a fork in the position?"
+      }
+     ],
+     "afterMoveFen": "2br2k1/8/2p2N2/5n2/2P2pp1/1P6/P4BP1/4R1K1 b - - 1 4",
+     "parentNodeId": "Z7",
+     "san": "Nf6+"
+    },
+    "J": {
+     "adjacentNodeIds": [
+      "Pd"
+     ],
+     "comments": [
+      {
+       "text": "Black defends the pawn by pushing it.\n\nWhat should we do now?"
+      }
+     ],
+     "errorMessages": [],
+     "afterMoveFen": "2br2k1/8/2p5/5n1p/2P1Npp1/1P5P/P4BP1/4R1K1 w - - 0 3",
+     "parentNodeId": "X",
+     "san": "g4"
+    },
+    "Pd": {
+     "adjacentNodeIds": [
+      "Z7"
+     ],
+     "comments": [],
+     "errorMessages": [
+      {
+       "text": "Does it make sense to trade?"
+      }
+     ],
+     "afterMoveFen": "2br2k1/8/2p5/5n1p/2P1NpP1/1P6/P4BP1/4R1K1 b - - 0 3",
+     "parentNodeId": "J",
+     "san": "hxg4"
+    },
+    "X": {
+     "adjacentNodeIds": [
+      "J"
+     ],
+     "comments": [],
+     "errorMessages": [
+      {
+       "text": "How can you get a piece to the center to attack a pawn and threaten a fork?"
+      }
+     ],
+     "afterMoveFen": "2br2k1/8/2p5/5npp/2P1Np2/1P5P/P4BP1/4R1K1 b - - 3 2",
+     "parentNodeId": "2",
+     "san": "Ne4"
+    },
+    "Ys": {
+     "adjacentNodeIds": [
+      "cb"
+     ],
+     "comments": [
+      {
+       "text": "Black moves up.\n\nWhat's the most logical continuation?"
+      }
+     ],
+     "errorMessages": [],
+     "afterMoveFen": "2br4/6k1/2p2N2/5n2/2P2pp1/1P6/P4BP1/4R1K1 w - - 2 5",
+     "parentNodeId": "48",
+     "san": "Kg7"
+    },
+    "Z7": {
+     "adjacentNodeIds": [
+      "48"
+     ],
+     "comments": [
+      {
+       "text": "Black recaptures.\n\nIs there a tactic?"
+      }
+     ],
+     "errorMessages": [],
+     "afterMoveFen": "2br2k1/8/2p5/5n2/2P1Npp1/1P6/P4BP1/4R1K1 w - - 0 4",
+     "parentNodeId": "Pd",
+     "san": "hxg4"
+    },
+    "cb": {
+     "adjacentNodeIds": [],
+     "comments": [],
+     "errorMessages": [
+      {
+       "text": "Is there a pawn that's hanging?"
+      }
+     ],
+     "afterMoveFen": "2br4/6k1/2p5/5n2/2P2pN1/1P6/P4BP1/4R1K1 b - - 0 5",
+     "parentNodeId": "Ys",
+     "san": "Nxg4"
+    }
+   },
+   "studentColor": "w",
+   "withFirstAutoMove": true,
+   "completionComments": [
+    {
+     "text": "A fork is often preceded by an attack. 2. Ne4 sets up the fork but it also attacks g5. Black cannot defend against both threats."
+    }
+   ]
+  }
+ },
+ "VANILLA_QUIZ": {
+  "id": "7d266f71-d37c-4227-b3cd-30db5836d5a5",
+  "name": "Quiz 1 ",
+  "type": "VANILLA_QUIZ",
+  "videoVimeoId": null,
+  "videoDurationSec": null,
+  "study": null,
+  "quiz": {
+   "question": "There's tension between the rooks.\n\nLet's calculate:\n\nDoes Rxc6 with the idea of Ne7+ fork work?",
+   "answers": [
+    {
+     "text": "It doesn't.",
+     "feedback": {
+      "text": "Let's not go for this tactic. The e7-square is controlled by Black's bishop on a3!",
+      "arrows": {
+       "threats": [
+        "a3-e7"
+       ],
+       "opportunities": []
+      },
+      "highlights": {
+       "threats": [
+        "e7"
+       ],
+       "opportunities": []
+      }
+     },
+     "comment": null,
+     "afterMoveFen": null
+    }
+   ],
+   "distractors": [
+    {
+     "text": "It does win a piece!",
+     "feedback": {
+      "text": "The Ne7+ fork at the end is unfortunately covered by Black's bishop on a3.",
+      "arrows": null,
+      "highlights": {
+       "threats": [
+        "a3",
+        "e7"
+       ],
+       "opportunities": []
+      }
+     },
+     "comment": null,
+     "afterMoveFen": null
+    }
+   ],
+   "positionFen": "r4rk1/2R2p2/p1n3p1/1p1N4/4PP2/b3B3/P5K1/1R6 b - - 1 1",
+   "arrows": {
+    "threats": [
+     "c7-c6"
+    ],
+    "opportunities": [
+     "d5-e7"
+    ]
+   },
+   "highlights": {
+    "threats": [],
+    "opportunities": [
+     "c6"
+    ]
+   },
+   "contextMove": {
+    "san": "Rac8",
+    "afterMoveFen": "2r2rk1/2R2p2/p1n3p1/1p1N4/4PP2/b3B3/P5K1/1R6 w - - 2 2"
+   }
+  },
+  "drill": null
+ },
+ "MOVE_QUIZ": {
+  "id": "b439865d-d59f-41b4-895d-3801af0c0d38",
+  "name": "Quiz 3",
+  "type": "MOVE_QUIZ",
+  "videoVimeoId": null,
+  "videoDurationSec": null,
+  "study": null,
+  "quiz": {
+   "question": "White steps away with their queen. \n\nHow can you create two threats at the same time?",
+   "answers": [
+    {
+     "text": "Qe7",
+     "feedback": {
+      "text": "Nice job! Attacking the bishop on e5 and threatening to win White's queen with ...Bb4 skewer.",
+      "arrows": {
+       "threats": [
+        "c5-b4"
+       ],
+       "opportunities": []
+      },
+      "highlights": {
+       "threats": [
+        "e5"
+       ],
+       "opportunities": []
+      }
+     },
+     "comment": null,
+     "afterMoveFen": "r1b1k2r/pp1nqppp/8/2b1B3/4p3/2Q5/PPP2PPP/R3KBNR w KQkq - 3 2"
+    }
+   ],
+   "distractors": [
+    {
+     "text": "*",
+     "feedback": {
+      "text": "Do you have a double attack here with pin ideas?",
+      "arrows": null,
+      "highlights": null
+     },
+     "comment": null,
+     "afterMoveFen": null
+    }
+   ],
+   "positionFen": "r1bqk2r/pp1n1ppp/8/2b1B3/3Qp3/8/PPP2PPP/R3KBNR w KQkq - 1 1",
+   "arrows": null,
+   "highlights": null,
+   "contextMove": {
+    "san": "Qc3",
+    "afterMoveFen": "r1bqk2r/pp1n1ppp/8/2b1B3/4p3/2Q5/PPP2PPP/R3KBNR b KQkq - 2 1"
+   }
+  },
+  "drill": null
+ },
+ "VIDEO": {
+  "id": "e414ad63-97d1-4ca0-bb34-507408d1dec0",
+  "name": "Introduction to Forks",
+  "type": "VIDEO",
+  "videoVimeoId": "879509094",
+  "videoDurationSec": 611,
+  "study": null,
+  "quiz": null,
+  "drill": null
+ },
+ "SAN_QUIZ": {
+  "id": "50c98fe6-867d-4d62-9f58-207658942cd4",
+  "name": "Quiz 1 ",
+  "type": "SAN_QUIZ",
+  "videoVimeoId": null,
+  "videoDurationSec": null,
+  "study": null,
+  "quiz": {
+   "question": "In this position, Black has traded for our knight on c5.\n\nWhich capture gives us the most tactical opportunities?",
+   "answers": [
+    {
+     "text": "Rxc5",
+     "feedback": {
+      "text": "Good job! Our queen creates a pin on the e6-pawn, so Black's bishop is now attacked.",
+      "arrows": {
+       "threats": [],
+       "opportunities": [
+        "c5-d5",
+        "e3-e8"
+       ]
+      },
+      "highlights": {
+       "threats": [
+        "d5"
+       ],
+       "opportunities": []
+      }
+     },
+     "comment": "capturing with the rook.",
+     "afterMoveFen": "r3k1r1/p7/1q2pp1p/2Rb4/3P4/4Q1B1/5PPP/R5K1 b q - 0 2"
+    }
+   ],
+   "distractors": [
+    {
+     "text": "dxc5",
+     "feedback": {
+      "text": "Black will have no problem stopping the passed pawn thanks to their light-squared bishop. Is there anything better? \n",
+      "arrows": null,
+      "highlights": {
+       "threats": [
+        "d5"
+       ],
+       "opportunities": []
+      }
+     },
+     "comment": "creating a passed pawn.",
+     "afterMoveFen": "r3k1r1/p7/1q2pp1p/2Pb4/8/4Q1B1/5PPP/R1R3K1 b q - 0 2"
+    },
+    {
+     "text": "Rab1",
+     "feedback": {
+      "text": "Black can go for ...Nb3 to block the attack.",
+      "arrows": {
+       "threats": [
+        "c5-b3"
+       ],
+       "opportunities": []
+      },
+      "highlights": null
+     },
+     "comment": "attacking the queen first.",
+     "afterMoveFen": "r3k1r1/p7/1q2pp1p/2nb4/3P4/4Q1B1/5PPP/1RR3K1 b q - 1 2"
+    }
+   ],
+   "positionFen": "r3k1r1/p2n4/1q2pp1p/2Nb4/3P4/4Q1B1/5PPP/R1R3K1 b q - 1 1",
+   "arrows": null,
+   "highlights": null,
+   "contextMove": {
+    "san": "Nxc5",
+    "afterMoveFen": "r3k1r1/p7/1q2pp1p/2nb4/3P4/4Q1B1/5PPP/R1R3K1 w q - 0 2"
+   }
+  },
+  "drill": null
+ },
+ "SPOTTER_QUIZ": {
+  "id": "51b7187b-c73b-43d7-a244-12959990c574",
+  "name": "Quiz 10 ",
+  "type": "SPOTTER_QUIZ",
+  "videoVimeoId": null,
+  "videoDurationSec": null,
+  "study": null,
+  "quiz": {
+   "question": "Black attacked our knight.\n\nHow many safe squares are there for the knight?",
+   "answers": [
+    {
+     "text": "d4-d2-g1-h2",
+     "feedback": {
+      "text": "Awesome job! Actually, Nd4 is the best move here, thanks to the pin on the e5-pawn.",
+      "arrows": null,
+      "highlights": null
+     },
+     "comment": null,
+     "afterMoveFen": null
+    }
+   ],
+   "distractors": [
+    {
+     "text": "*",
+     "feedback": {
+      "text": "There is also a safe square thanks to a pin! ",
+      "arrows": null,
+      "highlights": null
+     },
+     "comment": null,
+     "afterMoveFen": null
+    }
+   ],
+   "positionFen": "r4rk1/p1q1npb1/2n1b2p/2Qpp1p1/7P/N1P1PNB1/PP3PP1/R3KB1R b KQ - 1 1",
+   "arrows": null,
+   "highlights": null,
+   "contextMove": {
+    "san": "g4",
+    "afterMoveFen": "r4rk1/p1q1npb1/2n1b2p/2Qpp3/6pP/N1P1PNB1/PP3PP1/R3KB1R w KQ - 0 2"
+   }
+  },
+  "drill": null
+ }
+}

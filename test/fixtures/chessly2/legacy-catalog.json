@@ -1,0 +1,35 @@
+[
+ {
+  "id": "fd553528-dcac-4f4f-a735-774502af7612",
+  "name": "Tactics Masterclass",
+  "shortName": "Tactics Masterclass",
+  "description": "Since chess is 99% tactics, this is the must-have of Chessly courses.",
+  "imageUrl": "https://res.cloudinary.com/chessly/image/upload/v1732997958/des1bwbiu67zfwr5ig0p.png",
+  "tags": [
+   "Middlegame"
+  ],
+  "createdAt": 1732997927
+ },
+ {
+  "id": "f79c9680-3816-490e-aace-85e7bacea964",
+  "name": "Endgame Masterclass",
+  "shortName": "Endgame Masterclass",
+  "description": "Levy will teach you theoretical endgames, practical examples, and even the most common endgame mistakes.",
+  "imageUrl": "https://res.cloudinary.com/chessly/image/upload/v1732998163/frobjeqkwlkoh5m0zx8e.png",
+  "tags": [
+   "Endgame"
+  ],
+  "createdAt": 1732998182
+ },
+ {
+  "id": "a2e04788-9eb5-4f28-b39c-e1e40824fb2f",
+  "name": "10 Most Common Checkmates",
+  "shortName": "10 Most Common Checkmates",
+  "description": "A mini course about 10 of the most common checkmate patterns.",
+  "imageUrl": "https://res.cloudinary.com/chessly/image/upload/v1734102420/mchlgchb8gfuhb8fdcji.png",
+  "tags": [
+   "Coming soon"
+  ],
+  "createdAt": 1734102438
+ }
+]
