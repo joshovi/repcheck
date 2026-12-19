@@ -51,6 +51,7 @@
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
+  "[\"tabs.query\"]",
   "[\"tabs.query\"]"
  ],
  "start": {
@@ -82,6 +83,7 @@
   "chessable-state": {},
   "chesscom-course-import": {},
   "chessiverse-import": {},
+  "chessly-import": {},
   "ci-alert": {
    "display": "none"
   },
@@ -91,6 +93,14 @@
   "ci-progress": {},
   "ci-status": {},
   "ci-warn": {},
+  "cl-alert": {},
+  "cl-course": {},
+  "cl-crawl": {},
+  "cl-importcap": {},
+  "cl-newsite": {},
+  "cl-progress": {},
+  "cl-status": {},
+  "cl-warn": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},
@@ -183,6 +193,7 @@
   "chessable-state": {},
   "chesscom-course-import": {},
   "chessiverse-import": {},
+  "chessly-import": {},
   "ci-alert": {
    "display": "none"
   },
@@ -192,6 +203,14 @@
   "ci-progress": {},
   "ci-status": {},
   "ci-warn": {},
+  "cl-alert": {},
+  "cl-course": {},
+  "cl-crawl": {},
+  "cl-importcap": {},
+  "cl-newsite": {},
+  "cl-progress": {},
+  "cl-status": {},
+  "cl-warn": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},
@@ -286,6 +305,7 @@
   "chessable-state": {},
   "chesscom-course-import": {},
   "chessiverse-import": {},
+  "chessly-import": {},
   "ci-alert": {
    "display": "none"
   },
@@ -295,6 +315,14 @@
   "ci-progress": {},
   "ci-status": {},
   "ci-warn": {},
+  "cl-alert": {},
+  "cl-course": {},
+  "cl-crawl": {},
+  "cl-importcap": {},
+  "cl-newsite": {},
+  "cl-progress": {},
+  "cl-status": {},
+  "cl-warn": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},

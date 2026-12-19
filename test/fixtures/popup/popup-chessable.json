@@ -61,6 +61,7 @@
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
+  "[\"tabs.query\"]",
   "[\"tabs.sendMessage\",\"rc-import\",\"state\"]",
   "[\"window.on\",\"unload\"]"
  ],
@@ -99,6 +100,7 @@
   },
   "chesscom-course-import": {},
   "chessiverse-import": {},
+  "chessly-import": {},
   "ci-alert": {
    "display": "block",
    "kinder": [
@@ -130,6 +132,14 @@
    "textContent": "Laut Chessable ein Taktik-Kurs → Kurs/Buch"
   },
   "ci-warn": {},
+  "cl-alert": {},
+  "cl-course": {},
+  "cl-crawl": {},
+  "cl-importcap": {},
+  "cl-newsite": {},
+  "cl-progress": {},
+  "cl-status": {},
+  "cl-warn": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},
@@ -240,6 +250,7 @@
   },
   "chesscom-course-import": {},
   "chessiverse-import": {},
+  "chessly-import": {},
   "ci-alert": {
    "display": "block",
    "kinder": [
@@ -271,6 +282,14 @@
    "textContent": "Prema Chessableu tečaj vrste „taktika\" → Tečaj/knjiga"
   },
   "ci-warn": {},
+  "cl-alert": {},
+  "cl-course": {},
+  "cl-crawl": {},
+  "cl-importcap": {},
+  "cl-newsite": {},
+  "cl-progress": {},
+  "cl-status": {},
+  "cl-warn": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},
@@ -381,6 +400,7 @@
   },
   "chesscom-course-import": {},
   "chessiverse-import": {},
+  "chessly-import": {},
   "ci-alert": {
    "display": "block",
    "kinder": [
@@ -423,6 +443,14 @@
     "DIV"
    ]
   },
+  "cl-alert": {},
+  "cl-course": {},
+  "cl-crawl": {},
+  "cl-importcap": {},
+  "cl-newsite": {},
+  "cl-progress": {},
+  "cl-status": {},
+  "cl-warn": {},
   "conn-forget": {},
   "conn-pair": {},
   "conn-save": {},

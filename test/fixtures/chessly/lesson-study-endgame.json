@@ -1,0 +1,513 @@
+{
+ "Lesson": {
+  "ID": "b7109042-1e4e-40f9-90c3-c73828339e61",
+  "Name": "Study 1: Drawing is Easy in Knight Endgames",
+  "CourseModuleID": "53bb4715-03a2-4085-9c35-965663e5ce80",
+  "LessonType": "STUDY",
+  "OrderIdx": 3,
+  "Study": {
+   "RootNodeID": "0",
+   "MovesGraph": {
+    "0": {
+     "AdjacentNodeIDs": [
+      "Q"
+     ],
+     "Comments": [
+      {
+       "Text": "Welcome to Chapter 2 on Knight Endgames! This endgame occurred in Game",
+       "Arrows": null,
+       "Highlights": {
+        "Threats": [
+         "f8"
+        ],
+        "Opportunities": []
+       }
+      }
+     ],
+     "AfterMoveFEN": "4Rk2/8/3n2p1/5p2/6N1/5K1P/5PP1/8 b - - 1 1",
+     "ParentNodeID": null,
+     "SAN": null
+    },
+    "47": {
+     "AdjacentNodeIDs": [
+      "ru"
+     ],
+     "Comments": [
+      {
+       "Text": "So Nepo avoided simplifications for one more move. ",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "8/8/5k2/5p2/3NnK2/5P1P/8/8 b - - 0 8",
+     "ParentNodeID": "7H",
+     "SAN": "f3"
+    },
+    "Q": {
+     "AdjacentNodeIDs": [
+      "c"
+     ],
+     "Comments": [
+      {
+       "Text": "Nepo was a pawn up in this knight endgame. \n\nBut Ding can simplify and",
+       "Arrows": null,
+       "Highlights": null
+      },
+      {
+       "Text": "https://www.chessgames.com/perl/chessgame?gid=2481985",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "4k3/8/3n2p1/5p2/6N1/5K1P/5PP1/8 w - - 0 2",
+     "ParentNodeID": "0",
+     "SAN": "Kxe8"
+    },
+    "c": {
+     "AdjacentNodeIDs": [
+      "r"
+     ],
+     "Comments": [
+      {
+       "Text": "Nepo played the best move, attacking the weakness. ",
+       "Arrows": {
+        "Threats": [],
+        "Opportunities": [
+         "e5-g6"
+        ]
+       },
+       "Highlights": {
+        "Threats": [
+         "g6"
+        ],
+        "Opportunities": []
+       }
+      }
+     ],
+     "AfterMoveFEN": "4k3/8/3n2p1/4Np2/8/5K1P/5PP1/8 b - - 1 2",
+     "ParentNodeID": "Q",
+     "SAN": "Ne5"
+    },
+    "r": {
+     "AdjacentNodeIDs": [
+      "u8"
+     ],
+     "Comments": [
+      {
+       "Text": "So Ding pushed the pawn forward one square, getting out of the attack.",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "4k3/8/3n4/4Npp1/8/5K1P/5PP1/8 w - - 0 3",
+     "ParentNodeID": "c",
+     "SAN": "g5"
+    },
+    "u8": {
+     "AdjacentNodeIDs": [
+      "qT"
+     ],
+     "Comments": [
+      {
+       "Text": "Nepo undermined the coordination of the black pawns to be in a better ",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "4k3/8/3n4/4Npp1/7P/5K2/5PP1/8 b - - 0 3",
+     "ParentNodeID": "r",
+     "SAN": "h4"
+    },
+    "qT": {
+     "AdjacentNodeIDs": [
+      "TS"
+     ],
+     "Comments": [
+      {
+       "Text": "After Ding took on h4...",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "4k3/8/3n4/4Np2/7p/5K2/5PP1/8 w - - 0 4",
+     "ParentNodeID": "u8",
+     "SAN": "gxh4"
+    },
+    "TS": {
+     "AdjacentNodeIDs": [
+      "By"
+     ],
+     "Comments": [
+      {
+       "Text": "This gave him access to f4. \n\nEven though it's a draw, Black cannot si",
+       "Arrows": {
+        "Threats": [
+         "e5-f3",
+         "f3-h4"
+        ],
+        "Opportunities": []
+       },
+       "Highlights": {
+        "Threats": [
+         "f5",
+         "h4"
+        ],
+        "Opportunities": []
+       }
+      }
+     ],
+     "AfterMoveFEN": "4k3/8/3n4/4Np2/5K1p/8/5PP1/8 b - - 1 4",
+     "ParentNodeID": "qT",
+     "SAN": "Kf4"
+    },
+    "By": {
+     "AdjacentNodeIDs": [
+      "oL"
+     ],
+     "Comments": [
+      {
+       "Text": "Ding sacrificed the h-pawn. \n\nIf Nepo takes, he'll get an h-pawn himse",
+       "Arrows": null,
+       "Highlights": {
+        "Threats": [],
+        "Opportunities": [
+         "g8",
+         "g7"
+        ]
+       }
+      }
+     ],
+     "AfterMoveFEN": "4k3/8/3n4/4Np2/5K2/7p/5PP1/8 w - - 0 5",
+     "ParentNodeID": "TS",
+     "SAN": "h3"
+    },
+    "oL": {
+     "AdjacentNodeIDs": [
+      "a0"
+     ],
+     "Comments": [
+      {
+       "Text": "Nepo had to take. ",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "4k3/8/3n4/4Np2/5K2/7P/5P2/8 b - - 0 5",
+     "ParentNodeID": "By",
+     "SAN": "gxh3"
+    },
+    "a0": {
+     "AdjacentNodeIDs": [
+      "nr"
+     ],
+     "Comments": [
+      {
+       "Text": "And Ding started getting his king closer to defend the position. ",
+       "Arrows": {
+        "Threats": [],
+        "Opportunities": [
+         "e7-f6"
+        ]
+       },
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "8/4k3/3n4/4Np2/5K2/7P/5P2/8 w - - 1 6",
+     "ParentNodeID": "oL",
+     "SAN": "Ke7"
+    },
+    "nr": {
+     "AdjacentNodeIDs": [
+      "Iv"
+     ],
+     "Comments": [
+      {
+       "Text": "Nepo gave a check.",
+       "Arrows": null,
+       "Highlights": {
+        "Threats": [
+         "e7"
+        ],
+        "Opportunities": []
+       }
+      }
+     ],
+     "AfterMoveFEN": "8/4k3/2Nn4/5p2/5K2/7P/5P2/8 b - - 2 6",
+     "ParentNodeID": "a0",
+     "SAN": "Nc6+"
+    },
+    "Iv": {
+     "AdjacentNodeIDs": [
+      "sU"
+     ],
+     "Comments": [
+      {
+       "Text": "Ding moved towards f6, controlling many squares and defending the pawn",
+       "Arrows": null,
+       "Highlights": {
+        "Threats": [],
+        "Opportunities": [
+         "e5",
+         "g5",
+         "f5"
+        ]
+       }
+      }
+     ],
+     "AfterMoveFEN": "8/8/2Nn1k2/5p2/5K2/7P/5P2/8 w - - 3 7",
+     "ParentNodeID": "nr",
+     "SAN": "Kf6"
+    },
+    "sU": {
+     "AdjacentNodeIDs": [
+      "7H"
+     ],
+     "Comments": [
+      {
+       "Text": "And Nepo went to d4 to put pressure on f5. \n\nBut the f-pawn is suffici",
+       "Arrows": {
+        "Threats": [],
+        "Opportunities": [
+         "h3-h8",
+         "h8-c8",
+         "c8-c3",
+         "c3-h3"
+        ]
+       },
+       "Highlights": {
+        "Threats": [
+         "f5"
+        ],
+        "Opportunities": [
+         "f2"
+        ]
+       }
+      }
+     ],
+     "AfterMoveFEN": "8/8/3n1k2/5p2/3N1K2/7P/5P2/8 b - - 4 7",
+     "ParentNodeID": "Iv",
+     "SAN": "Nd4"
+    },
+    "7H": {
+     "AdjacentNodeIDs": [
+      "47"
+     ],
+     "Comments": [
+      {
+       "Text": "Ding attacked the f-pawn knowing full well that simplifications lead t",
+       "Arrows": {
+        "Threats": [],
+        "Opportunities": [
+         "d4-f5",
+         "e4-f2"
+        ]
+       },
+       "Highlights": {
+        "Threats": [
+         "f2",
+         "f5"
+        ],
+        "Opportunities": []
+       }
+      }
+     ],
+     "AfterMoveFEN": "8/8/5k2/5p2/3NnK2/7P/5P2/8 w - - 5 8",
+     "ParentNodeID": "sU",
+     "SAN": "Ne4"
+    },
+    "ru": {
+     "AdjacentNodeIDs": [
+      "Uj"
+     ],
+     "Comments": [
+      {
+       "Text": "Ding attacked the h-pawn.",
+       "Arrows": null,
+       "Highlights": {
+        "Threats": [
+         "h3"
+        ],
+        "Opportunities": []
+       }
+      }
+     ],
+     "AfterMoveFEN": "8/8/5k2/5p2/3N1K2/5P1P/5n2/8 w - - 1 9",
+     "ParentNodeID": "47",
+     "SAN": "Nf2"
+    },
+    "Uj": {
+     "AdjacentNodeIDs": [
+      "eA"
+     ],
+     "Comments": [
+      {
+       "Text": "Nepo pushed the pawn up, controlling the g5-square.",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "8/8/5k2/5p2/3N1K1P/5P2/5n2/8 b - - 0 9",
+     "ParentNodeID": "ru",
+     "SAN": "h4"
+    },
+    "eA": {
+     "AdjacentNodeIDs": [
+      "hw"
+     ],
+     "Comments": [
+      {
+       "Text": "Ding gave a check. ",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "8/8/5k2/5p2/3N1K1P/3n1P2/8/8 w - - 1 10",
+     "ParentNodeID": "Uj",
+     "SAN": "Nd3+"
+    },
+    "hw": {
+     "AdjacentNodeIDs": [
+      "pf"
+     ],
+     "Comments": [
+      {
+       "Text": "The king went down to g3. ",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "8/8/5k2/5p2/3N3P/3n1PK1/8/8 b - - 2 10",
+     "ParentNodeID": "eA",
+     "SAN": "Kg3"
+    },
+    "pf": {
+     "AdjacentNodeIDs": [
+      "ui"
+     ],
+     "Comments": [
+      {
+       "Text": "And Ding went to g6, once again, keeping the king relevant. \n\nAs long ",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "8/8/6k1/5p2/3N3P/3n1PK1/8/8 w - - 3 11",
+     "ParentNodeID": "hw",
+     "SAN": "Kg6"
+    },
+    "ui": {
+     "AdjacentNodeIDs": [
+      "aW"
+     ],
+     "Comments": [
+      {
+       "Text": "Nepo improved his knight, trying to go for a trade on f4. ",
+       "Arrows": {
+        "Threats": [
+         "e6-f4"
+        ],
+        "Opportunities": []
+       },
+       "Highlights": {
+        "Threats": [
+         "f4"
+        ],
+        "Opportunities": []
+       }
+      }
+     ],
+     "AfterMoveFEN": "8/8/4N1k1/5p2/7P/3n1PK1/8/8 b - - 4 11",
+     "ParentNodeID": "pf",
+     "SAN": "Ne6"
+    },
+    "aW": {
+     "AdjacentNodeIDs": [],
+     "Comments": [
+      {
+       "Text": "But Ding can just go back because he's close enough to everything.",
+       "Arrows": null,
+       "Highlights": null
+      }
+     ],
+     "AfterMoveFEN": "8/8/4Nk2/5p2/7P/3n1PK1/8/8 w - - 5 12",
+     "ParentNodeID": "ui",
+     "SAN": "Kf6"
+    }
+   },
+   "IsBoardFlipDefault": false
+  },
+  "Quiz": null,
+  "DrillAndPractice": null
+ },
+ "Course": {
+  "ID": "f79c9680-3816-490e-aace-85e7bacea964",
+  "Name": "Endgame Masterclass",
+  "PieceColor": "WB",
+  "Modules": [
+   {
+    "ID": "73483ef4-7009-41e6-9168-44fbd11f40cf",
+    "Name": "Chapter 1: King and Pawn Endgames",
+    "OrderIdx": 0,
+    "IsFree": true,
+    "Lessons": [
+     {
+      "ID": "706ea146-3ef4-419c-b366-a0117ffe7dcd",
+      "Name": "Introduction to King and Pawn Endgames",
+      "LessonType": "VIDEO",
+      "OrderIdx": 0
+     },
+     {
+      "ID": "b06b0898-09e9-4d05-84e5-c8504255aff3",
+      "Name": "Video Lesson 1 - The Square ",
+      "LessonType": "VIDEO",
+      "OrderIdx": 1
+     },
+     {
+      "ID": "edb1eaa4-e671-4b62-8099-5ee398072b6c",
+      "Name": "Video Lesson 2 - Opposition ",
+      "LessonType": "VIDEO",
+      "OrderIdx": 2
+     },
+     {
+      "ID": "b5370141-4c60-45c5-afee-fc6e47f4c230",
+      "Name": "Video Lesson 3 - Distant Opposition",
+      "LessonType": "VIDEO",
+      "OrderIdx": 3
+     }
+    ]
+   },
+   {
+    "ID": "53bb4715-03a2-4085-9c35-965663e5ce80",
+    "Name": "Chapter 2: Knight Endgames",
+    "OrderIdx": 1,
+    "IsFree": false,
+    "Lessons": [
+     {
+      "ID": "d6a25789-d257-46c0-b515-e4de8dbe099b",
+      "Name": "Introduction to Knight Endgames",
+      "LessonType": "VIDEO",
+      "OrderIdx": 0
+     },
+     {
+      "ID": "e28140d4-4c89-4444-8e38-dd914818d81d",
+      "Name": "Video Lesson 1 - The Knight's Carousel",
+      "LessonType": "VIDEO",
+      "OrderIdx": 1
+     },
+     {
+      "ID": "f8497911-5bc9-4444-8e9d-580b31eadb3c",
+      "Name": "Video 1",
+      "LessonType": "VIDEO",
+      "OrderIdx": 2
+     },
+     {
+      "ID": "b7109042-1e4e-40f9-90c3-c73828339e61",
+      "Name": "Study 1: Drawing is Easy in Knight Endgames",
+      "LessonType": "STUDY",
+      "OrderIdx": 3
+     }
+    ]
+   }
+  ]
+ }
+}

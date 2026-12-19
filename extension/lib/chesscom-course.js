@@ -327,6 +327,8 @@
   }
 
   function hasExpectedShape(kind, obj) {
+    // Eine Funktion als „kind" prüft die Form selbst (old.chessly.com, lib/chessly-course.js checkResponse).
+    if (typeof kind === 'function') return !!kind(obj);
     if (kind === 'session') return !!(obj.learningSession && Array.isArray(obj.learningSession.lessonsHeaders));
     if (kind === 'training') return !!(obj.lesson && obj.lesson.variation && obj.lesson.variation.id && Array.isArray(obj.lesson.plies));
     return true;
@@ -388,7 +390,9 @@
    *   - schon in RookHub liegende Varianten (`skipIds`) und nicht freigeschaltete werden nicht geholt,
    *   - alle SAVE_EVERY Varianten `save(games)` (unterwegs sichern), `shouldStop()` beendet nach dem laufenden Abruf.
    * deps: { variations, skipIds, fetchTraining(v) → { status, text, retryAfter, cfMitigated }, toGame(text, v) → game|null,
-   *         pauseMs, sleep, shouldStop, onProgress, onThrottle, save, Crawl, saveEvery, backoffBaseMs, random }
+   *         pauseMs, sleep, shouldStop, onProgress, onThrottle, save, Crawl, saveEvery, backoffBaseMs, random,
+   *         check(r, v) → null|Fehler (Standard: checkRpcResponse 'training'), endpoint (Name in der Meldung) }
+   * Auch für old.chessly.com (chessly-activity.js: Lektionen statt Varianten, eigene Prüfung).
    * Ergebnis: { games, fetched, total, stopped, unexpected, auth, error }.
    */
   async function runCrawl(deps) {
@@ -425,10 +429,12 @@
           if (typeof d.onThrottle === 'function') d.onThrottle({ status: r.status, ms: wait, attempt, max: MAX_ATTEMPTS - 1 });
           await sleep(wait);
         }
-        const bad = checkRpcResponse('training', r && r.text, r ? r.status : 0, d.Crawl, r && r.cfMitigated);
+        const bad = typeof d.check === 'function'
+          ? d.check(r || { status: 0, text: '' }, v)
+          : checkRpcResponse('training', r && r.text, r ? r.status : 0, d.Crawl, r && r.cfMitigated);
         if (bad) {
           if (bad.reason === 'auth') { res.auth = true; break; }
-          res.unexpected = Object.assign({ endpoint: 'GetCourseTrainingForLearning', variationId: String(v.id).toLowerCase() }, bad);
+          res.unexpected = Object.assign({ endpoint: d.endpoint || 'GetCourseTrainingForLearning', variationId: String(v.id).toLowerCase() }, bad);
           break;
         }
         const game = typeof d.toGame === 'function' ? d.toGame(r.text, v) : null;

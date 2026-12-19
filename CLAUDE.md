@@ -52,6 +52,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 | `lib/site-adapters.js` | `self.RepCheckSiteAdapters` | Site-Adapter chess.com/lichess (`ADAPTERS`, `chessComMoveList`, `LICHESS_FIGURINES`), nur vor `content.js` geladen (Z37); siehe „Site-Adapter" |
 | `lib/fen-extract.js` | `self.RepCheckFenExtract` | FEN der angezeigten Chessable-Stellung (React-Fiber > cm-chessboard > chessground), nur in der MAIN-World vor `chessable-fen.js` (Z38); Golden `test/chessable-fen-extract.test.js` |
 | `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`, seit v1.78.0 `parsePgnTree`/`chaptersToLines` (Variantenbaum → eine Partie je Linie) und `decodeSerialized`/`pickModelGames`/`modelGamesToPgn` (Musterpartien); Test `test/chessiverse-course.test.js` |
+| `lib/chessly-course.js` | `self.RepCheckChessly` | old.chessly.com (v1.79.0): `courseFromPath`, `classifyUrl` (Lektion/Lizenzen/Next-Data), `parseLicenses`, `parseCourse` (Study/Drill = fetchable, Musterpartien, Art aus GameStage), `lessonToGames` (MovesGraph → eine Partie je Linie bzw. Musterpartie mit Varianten), `mergeCoursePgn`/`lessonIdsInPgn` (ohne doppelte Linien, `ChesslyAlsoIn`), `checkResponse` (über `checkRpcResponse` von chesscom-course.js); Tests `test/chessly-course.test.js`, `test/chessly-welt.test.js` |
 | `lib/chesscom-course.js` | `self.RepCheckChesscomCourse` | chess.com-Kurse (v1.77.0): `courseFromPath`, `classifyRpc`, `readAccessToken`, `learningSessionIdFor` (Sitzungs-Id wie die Seite), `parseSession`, `commentText` (Kommentarbausteine C/M/S/V), `trainingToGame` (Variante → PGN), `mergeCoursePgn`/`variationIdsInPgn`, `checkRpcResponse`, `runCrawl` (geschützter Abruf-Lauf); Test `test/chesscom-course.test.js` |
 
 Eine Lib wird als eigenes Content-Script VOR ihren Konsumenten geladen (Manifest
@@ -209,6 +210,49 @@ Massenholen). Mitschnitt und Endpunkte: `~/claude/chessiverse-mitschnitt/CHESSCO
   `alternativeMoves` bleiben bewusst draußen: sie sind keine Empfehlung des Autors und würden Abweichungen als
   „im Repertoire" werten.
 - **Offen**: ein Abbruch ohne chess.com-Anteil (RookHub weg, Netz) geht nicht an RookHub (bei Chessable `crawl-error`).
+
+## old.chessly.com → RookHub-Repertoire (v1.79.0, Extension-only)
+
+Wunsch 19.12.2026: gekaufte Kurse von Chessly 1.0 (old.chessly.com) wie chess.com-Kurse holen. Mitschnitt und Endpunkte:
+`~/claude/chessiverse-mitschnitt/CHESSLY.md`, Abschnitt „old.chessly.com" (nicht im Repo). Die neue chessly.com (API `/beta`)
+liefert Kursinhalte nur mit Abo und ist NICHT gebaut — das Popup zeigt dort nur einen Verweis auf old.chessly.com.
+
+- **Welten**: (1) MAIN, `document_start`, `https://old.chessly.com/*`: `chessly-capture.js` beobachtet XMLHttpRequest (die Seite
+  ruft die API per axios) und fetch (Next-Data) und reicht NUR den Antworttext von GET-Lektion, Lizenzen und Kurs-Next-Data per
+  postMessage weiter. (2) isoliert: `chess.min.js`, `lib/i18n.js`, `lib/chessable-crawl.js`, `lib/rookhub-client.js`,
+  `lib/chesscom-course.js` (runCrawl, checkRpcResponse), `lib/chessly-course.js`, `chessly-activity.js` (Guard `__repcheckChessly`).
+  Popup `popup-chessly.js` (`#chessly-import`), Nachrichten `{type:'rc-chessly', action}`.
+- **Abruf**: `https://cag.chessly.com` (ohne `/beta`), nur GET mit `credentials: 'include'` (HttpOnly-Session-Cookie der Seite —
+  RepCheck liest kein Cookie). Reihenfolge: Lizenzen (`/users/current-user/courses-activity/licenses`; ohne Lizenz für den
+  Kurs kein einziger Lektionsabruf) → Kursstruktur (Mitschnitt, `__NEXT_DATA__` der Kursseite oder EIN Abruf
+  `/_next/data/<buildId>/<locale>/dashboard/courses/<kurs>.json`) → je fehlender Study-/Drill-Lektion
+  `/users/current-user/courses/<kurs>/lessons/<lektion>`. NIE schreibende Aufrufe (progress, progress-reset, migrate-courses,
+  Gutscheine, Bot-Partien, user-reported-issues), kein Klick auf der Seite (auch nicht Cookie-Banner). Videos und Quizze
+  (SAN/MOVE/VANILLA/SPOTTER_QUIZ) bleiben draußen.
+- **Schutz**: `runCrawl` aus chesscom-course.js mit `check` = `checkResponse('lesson')` und `endpoint` `ChesslyLesson`
+  (Pause aus `crawlDelay`, 429/5xx-Backoff, Abbruch bei unerwarteter Antwort). Unerwartet → `rcChesslyCrawlAlert`, Karte,
+  `POST /api/extension/course-import/unexpected-response` mit `source: 'chessly'`, Endpunkt `ChesslyLicenses`/`ChesslyCourse`/
+  `ChesslyLesson` (Spiegel: `ExtensionController.ExternalUnexpectedEndpoints` und `ENDPOINTS` in der Lib). Bannrisiko-Box mit
+  Kursnamen jedes Mal. Alle 10 Lektionen und bei jedem Abbruch wird gesichert.
+- **PGN** (Wunsch 19.12.: wie Chessable-Repertoires EINE Partie je Linie): je Blatt des MovesGraph eine Partie, Weg ab der Wurzel
+  mit den Kommentaren aller Züge darauf. `[Black]` = Modulname (RookHub liest das Kapitel aus `[Black]`), `[White]` = Lektion
+  (· Line n), `[Round]` = Lektion.Linie, `[ChesslyLessonId]`, `[ChesslyLine]`, `[ChesslyLessonType]` (Study/Drill/ModelGame),
+  Startstellung ≠ Grundstellung → `[SetUp]`/`[FEN]` (Endspiel-/Mittelspielkurse). Kommentare: Texte des Autors,
+  Pfeile/Markierungen als `[%cal]`/`[%csl]` (Threats rot, Opportunities grün), **Drill-Fehlermeldungen** (`ErrorMessages`, der
+  Hinweis, wenn der Lernende den Zug nicht findet) als „Hint: …" an genau diesem Zug, `CompletionComments` am Ende der Hauptlinie.
+  Knoten, die schon auf dem Weg liegen (Zugumstellungs-Schleifen), werden nicht erneut betreten; unspielbare Züge (chess.js)
+  schneiden ihren Ast ab. **Doppelte Linien**: beim Zusammenführen fällt jede Linie weg, die gleich einer früheren oder Teilfolge
+  einer anderen ist (Drills wiederholen die Studies); ihre Lektion wandert in `[ChesslyAlsoIn]` der Partie, die sie enthält, damit
+  das inkrementelle Holen (`lessonIdsInPgn`) sie nicht erneut abruft. **Musterpartien** (Modul/Lektion „Model Game(s)"): EINE
+  Partie je Lektion mit Nebenlinien als PGN-Varianten, `[Black "Model Games"]` — RookHub nimmt solche Kapitel aus Trainingslinien
+  und Abweichungen heraus (`TrainingLinesService.IsGamesOrExercisesChapter`).
+- **RookHub**: `course-import` mit `source: 'chessly'`, `courseId` = Kurs-UUID, `kind` aus GameStage/Kursname
+  (opening/middlegame/endgame, nur beim Anlegen) — RookHub ≥ 1.170.0. Datei `chessly-<kurs>.pgn`.
+- **Rechte**: keine neuen host_permissions (`https://*/*` deckt cag.chessly.com), neue `content_scripts.matches`
+  `https://old.chessly.com/*` (isoliert + MAIN) — im Store-Dashboard bei der Begründung der Content-Scripts nennen.
+- **Offen**: Lektionen ohne eine einzige Linie werden bei jedem „Kurs holen" erneut abgerufen (kommt praktisch nicht vor);
+  ändert Chessly eine Study, verschwinden mit ihren alten Linien auch die per `ChesslyAlsoIn` vermerkten Drills und werden beim
+  nächsten Lauf neu geholt.
 
 ## Einführung für neue Nutzer (v1.59.0, Extension-only)
 
@@ -670,6 +714,9 @@ extension/
 ├── chesscom-course-activity.js # Content-Script (isoliert) auf www.chess.com/courses: „Kurs holen“/Mitschnitt → RookHub (v1.77.0, Abschnitt „chess.com-Kurse“)
 ├── chesscom-course-capture.js  # Content-Script (MAIN, document_start): Kurs-RPC-Antworten der Seite mitlesen
 ├── popup-chesscom-course.js    # Popup: chess.com-Kurs holen, Stopp, Mitschnitt, Hinweis
+├── chessly-activity.js  # Content-Script (isoliert) auf old.chessly.com: „Kurs holen“/Mitschnitt → RookHub (v1.79.0, Abschnitt „old.chessly.com“)
+├── chessly-capture.js   # Content-Script (MAIN, document_start): Lizenzen, Kursstruktur, Lektionen der Seite mitlesen (XHR + fetch)
+├── popup-chessly.js     # Popup: Chessly-Kurs holen, Stopp, Mitschnitt, Hinweis; auf chessly.com nur Verweis auf old.chessly.com
 ├── popup-import.js     # Popup: RookHub-Import auf chessable.com (Kurs holen, Bannrisiko-Box, Mitschnitt, Fortschritt), pollt rc-import — Z39
 ├── popup.html / .js    # Toolbar-Button: Repertoire-Status (nur RookHub: die IndexedDB des Seiten-Origins ist im Popup leer, der tote Lese-Pfad ist seit v1.68.13 weg) + „Chessable-Token kopieren" + Sharebar + RookHub-Import (Browser) auf chessable.com [Ziel/Crawl/Mitschnitt/Live/Fortschritt, pollt chessable-activity.js per rc-import; Extension-only] + Chessable-Button-Einstellungen [chrome.storage.local `chessableButtons`, pro Button ein-/ausblendbar]. „Einstellungen"-Knopf klappt seit v1.55.0 IMMER die Popup-Einstellungen auf (`#settings-box`): RookHub-Verbindung [1-Klick-Verbinden + Rückfall „Token von Hand"] + Chessable-Buttons + Kurs-holen-Pause [`crawlDelay`, nur nach oben] + auf chess.com/lichess zusätzlich „Ordner / PGN auf der Seite…" → In-Page-Panel (openSettings)
 ├── icons/              # 16/48/128 PNG

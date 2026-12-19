@@ -1,0 +1,242 @@
+{
+ "Lesson": {
+  "ID": "24d4f199-6fb4-4a85-9847-cd58fff4837a",
+  "Name": "Drill 1: White Pushes e5 early! (5. e5)",
+  "CourseModuleID": "825e09b1-4b0e-4974-8bba-ba9e66ff0fd8",
+  "LessonType": "DRILL_AND_PRACTICE",
+  "OrderIdx": 2,
+  "Study": null,
+  "Quiz": null,
+  "DrillAndPractice": {
+   "RootNodeID": "0",
+   "MovesGraph": {
+    "0": {
+     "AdjacentNodeIDs": [
+      "e"
+     ],
+     "Comments": [],
+     "ErrorMessages": [],
+     "AfterMoveFEN": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 1 1",
+     "ParentNodeID": null,
+     "SAN": null
+    },
+    "e": {
+     "AdjacentNodeIDs": [
+      "L"
+     ],
+     "Comments": [
+      {
+       "Text": "White's popular central pawn push."
+      }
+     ],
+     "ErrorMessages": [],
+     "AfterMoveFEN": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+     "ParentNodeID": "0",
+     "SAN": "e4"
+    },
+    "L": {
+     "AdjacentNodeIDs": [
+      "U"
+     ],
+     "Comments": [],
+     "ErrorMessages": [
+      {
+       "Text": "Fight for central light squares."
+      }
+     ],
+     "AfterMoveFEN": "rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+     "ParentNodeID": "e",
+     "SAN": "e6"
+    },
+    "U": {
+     "AdjacentNodeIDs": [
+      "u1"
+     ],
+     "Comments": [
+      {
+       "Text": "A second central pawn push."
+      }
+     ],
+     "ErrorMessages": [],
+     "AfterMoveFEN": "rnbqkbnr/pppp1ppp/4p3/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3 0 2",
+     "ParentNodeID": "L",
+     "SAN": "d4"
+    },
+    "u1": {
+     "AdjacentNodeIDs": [
+      "C9"
+     ],
+     "Comments": [],
+     "ErrorMessages": [
+      {
+       "Text": "Prepare to fianchetto."
+      }
+     ],
+     "AfterMoveFEN": "rnbqkbnr/p1pp1ppp/1p2p3/8/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3",
+     "ParentNodeID": "U",
+     "SAN": "b6"
+    },
+    "C9": {
+     "AdjacentNodeIDs": [
+      "H5"
+     ],
+     "Comments": [
+      {
+       "Text": "White develops a knight."
+      }
+     ],
+     "ErrorMessages": [],
+     "AfterMoveFEN": "rnbqkbnr/p1pp1ppp/1p2p3/8/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 1 3",
+     "ParentNodeID": "u1",
+     "SAN": "Nf3"
+    },
+    "H5": {
+     "AdjacentNodeIDs": [
+      "rc"
+     ],
+     "Comments": [],
+     "ErrorMessages": [
+      {
+       "Text": "Fianchetto your bishop."
+      }
+     ],
+     "AfterMoveFEN": "rn1qkbnr/pbpp1ppp/1p2p3/8/3PP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 2 4",
+     "ParentNodeID": "C9",
+     "SAN": "Bb7"
+    },
+    "rc": {
+     "AdjacentNodeIDs": [
+      "kw"
+     ],
+     "Comments": [
+      {
+       "Text": "Defends e4."
+      }
+     ],
+     "ErrorMessages": [],
+     "AfterMoveFEN": "rn1qkbnr/pbpp1ppp/1p2p3/8/3PP3/2N2N2/PPP2PPP/R1BQKB1R b KQkq - 3 4",
+     "ParentNodeID": "H5",
+     "SAN": "Nc3"
+    },
+    "kw": {
+     "AdjacentNodeIDs": [
+      "vI"
+     ],
+     "Comments": [],
+     "ErrorMessages": [
+      {
+       "Text": "Pin the knight."
+      }
+     ],
+     "AfterMoveFEN": "rn1qk1nr/pbpp1ppp/1p2p3/8/1b1PP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 4 5",
+     "ParentNodeID": "rc",
+     "SAN": "Bb4"
+    },
+    "vI": {
+     "AdjacentNodeIDs": [
+      "vG"
+     ],
+     "Comments": [
+      {
+       "Text": "Taking up space."
+      }
+     ],
+     "ErrorMessages": [],
+     "AfterMoveFEN": "rn1qk1nr/pbpp1ppp/1p2p3/4P3/1b1P4/2N2N2/PPP2PPP/R1BQKB1R b KQkq - 0 5",
+     "ParentNodeID": "kw",
+     "SAN": "e5"
+    },
+    "vG": {
+     "AdjacentNodeIDs": [],
+     "Comments": [],
+     "ErrorMessages": [
+      {
+       "Text": "Challenge the recently moved pawn."
+      }
+     ],
+     "AfterMoveFEN": "rn1qk1nr/pbp2ppp/1p1pp3/4P3/1b1P4/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+     "ParentNodeID": "vI",
+     "SAN": "d6"
+    }
+   },
+   "StudentColor": "b",
+   "WithFirstAutoMove": true,
+   "CompletionComments": [
+    {
+     "Text": "Our bishops are at their optimal place. \n\nThe pin on the c3-knight fights for the center as well, meanwhile we challenge it with ...d6."
+    }
+   ]
+  }
+ },
+ "Course": {
+  "ID": "d6181cc7-c887-4c2f-b4f4-523d175c65a0",
+  "Name": "E6/B6 Defense",
+  "PieceColor": "B",
+  "Modules": [
+   {
+    "ID": "825e09b1-4b0e-4974-8bba-ba9e66ff0fd8",
+    "Name": "Chapter 1: White's Main Setup",
+    "OrderIdx": 0,
+    "IsFree": true,
+    "Lessons": [
+     {
+      "ID": "b427dca9-25af-45e7-b175-724cc60d4d3a",
+      "Name": "Video 1",
+      "LessonType": "VIDEO",
+      "OrderIdx": 0
+     },
+     {
+      "ID": "74bcfca4-57bf-4633-8a24-a77c09755ca2",
+      "Name": "Study 1: The 2 Knights Introduction",
+      "LessonType": "STUDY",
+      "OrderIdx": 1
+     },
+     {
+      "ID": "24d4f199-6fb4-4a85-9847-cd58fff4837a",
+      "Name": "Drill 1: White Pushes e5 early! (5. e5)",
+      "LessonType": "DRILL_AND_PRACTICE",
+      "OrderIdx": 2
+     },
+     {
+      "ID": "dcf87493-473b-4425-ab9a-9edd88e4c891",
+      "Name": "Drill 2: White Pushes d5 early! (5. d5)",
+      "LessonType": "DRILL_AND_PRACTICE",
+      "OrderIdx": 3
+     }
+    ]
+   },
+   {
+    "ID": "eb528134-de59-404d-9b3d-62a21c434f46",
+    "Name": "Chapter 2: White's Nf3 Setups",
+    "OrderIdx": 1,
+    "IsFree": false,
+    "Lessons": [
+     {
+      "ID": "6dfdd2e8-ef9a-430a-9a0d-a86d463443e1",
+      "Name": "Video 1",
+      "LessonType": "VIDEO",
+      "OrderIdx": 0
+     },
+     {
+      "ID": "4c472949-e483-46d6-b101-d3c7b934c8c0",
+      "Name": "Study 1: White Pushes 5. e5",
+      "LessonType": "STUDY",
+      "OrderIdx": 1
+     },
+     {
+      "ID": "1dccaf4b-c852-427e-822a-9470da0516cc",
+      "Name": "Drill 1: e4/d4/Bd3/Nf3 (with 5. e5)",
+      "LessonType": "DRILL_AND_PRACTICE",
+      "OrderIdx": 2
+     },
+     {
+      "ID": "d6de5e46-a50f-46d6-9d90-48533496871b",
+      "Name": "Drill 2: e4/d4/Bd3/Nf3 (with 5. e5 - 8. Re1 Line)",
+      "LessonType": "DRILL_AND_PRACTICE",
+      "OrderIdx": 3
+     }
+    ]
+   }
+  ]
+ }
+}
