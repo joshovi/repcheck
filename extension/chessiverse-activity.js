@@ -36,7 +36,8 @@
     });
   } catch (e) { /* bleibt en */ }
 
-  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined }) : null;
+  // auth 'import' (v1.80.0): ohne Verbindung an das Gastprofil (rookhubGuest), sonst wie bisher mit dem echten Token.
+  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined, auth: 'import' }) : null;
 
   // Zustand für das Popup. `status` ist fertiger Text in der Sprache des Augenblicks (wie bei chessable-activity.js).
   const S = { busy: false, status: '', ok: null, courseName: null, courseUuid: null, nameFor: null };

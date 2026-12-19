@@ -1,9 +1,9 @@
 # Privacy Policy — RepCheck — Opening Repertoire Deviation Checker
 
-**Stand**: 2026-12-19 · **Geprüft gegen Version der Erweiterung**: 1.79.0
+**Stand**: 2026-12-19 · **Geprüft gegen Version der Erweiterung**: 1.80.0
 
 ## Kurz gesagt
-- Die Erweiterung läuft auf chess.com, lichess.org, chessable.com, chessiverse.com und old.chessly.com. **Ohne RookHub-Verbindung** vergleicht sie auf chess.com/lichess rein lokal (Repertoire aus einem PGN-Ordner oder eingefügtem Text) und sendet nichts an RookHub. Die einzige Ausnahme sind trainierte Chessable-Linien, und die nur nach deiner ausdrücklichen Zustimmung (Abschnitt „Ohne Verbindung").
+- Die Erweiterung läuft auf chess.com, lichess.org, chessable.com, chessiverse.com und old.chessly.com. **Ohne RookHub-Verbindung** vergleicht sie auf chess.com/lichess rein lokal (Repertoire aus einem PGN-Ordner oder eingefügtem Text) und sendet nichts an RookHub. Ausnahmen gibt es nur nach deiner ausdrücklichen Zustimmung: trainierte Chessable-Linien (Abschnitt „Ohne Verbindung: trainierte Chessable-Linien") und — seit Version 1.80.0 — „Kurs holen" ohne Konto über ein anonymes Gastprofil (Abschnitt „Ohne Verbindung: Gastprofil").
 - **Mit RookHub-Verbindung** schickt sie Daten an die verbundene Instanz: auf chess.com/lichess die Züge der geprüften Partie und die Ids der Partien in einer Partienliste, auf chessable.com die Kursinhalte, die du trainierst oder holst, dazu Trainingszeit und Trainingsergebnisse, auf chessiverse.com, in den Kursen von chess.com und auf old.chessly.com nach deinem Klick den Inhalt des geöffneten Kurses. Die Liste steht unten.
 - **Die voreingestellte Instanz `https://rookhub.oberschmid.homes` betreibt der Autor der Erweiterung.** Die Ein-Klick-Verbindung ist mit dieser Adresse vorbelegt. Verbindest du dich dort, sieht der Autor als Betreiber alle Daten, die die Erweiterung dorthin schickt. Trägst du eine eigene Instanz ein, gehen die Daten nur dorthin.
 - Keine Telemetrie, kein Analytics, kein Crash-Reporting, keine Werbung, keine Tracker.
@@ -15,8 +15,23 @@ Damit sich deine Chessable-Kurse auch ohne Einrichtung auf RookHub aufbauen, kan
 - Ziel ist die eingetragene RookHub-URL, sonst die Standard-Instanz `rookhub.oberschmid.homes` (Endpunkt `/api/extension/chessable/review-lines/anon`).
 - Identifiziert werden die Linien token-los über deine **Chessable-User-ID (uid)** (lokal aus dem Chessable-JWT abgeleitet, keine Signatur, kein Passwort). Verknüpfst du später deinen Chessable-Bearer mit einer RookHub-Instanz, werden die so gesammelten Linien deinem Konto zugeordnet; sonst werden sie nach 90 Tagen serverseitig gelöscht.
 
+## Ohne Verbindung: Gastprofil (Kurs holen ohne Konto, seit 1.80.0)
+Die Anmeldung bei RookHub ist für „Kurs holen" nicht mehr Voraussetzung. Klickst du ohne Verbindung zum ersten Mal auf „⚡ Kurs holen" oder „Mitschnitt importieren" (Chessable, chess.com-Kurse, chessiverse, old.chessly.com), fragt das Popup **einmal** nach:
+- Der Hinweis nennt den Server (die eingetragene RookHub-URL, sonst die Standard-Instanz `rookhub.oberschmid.homes` des Autors) und sagt, dass dafür ein anonymes Gastprofil angelegt wird. **Ohne Zustimmung wird nichts gesendet** und kein Profil angelegt; beim nächsten Versuch wird wieder gefragt. Die Zustimmung wird gemerkt (`rcGuestConsent`).
+- Nach der Zustimmung legt die Erweiterung über `POST /api/extension/guest` (ohne Anmeldung) ein **anonymes Gastkonto** samt Extension-Token an. Mitgeschickt wird nur die Browserfamilie (Chrome/Firefox/Edge) als Name des Tokens — kein Name, keine E-Mail, kein Passwort, keine Chessable-/chess.com-Kennung. Der Server vergibt einen zufälligen Namen (`gast-…`).
+- Der Gast-Token liegt extension-privat in `chrome.storage.local` (`rookhubGuest`: Adresse, Token, Token-Id, Gastname, Anlegezeit), **getrennt** von einer echten Verbindung. Er wird **nur** für die Kurs-Import-Wege und den PGN-Download benutzt (dieselben Endpunkte und Daten wie in den Tabellen unten für „Kurs holen", „Mitschnitt importieren", den Fortschritt ✓/○ und die Abbruch-Meldungen). Trainingszeit, Partien speichern, Teilen und die Repertoire-Prüfung auf chess.com/lichess laufen weiter nur mit einer echten Verbindung.
+- **Kein automatisches Löschen, keine Kontingente**: Das Gastprofil und die damit geholten Kurse bleiben auf dem Server, bis der Betreiber sie löscht oder du sie in ein Konto übernimmst. Wird der Gast-Token ungültig (abgelaufen, widerrufen), verwirft die Erweiterung ihn und legt beim nächsten Import ein neues Gastprofil an (die Zustimmung liegt dann schon vor).
+- **Übernahme ins Konto**: Verbindest du die Erweiterung später mit deinem RookHub-Konto (Ein-Klick-Verbindung oder Token von Hand) und gehört das Gastprofil zu derselben Instanz, schickt sie den Gast-Token einmal mit deinem neuen Token an `POST /api/extension/guest/merge`. RookHub verschiebt alle Importe, Repertoires und Kurse des Gasts in dein Konto und widerruft danach den Gast-Token; die Erweiterung löscht `rookhubGuest`. Scheitert das am Netz, versucht das Popup es beim nächsten Öffnen erneut. „Trennen" löscht kein Gastprofil.
+
 ## Mit Verbindung: was geht wann an die RookHub-Instanz?
-Alle Aufrufe tragen deinen Extension-Token (`Authorization: Bearer rkh_…`, Scope `extension`) und gehen nur an die eine verbundene Instanz.
+Alle Aufrufe tragen deinen Extension-Token (`Authorization: Bearer rkh_…`, Scope `extension`) und gehen nur an die eine verbundene Instanz. Ohne Verbindung tragen die Kurs-Import-Wege stattdessen den Gast-Token (Abschnitt oben).
+
+**Alle Kurs-Seiten (Popup)**
+
+| Wann | Was | Endpunkt |
+|------|-----|----------|
+| Klick im Popup auf „⬇ PGN herunterladen" (Chessable-Kurs, chess.com-Kurs, chessiverse, old.chessly.com) | Quelle und Kennung des geöffneten Kurses (bei Chessable die Kurs-Id); RookHub antwortet mit dem dort gespeicherten PGN, das die Erweiterung als Datei speichert (Blob-Link im Popup, ohne Berechtigung `downloads`) | `GET /api/extension/course-pgn` |
+| Nach dem Verbinden, falls ein Gastprofil derselben Instanz existiert | Der Gast-Token (Übernahme ins Konto, s. o.) | `POST /api/extension/guest/merge` |
 
 **chess.com / lichess.org**
 
@@ -93,7 +108,8 @@ Die Werte in `chrome.storage.local` gehören der Erweiterung; Webseiten können 
 | **Kursnamen, Kursstrukturen** | `chrome.storage.local` (`chessableCourseNames`, `courseStructures`, 7 Tage, höchstens 80 Kurse) | Kursnamen anzeigen, Fortschrittszähler ohne erneuten Abruf |
 | **Zwischenspeicher von „⚡ Kurs holen"** | IndexedDB `RepCheckCrawlCache` im Websitespeicher von chessable.com | Chessables Antworten auf `getCourse` und `getList` der zuletzt geholten Kurse (Kursstruktur, Kapitel mit ihren Linien, darin auch dein Trainingsstand wie der Schwierigkeitszähler `nHard`), damit ein zweiter Versuch nach einem Abbruch sie nicht erneut abrufen muss. Jeder Eintrag gilt 24 Stunden; ältere werden beim nächsten „Kurs holen" gelöscht. Geht nirgendwohin |
 | **Tägliche Trainingsstatistik** | `chrome.storage.local` (`rcDailyStats`) | Anzeige im Popup; bleibt lokal |
-| **Einstellungen und Zustände** | `chrome.storage.local` (`chessableButtons`, `crawlDelay`, `rcLang`, `rcReviewConsent`, `rcOnboarding`, `rcButtonsNotice`, `rcCourseFetched`, `rcCrawlAlert`, `rcChesscomCrawlAlert`, `rcChesslyCrawlAlert`, `rcBanRiskAck`, `rookhubPairing`) | Button-Auswahl, Pause beim Kurs holen, Sprache, deine Zustimmung, Einführung, Hinweise, ob der Hinweis zum Sperrrisiko vor „Kurs holen" noch erscheinen soll, Stand der Ein-Klick-Verbindung (ohne JWT) |
+| **Gast-Token (`rkh_…`) des Gastprofils** | nur `chrome.storage.local` (`rookhubGuest`: Adresse, Token, Token-Id, Gastname, Anlegezeit) — von Webseiten nicht lesbar | Kurs holen und PGN-Download ohne Verbindung (Abschnitt „Gastprofil"); gelöscht nach der Übernahme ins Konto oder wenn der Server ihn nicht mehr kennt |
+| **Einstellungen und Zustände** | `chrome.storage.local` (`chessableButtons`, `crawlDelay`, `rcLang`, `rcReviewConsent`, `rcGuestConsent`, `rcOnboarding`, `rcButtonsNotice`, `rcCourseFetched`, `rcCrawlAlert`, `rcChesscomCrawlAlert`, `rcChesslyCrawlAlert`, `rcBanRiskAck`, `rookhubPairing`) | Button-Auswahl, Pause beim Kurs holen, Sprache, deine Zustimmung, Einführung, Hinweise, ob der Hinweis zum Sperrrisiko vor „Kurs holen" noch erscheinen soll, Stand der Ein-Klick-Verbindung (ohne JWT) |
 | **chessiverse: Kursinhalt, Anmeldetoken** | nicht gespeichert — gelesen aus den IndexedDBs `chessiverse-course-content` und `firebaseLocalStorageDb`, die chessiverse.com selbst in seinem Websitespeicher anlegt; die Erweiterung legt dort nichts an | „⚡ Kurs nach RookHub holen" (s. o.) |
 | **chess.com-Kurse: Antworten der Kursseite, Anmeldetoken** | nur im Arbeitsspeicher des Tabs (mitgeschnittene Antworten bis zum Neuladen); das Token wird bei jedem Abruf frisch aus dem `localStorage` der Seite gelesen, nicht gespeichert | „⚡ Kurs nach RookHub holen", „Mitgeschnittene Varianten importieren" (s. o.) |
 | **old.chessly.com: Antworten der Seite** | nur im Arbeitsspeicher des Tabs (mitgeschnittene Lizenzen, Kursstruktur und Lektionen bis zum Neuladen) | „⚡ Kurs nach RookHub holen", „Mitgeschnittene Lektionen importieren" (s. o.) |
@@ -101,12 +117,13 @@ Die Werte in `chrome.storage.local` gehören der Erweiterung; Webseiten können 
 
 ## Wer hat Zugriff?
 - **Du** (über deinen Browser).
-- **Der Betreiber der RookHub-Instanz**, mit der du verbunden bist oder an die du trainierte Linien zu senden zugestimmt hast. Er sieht die oben genannten Daten und dazu Token, IP-Adresse und User-Agent jedes Aufrufs (übliches HTTP-Logging). **Ist das die voreingestellte Instanz `rookhub.oberschmid.homes`, ist der Betreiber der Autor der Erweiterung.** Für die Verarbeitung auf dem Server gilt die Datenschutzerklärung der jeweiligen Instanz (Standard-Instanz: https://rookhub.oberschmid.homes/privacy).
+- **Der Betreiber der RookHub-Instanz**, mit der du verbunden bist oder an die du trainierte Linien zu senden bzw. Kurse über ein Gastprofil zu holen zugestimmt hast. Er sieht die oben genannten Daten und dazu Token, IP-Adresse und User-Agent jedes Aufrufs (übliches HTTP-Logging). **Ist das die voreingestellte Instanz `rookhub.oberschmid.homes`, ist der Betreiber der Autor der Erweiterung.** Für die Verarbeitung auf dem Server gilt die Datenschutzerklärung der jeweiligen Instanz (Standard-Instanz: https://rookhub.oberschmid.homes/privacy).
 - Verbindest du dich nur mit einer eigenen Instanz und stimmst keinem Versand an die Standard-Instanz zu, erhält der Autor keine Daten.
 
 ## Wie werden Daten gelöscht?
 - **Token widerrufen**: Im RookHub-Profil unter „Extension-Tokens" den Token widerrufen. Danach kann er nicht mehr verwendet werden, auch wenn er noch lokal liegt.
 - **Daten auf dem RookHub-Server**: in RookHub selbst löschen (Partien, Kurse, Konto) oder beim Betreiber der Instanz anfragen.
+- **Gastprofil**: wird nicht automatisch gelöscht. Verbinde ein Konto (dann gehen die Gast-Importe dorthin über und lassen sich dort löschen) oder bitte den Betreiber der Instanz um Löschung (Gastname steht im Popup nicht, aber in `rookhubGuest`). Die Erweiterung zu deinstallieren löscht nur den lokalen Gast-Token, nicht das Profil auf dem Server.
 - **Lokale Daten löschen**: Die Erweiterung zu deinstallieren löscht ihren `chrome.storage.local`. Die IndexedDB-Datenbanken im Websitespeicher (`RepertoireCheckerDB` auf chess.com/lichess.org, `RepCheckCrawlCache` auf chessable.com) bleiben dabei liegen. Du löschst sie in den Browser-Einstellungen über die Websitedaten von chess.com, lichess.org bzw. chessable.com (das meldet dich dort auch ab) oder gezielt wie unten beschrieben.
 - **Repertoire-Cache zurücksetzen**: Auf chess.com bzw. lichess.org in den DevTools → Application → IndexedDB → `RepertoireCheckerDB` löschen.
 - **Zwischenspeicher von „Kurs holen" löschen**: Auf chessable.com in den DevTools → Application → IndexedDB → `RepCheckCrawlCache` löschen. Abgelaufene Einträge (älter als 24 Stunden) löscht die Erweiterung selbst beim nächsten „Kurs holen".

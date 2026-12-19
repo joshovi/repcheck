@@ -43,7 +43,8 @@
   }
 
   // ---- Ohne RookHub-Verbindung: bei jedem Seitenaufruf darauf hinweisen (v1.59.0) ----
-  // Ohne Token kann RepCheck auf Chessable fast nichts: kein Kurs holen, keine ✓/○, keine Trainingszeit. Die Karte
+  // Seit v1.80.0 ein Tipp statt einer Voraussetzung: Kurs holen geht auch über ein Gastprofil (Zustimmung im Popup);
+  // ohne Konto fehlen aber Trainingszeit, Teilen und das Behalten im eigenen Konto. Die Karte
   // kommt deshalb bei JEDEM Laden einer chessable.com-Seite, bis verbunden ist; „Später" blendet sie nur für diese
   // Seite aus. Verbunden wird auf der Willkommensseite (Schritt 1): dort gibt es Adresse, Rückmeldung und den
   // Anmelde-Wartezustand, was eine Karte im fremden Seiten-DOM nicht sauber leisten kann.

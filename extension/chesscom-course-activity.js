@@ -40,7 +40,8 @@
     });
   } catch (e) { /* bleibt en */ }
 
-  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined }) : null;
+  // auth 'import' (v1.80.0): ohne Verbindung an das Gastprofil (rookhubGuest), sonst wie bisher mit dem echten Token.
+  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined, auth: 'import' }) : null;
 
   // Pause zwischen zwei Abrufen: dieselbe Einstellung wie bei Chessable (nur nach oben verstellbar), live nachgeführt.
   let crawlDelay = Crawl ? Crawl.normalizeCrawlDelay(null) : { minMs: 2500, maxMs: 3500 };

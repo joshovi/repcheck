@@ -7,6 +7,7 @@ const CV_BOX = document.getElementById('chessiverse-import');
 const CV_COURSE = document.getElementById('cv-course');
 const CV_FETCH = document.getElementById('cv-fetch');
 const CV_STATUS = document.getElementById('cv-status');
+const CV_DOWNLOAD = document.getElementById('cv-download');
 let cvTabId = null, cvPoll = null, lastCvState = null;
 repaintHooks.push(() => { if (cvTabId != null) cvRender(lastCvState); });
 
@@ -25,12 +26,14 @@ function cvRender(st) {
   if (!st) {
     CV_COURSE.textContent = t('import.notReady');
     CV_FETCH.disabled = true;
+    CV_DOWNLOAD.disabled = true;
     return;
   }
   CV_COURSE.textContent = st.onCourse
     ? t('cvImport.course', { name: st.courseName || st.courseId })
     : t('cvImport.openCourse');
   CV_FETCH.disabled = !st.onCourse || !!st.busy;
+  CV_DOWNLOAD.disabled = !st.onCourse;
   CV_STATUS.textContent = st.status || '';
   CV_STATUS.style.color = st.ok === false ? '#b71c1c' : '#2a8c4a';
 }
@@ -51,9 +54,15 @@ async function initChessiverseImport() {
   }
   cvRender(st);
   CV_FETCH.addEventListener('click', async () => {
+    // Ohne Verbindung: einmal zustimmen, dann Gastprofil (popup-guest.js, v1.80.0).
+    if (!(await ensureImportAccess())) return;
     CV_FETCH.disabled = true;
     CV_STATUS.textContent = t('cvImport.reading');
     cvRender(await cvSend('fetch'));
+  });
+  CV_DOWNLOAD.addEventListener('click', () => {
+    const st = lastCvState;
+    if (st && st.onCourse) downloadCoursePgn('chessiverse', st.courseId, st.courseName, CV_DOWNLOAD);
   });
   cvPoll = setInterval(cvTick, 1500);
   window.addEventListener('unload', () => { if (cvPoll) clearInterval(cvPoll); });

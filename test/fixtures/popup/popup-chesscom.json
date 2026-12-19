@@ -48,8 +48,12 @@
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
+  "[\"storage.get\",\"rookhubConfig\"]",
+  "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",[\"rcLang\"]]",
   "[\"storage.get\",[\"rcOnboarding\",\"rcButtonsNotice\",\"rcCourseFetched\",\"chessableButtons\",\"rookhubConfig\"]]",
+  "[\"storage.get\",[\"rookhubConfig\",\"rookhubGuest\"]]",
+  "[\"storage.get\",[\"rookhubGuest\"]]",
   "[\"storage.onChanged\"]",
   "[\"storage.onChanged\"]",
   "[\"storage.onChanged\"]",
@@ -81,6 +85,7 @@
   "cc-alert": {},
   "cc-course": {},
   "cc-crawl": {},
+  "cc-download": {},
   "cc-importcap": {},
   "cc-progress": {},
   "cc-status": {},
@@ -106,6 +111,7 @@
   },
   "ci-course": {},
   "ci-crawl": {},
+  "ci-download": {},
   "ci-importcap": {},
   "ci-progress": {},
   "ci-status": {},
@@ -113,6 +119,7 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-download": {},
   "cl-importcap": {},
   "cl-newsite": {},
   "cl-progress": {},
@@ -144,9 +151,12 @@
   },
   "crawl-state": {},
   "cv-course": {},
+  "cv-download": {},
   "cv-fetch": {},
   "cv-status": {},
   "error-hint": {},
+  "guest-consent": {},
+  "import-note": {},
   "lang-select": {
    "value": "de"
   },
@@ -222,6 +232,7 @@
   "cc-alert": {},
   "cc-course": {},
   "cc-crawl": {},
+  "cc-download": {},
   "cc-importcap": {},
   "cc-progress": {},
   "cc-status": {},
@@ -247,6 +258,7 @@
   },
   "ci-course": {},
   "ci-crawl": {},
+  "ci-download": {},
   "ci-importcap": {},
   "ci-progress": {},
   "ci-status": {},
@@ -254,6 +266,7 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-download": {},
   "cl-importcap": {},
   "cl-newsite": {},
   "cl-progress": {},
@@ -285,9 +298,16 @@
   },
   "crawl-state": {},
   "cv-course": {},
+  "cv-download": {},
   "cv-fetch": {},
   "cv-status": {},
   "error-hint": {},
+  "guest-consent": {
+   "display": "none"
+  },
+  "import-note": {
+   "display": "none"
+  },
   "lang-select": {
    "value": "hr"
   },
@@ -363,6 +383,7 @@
   "cc-alert": {},
   "cc-course": {},
   "cc-crawl": {},
+  "cc-download": {},
   "cc-importcap": {},
   "cc-progress": {},
   "cc-status": {},
@@ -388,6 +409,7 @@
   },
   "ci-course": {},
   "ci-crawl": {},
+  "ci-download": {},
   "ci-importcap": {},
   "ci-progress": {},
   "ci-status": {},
@@ -395,6 +417,7 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-download": {},
   "cl-importcap": {},
   "cl-newsite": {},
   "cl-progress": {},
@@ -426,9 +449,16 @@
   },
   "crawl-state": {},
   "cv-course": {},
+  "cv-download": {},
   "cv-fetch": {},
   "cv-status": {},
   "error-hint": {},
+  "guest-consent": {
+   "display": "none"
+  },
+  "import-note": {
+   "display": "none"
+  },
   "lang-select": {
    "value": "hr"
   },

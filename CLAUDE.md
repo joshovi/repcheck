@@ -48,7 +48,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 | `lib/chesscom-moves.js` | `RepCheckChessCom` | chess.coms TCN-Zugliste → SAN (`decodeTcn`, `sansFromTcn`) — zweite Zugquelle beim Partie-Speichern |
 | `lib/chessable-crawl.js` | `RepCheckCrawl` | Crawl-/Ingest-Helfer (`splitIngestChapters`, `checkChessableResponse`, `looksBanned`, …) |
 | `lib/chessable-feedback.js` | — | Zuordnung der Rückmeldungs-Icons |
-| `lib/rookhub-client.js` | `self.RepCheckRookhub` | Gemeinsamer RookHub-Client (v1.68.4): Standard-Adresse, `readConfig`, `buildMessage` (Bearer/JSON), `responseError` (401 → `err.tokenInvalid`, sonst Servertext/HTTP-Status), `create({ t }).request(path, { body })`. Bisher laufen die Import-Pfade von `chessable-activity.js` (`ingest`, `ingest/chunk`, `ingest/live`) und „Trennen" im Popup (`token/self`) darüber; die übrigen Aufrufer (Best-effort-Pfade, `rookhubProxy` in content.js, popup.js) ziehen mit der Zerlegung nach. Die Standard-Adresse steht zusätzlich in background.js/popup-connection.js/welcome.js/chessable-activity/capture-harvest.js — `test/rookhub-client.test.js` hält alle gleich |
+| `lib/rookhub-client.js` | `self.RepCheckRookhub` | Seit v1.80.0 auch das Gastprofil: `readImportConfig`, `ensureImportConfig`, `createGuest`, `mergeGuest`, `fetchCoursePgn`, `pgnFileName`, `saveTextFile`, `create({ auth: 'import' })` (siehe „Gastprofil"). Gemeinsamer RookHub-Client (v1.68.4): Standard-Adresse, `readConfig`, `buildMessage` (Bearer/JSON), `responseError` (401 → `err.tokenInvalid`, sonst Servertext/HTTP-Status), `create({ t }).request(path, { body })`. Bisher laufen die Import-Pfade von `chessable-activity.js` (`ingest`, `ingest/chunk`, `ingest/live`) und „Trennen" im Popup (`token/self`) darüber; die übrigen Aufrufer (Best-effort-Pfade, `rookhubProxy` in content.js, popup.js) ziehen mit der Zerlegung nach. Die Standard-Adresse steht zusätzlich in background.js/popup-connection.js/welcome.js/chessable-activity/capture-harvest.js — `test/rookhub-client.test.js` hält alle gleich |
 | `lib/site-adapters.js` | `self.RepCheckSiteAdapters` | Site-Adapter chess.com/lichess (`ADAPTERS`, `chessComMoveList`, `LICHESS_FIGURINES`), nur vor `content.js` geladen (Z37); siehe „Site-Adapter" |
 | `lib/fen-extract.js` | `self.RepCheckFenExtract` | FEN der angezeigten Chessable-Stellung (React-Fiber > cm-chessboard > chessground), nur in der MAIN-World vor `chessable-fen.js` (Z38); Golden `test/chessable-fen-extract.test.js` |
 | `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`, seit v1.78.0 `parsePgnTree`/`chaptersToLines` (Variantenbaum → eine Partie je Linie) und `decodeSerialized`/`pickModelGames`/`modelGamesToPgn` (Musterpartien); Test `test/chessiverse-course.test.js` |
@@ -90,7 +90,7 @@ ganze Welt gemeint (Konsument + seine Teil-Dateien). Regeln:
   über das Objekt `S` — nie über eine Kopie. In der chessable-Welt hängt der Besitzer Getter/Setter in seinem `init` an
   `S` (z. B. `crawling` gehört `course-import.js`), in `content.js` definiert `content.js` selbst die Getter/Setter
   für seinen Zustand. Ein neuer geteilter Wert = ein neues Feld an `S`, beim Besitzer.
-- **Popup**: klassische Skripte in EINEM Scope (`popup.js`, `popup-connection.js`, `popup-settings.js`,
+- **Popup**: klassische Skripte in EINEM Scope (`popup.js`, `popup-connection.js`, `popup-guest.js`, `popup-settings.js`,
   `popup-share.js`, `popup-import.js`); spätere Skripte hängen ihre Neubeschriftung in `repaintHooks` ein, weil ein
   Sprachwechsel-Rückruf aus `popup.js` vor ihnen feuern kann.
 - **Tests**: `test/welten-laden.test.js` lädt jede Welt wie das Manifest in eine vm und vergleicht alle Wirkungen
@@ -253,6 +253,40 @@ liefert Kursinhalte nur mit Abo und ist NICHT gebaut — das Popup zeigt dort nu
 - **Offen**: Lektionen ohne eine einzige Linie werden bei jedem „Kurs holen" erneut abgerufen (kommt praktisch nicht vor);
   ändert Chessly eine Study, verschwinden mit ihren alten Linien auch die per `ChesslyAlsoIn` vermerkten Drills und werden beim
   nächsten Lauf neu geholt.
+
+## Gastprofil + PGN-Download (v1.80.0, braucht RookHub ≥ 1.171.0)
+
+Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (alle vier Plattformen) nicht mehr Voraussetzung.
+
+- **Zwei Speicher, zwei Bedeutungen**: `rookhubConfig.token` heißt weiterhin „verbunden" (Partie speichern, Teilen,
+  Repertoire-Prüfung, Trainingszeit, Verbinden-Karte, „Erste Schritte"). Der Gast-Token liegt GETRENNT in
+  `rookhubGuest` = `{url, token, tokenId, username, createdAt}` und wird nur über `readImportConfig` benutzt: echtes Token,
+  sonst der Gast — aber nur, wenn `rookhubGuest.url` dieselbe Origin hat wie das aktuelle Ziel (`rookhubConfig.url`, sonst
+  Standard-Adresse). Damit braucht die Egress-Allowlist in background.js KEIN neues Ziel. Nicht in `rookhubConfig` mischen.
+- **Wer nimmt den Gast**: die Import-Clients (`create({ t, chrome, auth: 'import' })`) in `chessable-activity.js`,
+  `chessiverse-activity.js`, `chesscom-course-activity.js`, `chessly-activity.js`; in der chessable-Welt zusätzlich
+  `readConfig: readImportConfig` für die Teile `CI` (Kurs holen, cached-lines), `PR` (Fortschritt ✓/○) und `RP`
+  (Abbruch-Meldungen). `T`/`CX`/`CA`/`BN` bleiben auf `readConfig`. Popup-Download (`fetchCoursePgn`) ebenso.
+- **Zustimmung**: nur das Popup fragt (`ensureImportAccess` in popup-guest.js → `ensureImportConfig(chrome, { t, ask })`),
+  VOR `crawl`/`importCaptured`/`fetch` an das Content-Script. `rcGuestConsent: 'granted'` wird gemerkt, eine Ablehnung
+  nicht (nächster Versuch fragt wieder) und bricht mit `guest.err.denied` in `#import-note` ab (die Status-Zeilen der
+  Boxen überschreibt der 1,5-s-Poll). Content-Scripts legen NIE von sich aus einen Gast an (ohne `ask` → `notConnected`),
+  außer nach 401 eines Gast-Tokens: dann `rookhubGuest` verwerfen, einmal neu anlegen (`recreate`, Zustimmung lag vor)
+  und die Anfrage wiederholen (`importRequest`). Ein echter Token wird bei 401 nie gegen einen Gast getauscht.
+- **Übernahme**: Worker nach der Ein-Klick-Verbindung (`mergeGuestAfterPair`, eigene fetch-Kopie, Ergebnis in
+  `rookhubPairing.guestMerge`), Popup nach „Token von Hand speichern", nach `done` (falls der Worker scheiterte) und bei
+  jedem Öffnen mit Verbindung (`tryGuestMerge`). 200 oder 400 `guest_token_invalid` → `rookhubGuest` löschen (nur wenn
+  noch derselbe Token liegt); alles andere → behalten. „Trennen" löscht keinen Gast.
+- **Kein automatisches Aufräumen, keine Limits** für Gastprofile — ausdrückliche Vorgabe des Users (19.12.2026).
+- **403 `guest_account`** → `responseError` meldet `guest.err.account` (Funktion braucht ein echtes Konto).
+- **Download** (`⬇ PGN herunterladen` in jeder Kurs-Box): `GET /api/extension/course-pgn?source=&courseId=` (bei
+  Chessable die bid) über den Worker mit `expect: 'text'`; 404 → `download.none`. Gespeichert per Blob + `<a download>`
+  aus dem Popup (`saveTextFile`, Blob-URL wird erst nach 60 s freigegeben). **Bewusst ohne Permission `downloads`**: eine
+  neue Permission löst in beiden Stores ein erneutes Review und in Chrome eine Rückfrage beim Update aus; `<a download>`
+  mit Blob-URL funktioniert im Extension-Popup (Extension-Origin, gleiche Herkunft wie die Blob-URL). Sollte Firefox das
+  im Popup nachweislich verschlucken (z. B. mit „Speicherort immer fragen", wenn das Popup beim Dialog zugeht), wäre der
+  Ausweg `chrome.downloads.download({ url: blobUrl, filename })` mit Permission `downloads` — dann PRIVACY nachziehen.
+- Tests: `test/gastprofil.test.js`.
 
 ## Einführung für neue Nutzer (v1.59.0, Extension-only)
 
@@ -708,6 +742,7 @@ extension/
 ├── welcome.html / .js  # Willkommensseite (v1.59.0): verbinden, was RepCheck wo tut, Chessable-Buttons ankreuzen
 ├── popup-settings.js   # Popup: Chessable-Button-Einstellungen + „Erste Schritte" (S1-019, v1.68.13 aus popup.js ausgelagert). Die Popup-Skripte sind klassische Skripte in EINEM globalen Scope, popup.html lädt sie in fester Reihenfolge (Libs → popup.js → popup-connection.js → popup-settings.js → popup-share.js → popup-import.js); ein Skript darf beim Laden nur auf Früheres zugreifen, und kein Rückruf eines früheren Skripts auf ein späteres (ein Storage-Rückruf kann zwischen zwei <script>-Tags feuern). test/popup-laden.test.js lädt sie so in eine vm und prüft auch, dass kein Name doppelt deklariert ist. Seit Z39 auch die Kurs-holen-Pause
 ├── popup-connection.js # Popup: RookHub-Verbindung (1-Klick-Verbinden, Token von Hand, Trennen mit Widerruf) — Z39
+├── popup-guest.js      # Popup: Gastprofil (v1.80.0) — Einmal-Zustimmung, Übernahme ins Konto, „⬇ PGN herunterladen" (#import-note)
 ├── popup-share.js      # Popup: Sharebar (Link zur aktuellen Line) — Z39
 ├── chessiverse-activity.js # Content-Script (isoliert) auf chessiverse.com: „Kurs holen“ → POST /api/extension/course-import (v1.76.0, siehe Abschnitt „chessiverse.com“)
 ├── popup-chessiverse.js # Popup: „Kurs nach RookHub holen“ auf chessiverse.com
@@ -750,7 +785,7 @@ Security-Review-Härtungen. Beim Ändern der betroffenen Stellen bitte bewusst b
 
 - **RookHub-Token NIE ins seiten-lesbare IndexedDB.** Content-Scripts teilen die IndexedDB des Page-Origins (chess.com/lichess) → dort abgelegte Secrets sind für Host-/XSS-Skripte lesbar. Der Token liegt daher extension-privat in `chrome.storage.local` (Key `rookhubConfig`); im IDB-Store `rookhub/config` steht **nur die URL**. `loadRookhubConfig()` liest den Token aus dem privaten Store (mit einmaliger Legacy-Migration aus altem IDB-Token). Content-Scripts schreiben `rookhubConfig` nicht (`saveRookhubConfig()` ist mit v1.68.2 entfallen).
 - **MAIN↔isoliert postMessage-Bridge** (`chessable-fen.js` ↔ `chessable-activity.js`): Empfänger prüfen `e.source === window` **UND** `e.origin === location.origin`. Rest-Risiko (same-origin Page-Skript könnte Bridge-Messages fälschen) ist bewusst akzeptiert — der Token bleibt aus dem Page-Kontext heraus, Impact wäre nur Daten-Injection, kein Token-Diebstahl. Ein Handshake-Nonce hilft hier nicht robust (MAIN-World ist page-beobachtbar).
-- **Background-Egress** (`background.js`): nur `type:'rookhub-fetch'` von `sender.id === chrome.runtime.id`, Ziel-Origin MUSS = `rookhubConfig.url`-Origin, **HTTPS-only** (http nur für `localhost`/`127.0.0.1`), `credentials:'omit'`. Kein offener Proxy.
+- **Background-Egress** (`background.js`): nur `type:'rookhub-fetch'` von `sender.id === chrome.runtime.id`, Ziel-Origin MUSS = `rookhubConfig.url`-Origin (oder die Standard-Instanz; ein Gastprofil öffnet kein weiteres Ziel, s. „Gastprofil"), **HTTPS-only** (http nur für `localhost`/`127.0.0.1`), `credentials:'omit'`. Kein offener Proxy.
 - **Ein-Klick-Verbindung** (`background.js` `pairAttempt`): das RookHub-JWT wird nur nach ausdrücklichem Nutzer-Klick, nur aus einem Tab mit passender Ziel-Origin gelesen, nie gespeichert und nur für den `POST /api/profile/tokens` und den Widerruf des Vorgänger-Tokens derselben Instanz verwendet. Persistiert werden ausschliesslich der zurueckgegebene `rkh_`-Token und seine Id — extension-privat wie bisher. Der Token wird im Popup (Extension-Origin) eingegeben, nicht mehr im Seiten-DOM.
 - **Seiten-Panel ohne URL-/Token-Felder** (v1.68.2): das In-Page-Panel (chess.com/lichess, „Ordner / PGN auf der Seite…") hängt im DOM der Seite. Bis v1.68.1 hatte es noch URL, Token und „Verbinden": ein Seiten-Skript konnte dort eine eigene Adresse eintragen und den Knopf klicken — bei leerem Token-Feld nahm der Handler den gespeicherten `rkh_`-Token, schrieb `rookhubConfig` um (damit folgte auch die Egress-Allowlist) und schickte den Token per Bearer an die fremde Adresse. Das Panel behält nur Ordner, PGN, Sprache und „Aktualisieren" (liest die gespeicherte Config, nie das DOM). `test/rookhub-token-panel.test.js` hält das fest — URL/Token/Verbinden nicht zurück ins Panel holen.
 - **Manifest `host_permissions`**: `https://*/*` + `http://localhost|127.0.0.1` (kein `http://*/*` — verhindert Klartext-Token-Egress + reduziert Store-Review-Reibung).

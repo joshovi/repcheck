@@ -52,7 +52,17 @@ function showConfig(cfg) {
   const connected = !!(cfg && cfg.token);
   STEP_CONNECT.classList.toggle('done', connected);
   if (connected) setConn('welcome.connect.connectedTo', { host: hostOf(cfg.url) }, true);
-  else if (!CONN_PAIR.disabled) setConn('popup.conn.notConnected');   // während des Verbindens nicht übermalen
+  else if (!CONN_PAIR.disabled) {   // während des Verbindens nicht übermalen
+    setConn('popup.conn.notConnected');
+    // Gastprofil (v1.80.0): Kurse laufen schon ohne Konto — dann das sagen (Verbinden bleibt empfohlen).
+    try {
+      chrome.storage.local.get('rookhubGuest', (r) => {
+        if (r && r.rookhubGuest && r.rookhubGuest.token && !CONN_PAIR.disabled && !STEP_CONNECT.classList.contains('done')) {
+          setConn('popup.conn.guest');
+        }
+      });
+    } catch (e) { /* ohne Speicher bleibt „nicht verbunden" */ }
+  }
 }
 
 function sendBg(msg) {

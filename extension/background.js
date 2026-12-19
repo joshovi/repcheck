@@ -40,6 +40,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // origin matches that stored URL's origin.
   // Default-Ziel für token-lose getReview-Linien (kein hinterlegter RookHub-Token): auch ohne
   // konfigurierte URL an dieses eine, fest bekannte Origin erlaubt (nicht offener Proxy).
+  // Das Gastprofil (v1.80.0, `rookhubGuest`) braucht kein weiteres Ziel: es wird immer an der konfigurierten
+  // Adresse bzw. der Standard-Adresse angelegt und nur für genau diese Instanz benutzt (readImportConfig).
   const DEFAULT_ROOKHUB_ORIGIN = 'https://rookhub.oberschmid.homes';
   chrome.storage.local.get('rookhubConfig', (res) => {
     const cfgUrl = res && res.rookhubConfig && res.rookhubConfig.url;
@@ -125,6 +127,12 @@ function storeSet(obj) {
   });
 }
 
+function storeRemove(key) {
+  return new Promise((resolve) => {
+    try { chrome.storage.local.remove(key, resolve); } catch (e) { resolve(); }
+  });
+}
+
 // Tippfehler-tolerant, aber nie Klartext-HTTP nach außen (gleiche Regel wie der Fetch-Proxy).
 function normalizeRookhubUrl(raw) {
   let s = String(raw || '').trim();
@@ -159,6 +167,38 @@ function setBadge(text, color) {
     chrome.action.setBadgeText({ text: text || '' });
     if (color) chrome.action.setBadgeBackgroundColor({ color });
   } catch (e) { /* Badge ist Kür */ }
+}
+
+// Gastprofil ins frisch verbundene Konto übernehmen (v1.80.0): POST /api/extension/guest/merge mit dem NEUEN echten
+// Token. 200 → übernommen, Gast lokal weg; 400 guest_token_invalid → Server kennt ihn nicht mehr, lokal verwerfen;
+// alles andere (Netz, 5xx, ältere RookHub-Version) → Gast bleibt, das Popup versucht es beim nächsten Öffnen erneut.
+// Eigene Kopie von mergeGuest (lib/rookhub-client.js): der Worker ruft RookHub direkt per fetch, nicht über sich selbst.
+const GUEST_KEY = 'rookhubGuest';
+async function mergeGuestAfterPair(baseUrl, token) {
+  const g = await storeGet(GUEST_KEY);
+  if (!g || !g.token || !sameOrigin(g.url, baseUrl)) return null;
+  try {
+    const resp = await fetch(String(baseUrl).replace(/\/$/, '') + '/api/extension/guest/merge', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify({ guestToken: g.token }),
+    });
+    let body = null;
+    try { const text = await resp.text(); body = text ? JSON.parse(text) : null; } catch (e) { body = null; }
+    const nochDerselbe = async () => { const jetzt = await storeGet(GUEST_KEY); return !!(jetzt && jetzt.token === g.token); };
+    if (resp.ok) {
+      if (await nochDerselbe()) await storeRemove(GUEST_KEY);
+      return Object.assign({}, body || {}, { merged: true });
+    }
+    if (resp.status === 400 && body && body.code === 'guest_token_invalid') {
+      if (await nochDerselbe()) await storeRemove(GUEST_KEY);
+      return { discarded: true };
+    }
+    return { error: (body && body.message) || ('HTTP ' + resp.status) };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
 }
 
 async function pairSet(patch) {
@@ -287,10 +327,12 @@ async function pairAttemptOnce() {
     // höchstens ein verwaister Token übrig — nie ein widerrufener in der Config.
     await storeSet({ rookhubConfig: { url: st.url, token: neu.token, tokenId: neu.id } });
     if (alt) await revokeOldToken(st.url, jwt, alt);
+    // Gast-Importe ins Konto (best effort; scheitert es, holt das Popup es beim nächsten Öffnen nach).
+    const guestMerge = await mergeGuestAfterPair(st.url, neu.token);
     setBadge('✓', '#2a8c4a');
     // ERST 'done' festschreiben, DANN den Tab schließen: sonst meldet der onRemoved-Horcher
     // den selbst ausgelösten Tab-Schluss als „abgebrochen" und überschreibt den Erfolg.
-    const fertig = await pairSet({ state: 'done', error: null });
+    const fertig = await pairSet({ state: 'done', error: null, guestMerge });
     // Selbst geöffneten Hintergrund-Tab wieder schließen — den hat der Nutzer nie gesehen.
     if (st.createdTab && !st.activated) { try { await chrome.tabs.remove(st.tabId); } catch (e) { /* egal */ } }
     return fertig;

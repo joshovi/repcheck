@@ -29,6 +29,10 @@
   }
   function isConnected(cfg) { return !!(cfg && cfg.url && cfg.token); }
 
+  function originOf(url) { try { return new URL(String(url || '')).origin; } catch (e) { return null; } }
+  function sameOrigin(a, b) { const o = originOf(a); return !!o && o === originOf(b); }
+  function hostOf(url) { try { return new URL(String(url || '')).host; } catch (e) { return String(url || ''); } }
+
   // Die Config liegt extension-weit in chrome.storage.local (`rookhubConfig`, geschrieben von Popup und Worker).
   function readConfig(chromeApi) {
     const c = chromeApi || root.chrome || (typeof chrome !== 'undefined' ? chrome : undefined);
@@ -39,13 +43,209 @@
     });
   }
 
+  function apiOf(chromeApi) { return chromeApi || root.chrome || (typeof chrome !== 'undefined' ? chrome : undefined); }
+  function storageGet(chromeApi, keys) {
+    const c = apiOf(chromeApi);
+    return new Promise((resolve) => {
+      try { c.storage.local.get(keys, (r) => resolve(r || {})); } catch (e) { resolve({}); }
+    });
+  }
+  function storageSet(chromeApi, obj) {
+    const c = apiOf(chromeApi);
+    return new Promise((resolve) => { try { c.storage.local.set(obj, () => resolve()); } catch (e) { resolve(); } });
+  }
+  function storageRemove(chromeApi, key) {
+    const c = apiOf(chromeApi);
+    return new Promise((resolve) => { try { c.storage.local.remove(key, () => resolve()); } catch (e) { resolve(); } });
+  }
+  function sendVia(chromeApi, msg) {
+    const c = apiOf(chromeApi);
+    return new Promise((resolve, reject) => {
+      try {
+        c.runtime.sendMessage(msg, (resp) => {
+          if (c.runtime.lastError) { reject(new Error(c.runtime.lastError.message || 'runtime error')); return; }
+          resolve(resp);
+        });
+      } catch (e) { reject(e); }
+    });
+  }
+
+  // ─── Gastprofil (v1.80.0) ───────────────────────────────────────────────────────────────────────────────
+  // Ohne Verbindung holt RepCheck Kurse trotzdem: nach einer einmaligen Zustimmung (`rcGuestConsent`, nur
+  // 'granted' wird gemerkt — eine Ablehnung fragt beim nächsten Versuch wieder) legt POST /api/extension/guest
+  // ein anonymes Gastkonto samt Extension-Token an. Der Gast-Token liegt GETRENNT von `rookhubConfig` unter
+  // `rookhubGuest` = { url, token, tokenId, username, createdAt } — „verbunden" (Partie speichern, Teilen,
+  // Repertoire-Prüfung auf chess.com/lichess) bleibt damit unverändert an `rookhubConfig.token` gebunden. NUR die
+  // Kurs-Import-Wege (und der PGN-Download) nehmen readImportConfig: das echte Token, sonst den Gast. Ein Gast gilt
+  // nur für DIE Instanz, an die gerade gesendet würde (konfigurierte Adresse, sonst die Standard-Adresse) — der
+  // Worker-Proxy erlaubt genau diese beiden Ziele, ein Gast öffnet also kein weiteres.
+  // Verbindet der Nutzer später ein echtes Konto, übernimmt POST /api/extension/guest/merge alles ins Konto
+  // (mergeGuest; im Worker nach der Ein-Klick-Verbindung, im Popup nach „Token von Hand" und beim Öffnen).
+  const GUEST_KEY = 'rookhubGuest';
+  const GUEST_CONSENT_KEY = 'rcGuestConsent';
+
+  function guestTargetUrl(cfg) { return baseUrl((cfg && cfg.url) || DEFAULT_URL); }
+  function guestFor(cfg, guest) {
+    return guest && guest.token && guest.url && sameOrigin(guest.url, guestTargetUrl(cfg)) ? guest : null;
+  }
+  async function readGuest(chromeApi) {
+    const r = await storageGet(chromeApi, [GUEST_KEY]);
+    return r[GUEST_KEY] || null;
+  }
+  // Nur entfernen, wenn noch DERSELBE Gast gespeichert ist (ein parallel neu angelegter bleibt).
+  async function clearGuest(chromeApi, token) {
+    const g = await readGuest(chromeApi);
+    if (!g || (token && g.token !== token)) return false;
+    await storageRemove(chromeApi, GUEST_KEY);
+    return true;
+  }
+  // Ziel der Import-Wege: { url, token, guest } oder null (weder verbunden noch Gast für diese Instanz).
+  async function readImportConfig(chromeApi) {
+    const r = await storageGet(chromeApi, ['rookhubConfig', GUEST_KEY]);
+    const cfg = r.rookhubConfig || null;
+    if (isConnected(cfg)) return { url: cfg.url, token: cfg.token, guest: false };
+    const g = guestFor(cfg, r[GUEST_KEY]);
+    return g ? { url: g.url, token: g.token, guest: true, username: g.username || null } : null;
+  }
+  function clientLabel(ua) {
+    const s = String(ua || '');
+    return /Firefox/i.test(s) ? 'Firefox' : /Edg\//i.test(s) ? 'Edge' : /Chrome/i.test(s) ? 'Chrome' : 'Browser';
+  }
+  function trOf(t) { return typeof t === 'function' ? t : (k) => k; }
+
+  // POST /api/extension/guest (ohne Authorization) → rookhubGuest speichern.
+  async function createGuest(chromeApi, url, t) {
+    const base = baseUrl(url);
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const msg = {
+      type: 'rookhub-fetch', url: base + '/api/extension/guest', method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ client: clientLabel(ua) }), expect: 'json',
+    };
+    const resp = await sendVia(chromeApi, msg);
+    if (!resp || !resp.ok) throw responseError(resp, t);
+    const b = resp.body || {};
+    if (typeof b.token !== 'string' || !/^rkh_/.test(b.token)) {
+      const err = new Error(trOf(t)('popup.conn.errNotRookhub'));
+      err.status = resp.status;
+      throw err;
+    }
+    const guest = {
+      url: base, token: b.token, tokenId: Number.isInteger(b.tokenId) ? b.tokenId : null,
+      username: typeof b.username === 'string' ? b.username : null, createdAt: Date.now(),
+    };
+    await storageSet(chromeApi, { [GUEST_KEY]: guest });
+    return guest;
+  }
+
+  // Import-Ziel sicherstellen. Gibt es weder Verbindung noch Gast, wird nur angelegt, wenn `ask` (Popup: fragt den
+  // Nutzer, liefert true/false) mitkommt oder `recreate` gesetzt ist (Gast-Token war ungültig — die Zustimmung lag
+  // also schon vor). Content-Scripts legen nie von sich aus einen Gast an.
+  let guestInFlight = null;
+  async function ensureImportConfig(chromeApi, opts) {
+    const o = opts || {};
+    const t = trOf(o.t);
+    const cfg = await readImportConfig(chromeApi);
+    if (cfg) return cfg;
+    if (typeof o.ask !== 'function' && !o.recreate) {
+      const err = new Error(t('err.notConnected'));
+      err.notConnected = true;
+      throw err;
+    }
+    const raw = (await storageGet(chromeApi, ['rookhubConfig'])).rookhubConfig || null;
+    const url = guestTargetUrl(raw);
+    const consent = (await storageGet(chromeApi, [GUEST_CONSENT_KEY]))[GUEST_CONSENT_KEY];
+    if (consent !== 'granted') {
+      if (typeof o.ask !== 'function') {
+        const err = new Error(t('err.notConnected'));
+        err.notConnected = true;
+        throw err;
+      }
+      const ja = await o.ask(hostOf(url));
+      if (!ja) {
+        const err = new Error(t('guest.err.denied'));
+        err.consentDenied = true;
+        throw err;
+      }
+      await storageSet(chromeApi, { [GUEST_CONSENT_KEY]: 'granted' });
+    }
+    if (!guestInFlight) guestInFlight = createGuest(chromeApi, url, t).finally(() => { guestInFlight = null; });
+    const g = await guestInFlight;
+    return { url: g.url, token: g.token, guest: true, username: g.username };
+  }
+
+  // Gast ins echte Konto übernehmen (POST /api/extension/guest/merge mit dem ECHTEN Token). Ergebnis:
+  // null (nichts zu tun), { merged: true, … } (übernommen, Gast lokal gelöscht), { discarded: true } (Server kennt den
+  // Gast nicht mehr: abgelaufen/schon übernommen → lokal verworfen) oder { error } (Netz/Server — Gast bleibt, nächster
+  // Versuch beim nächsten Öffnen des Popups).
+  async function mergeGuest(chromeApi, cfg, t) {
+    if (!isConnected(cfg)) return null;
+    const g = await readGuest(chromeApi);
+    if (!g || !g.token || !sameOrigin(g.url, cfg.url)) return null;
+    let resp;
+    try { resp = await sendVia(chromeApi, buildMessage(cfg, '/api/extension/guest/merge', { body: { guestToken: g.token } })); }
+    catch (e) { return { error: String((e && e.message) || e) }; }
+    if (resp && resp.ok) {
+      await clearGuest(chromeApi, g.token);
+      return Object.assign({}, resp.body || {}, { merged: true });
+    }
+    if (resp && resp.status === 400 && resp.body && resp.body.code === 'guest_token_invalid') {
+      await clearGuest(chromeApi, g.token);
+      return { discarded: true };
+    }
+    return { error: responseError(resp, t).message, status: (resp && resp.status) || 0 };
+  }
+
+  // Dateiname für den PGN-Download: Kursname (sonst Quelle-Id), ohne Zeichen, die ein Dateisystem ablehnt.
+  function pgnFileName(source, courseId, courseName) {
+    let s = String(courseName || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/^[.\s]+|[.\s]+$/g, '');
+    if (!s) s = (String(source || 'course') + '-' + String(courseId || '')).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/-$/, '');
+    if (s.length > 120) s = s.slice(0, 120).trim();
+    return s + '.pgn';
+  }
+
+  // GET /api/extension/course-pgn über den Worker: { pgn } oder { none: true } (404: noch nichts importiert);
+  // ohne Verbindung und ohne Gast ist ebenfalls nichts da. Wirft bei anderen Fehlern.
+  async function fetchCoursePgn(chromeApi, source, courseId, t) {
+    const cfg = await readImportConfig(chromeApi);
+    if (!cfg) return { none: true };
+    const path = '/api/extension/course-pgn?source=' + encodeURIComponent(source) + '&courseId=' + encodeURIComponent(courseId);
+    const resp = await sendVia(chromeApi, buildMessage(cfg, path, { method: 'GET', expect: 'text' }));
+    if (resp && resp.status === 404) return { none: true };
+    if (resp && resp.status === 401 && cfg.guest) { await clearGuest(chromeApi, cfg.token); return { none: true }; }
+    if (!resp || !resp.ok) {
+      // Fehler kommen als JSON, der Worker reicht bei expect 'text' den rohen Text durch.
+      let body = resp && resp.body;
+      if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = null; } }
+      throw responseError(resp ? Object.assign({}, resp, { body }) : resp, t);
+    }
+    return { pgn: typeof resp.body === 'string' ? resp.body : '' };
+  }
+
+  // Text als Datei speichern — Blob + <a download> aus dem Popup (keine Berechtigung `downloads` nötig).
+  // `env` = { document, URL, Blob, setTimeout }; die Blob-URL bleibt eine Minute gültig (Firefox liest sie asynchron).
+  function saveTextFile(env, text, fileName) {
+    const blob = new env.Blob([text], { type: 'application/x-chess-pgn' });
+    const href = env.URL.createObjectURL(blob);
+    const a = env.document.createElement('a');
+    a.href = href;
+    a.download = fileName;
+    a.style.display = 'none';
+    (env.document.body || env.document.documentElement).appendChild(a);
+    a.click();
+    a.remove();
+    (env.setTimeout || setTimeout)(() => { try { env.URL.revokeObjectURL(href); } catch (e) { /* egal */ } }, 60000);
+    return { href, fileName };
+  }
+
   // Die Nachricht an den Worker. Mit `body` wird er als JSON geschickt (Standard-Methode dann POST).
   function buildMessage(cfg, path, opts) {
     const o = opts || {};
     const hasBody = o.body !== undefined;
     const headers = { 'Authorization': 'Bearer ' + cfg.token };
     if (hasBody) headers['Content-Type'] = 'application/json';
-    headers['Accept'] = 'application/json';
+    headers['Accept'] = o.expect === 'text' ? 'text/plain, application/json' : 'application/json';
     const msg = { type: 'rookhub-fetch', url: baseUrl(cfg.url) + path, method: o.method || (hasBody ? 'POST' : 'GET'), headers };
     if (hasBody) msg.body = typeof o.body === 'string' ? o.body : JSON.stringify(o.body);
     msg.expect = o.expect || 'json';
@@ -60,10 +260,13 @@
     let message;
     if (!resp) message = tr('err.noBackground');
     else if (status === 401) message = tr('err.tokenInvalid');
+    // Gast-Token an einem Endpunkt, der ein echtes Konto braucht (Partie speichern, Teilen …).
+    else if (status === 403 && resp.body && resp.body.code === 'guest_account') message = tr('guest.err.account');
     else message = (resp.body && typeof resp.body.message === 'string' && resp.body.message) || resp.error || tr('err.http', { status });
     const err = new Error(message);
     err.status = status;
     err.tokenInvalid = status === 401;
+    if (status === 403 && resp && resp.body && resp.body.code === 'guest_account') err.guestAccount = true;
     return err;
   }
 
@@ -94,9 +297,28 @@
       return err;
     }
 
+    // `auth: 'import'` (Kurs-Import-Wege): echtes Token, sonst der Gast (readImportConfig). Liefert der Gast 401
+    // (abgelaufen/widerrufen/übernommen), wird er verworfen, EINMAL neu angelegt und die Anfrage wiederholt.
+    async function importRequest(path, ro) {
+      let cfg;
+      try { cfg = await ensureImportConfig(chromeApi(), { t, ask: o.ask }); }
+      catch (e) { if (contextInvalidated(chromeApi(), e)) throw reloadError(); throw e; }
+      let resp;
+      try { resp = await send(buildMessage(cfg, path, ro)); }
+      catch (e) { if (contextInvalidated(chromeApi(), e)) throw reloadError(); throw e; }
+      if (resp && resp.status === 401 && cfg.guest) {
+        await clearGuest(chromeApi(), cfg.token);
+        cfg = await ensureImportConfig(chromeApi(), { t, ask: o.ask, recreate: true });
+        resp = await send(buildMessage(cfg, path, ro));
+      }
+      if (!resp || !resp.ok) throw responseError(resp, t);
+      return resp.body;
+    }
+
     async function request(path, opts) {
       const ro = opts || {};
       if (contextInvalidated(chromeApi())) throw reloadError();
+      if (o.auth === 'import' && !ro.cfg) return importRequest(path, ro);
       const cfg = ro.cfg || await readConfig(chromeApi());
       if (!cfg && contextInvalidated(chromeApi())) throw reloadError();
       if (!isConnected(cfg)) {
@@ -114,7 +336,11 @@
     return { request, send, readConfig: () => readConfig(chromeApi()) };
   }
 
-  const api = { DEFAULT_URL, baseUrl, contextInvalidated, isConnected, readConfig, buildMessage, responseError, create };
+  const api = {
+    DEFAULT_URL, GUEST_KEY, GUEST_CONSENT_KEY, baseUrl, contextInvalidated, isConnected, readConfig, buildMessage,
+    responseError, create, sameOrigin, hostOf, guestTargetUrl, guestFor, readGuest, clearGuest, readImportConfig,
+    clientLabel, createGuest, ensureImportConfig, mergeGuest, pgnFileName, fetchCoursePgn, saveTextFile,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckRookhub = api;
 })(typeof self !== 'undefined' ? self : this);

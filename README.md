@@ -62,6 +62,20 @@ Extension-Tokens** als „RepCheck (Chrome/Firefox)" auf und ist dort jederzeit 
 2. Den Raw-Token (`rkh_…`) **einmalig** beim Anlegen kopieren.
 3. „Einstellungen" → „Token von Hand eintragen".
 
+### Ohne Konto: Gastprofil (ab v1.80.0)
+
+Verbinden ist **empfohlen, aber für „Kurs holen" nicht mehr nötig**. Ohne Verbindung fragt das Popup beim ersten
+„⚡ Kurs holen" bzw. „Mitschnitt importieren" (Chessable, chess.com-Kurse, chessiverse, old.chessly.com) **einmal**, ob
+der Kursinhalt an den RookHub-Server (Host wird genannt) gehen darf; dafür legt RepCheck dort still ein **anonymes
+Gastprofil** an (`POST /api/extension/guest`, braucht RookHub ≥ 1.171.0). Der Gast-Token liegt getrennt von der
+Verbindung (`rookhubGuest`) — Partie speichern, Teilen und die Repertoire-Prüfung brauchen weiter ein echtes Konto. Das
+Popup zeigt den Zustand als „Gast – mit Konto verbinden, um zu behalten/teilen". Verbindest du später, übernimmt RookHub
+alle Gast-Importe in dein Konto (`POST /api/extension/guest/merge`). Kein automatisches Löschen, keine Kontingente.
+
+**„⬇ PGN herunterladen"**: in jeder Kurs-Box des Popups (Chessable, chess.com-Kurs, chessiverse, old.chessly.com) lädt
+der Knopf das fertige PGN des Kurses von RookHub (`GET /api/extension/course-pgn`) und speichert es als Datei — für
+Gäste und verbundene Nutzer, ohne zusätzliche Berechtigung (Blob-Link aus dem Popup).
+
 ### Lokale Entwicklung / temporäres Testen
 
 **Chrome / Edge / Brave**:
@@ -138,7 +152,7 @@ repcheck/
 │   ├── lib/                      # geteilte, Node-getestete Helfer (siehe CLAUDE.md „Geteilte Module")
 │   ├── background.js             # Service-Worker (CORS-freie Fetches)
 │   ├── popup.html                # Toolbar-Button-Popup (Status + „Chessable-Token kopieren")
-│   ├── popup.js                  # + popup-connection.js, popup-settings.js, popup-share.js, popup-import.js, popup-chessiverse.js, popup-chesscom-course.js, popup-chessly.js
+│   ├── popup.js                  # + popup-connection.js, popup-guest.js, popup-settings.js, popup-share.js, popup-import.js, popup-chessiverse.js, popup-chesscom-course.js, popup-chessly.js
 │   ├── icons/                    # 16/48/128 PNG
 │   ├── generate-icons.py         # Placeholder-Icon-Generator (Pillow)
 │   └── web-ext-config.cjs        # web-ext-CLI-Konfig

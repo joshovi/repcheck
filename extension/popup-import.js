@@ -13,6 +13,7 @@ const CI_BOX = document.getElementById('chessable-import');
 const CI_COURSE = document.getElementById('ci-course');
 const CI_CRAWL = document.getElementById('ci-crawl');
 const CI_IMPORTCAP = document.getElementById('ci-importcap');
+const CI_DOWNLOAD = document.getElementById('ci-download');
 const CI_PROGRESS = document.getElementById('ci-progress');
 const CI_STATUS = document.getElementById('ci-status');
 let ciTabId = null, ciPoll = null, ciTargetTouched = false;
@@ -196,6 +197,8 @@ async function startCiCrawl() {
   }
   ciNeverBox = null;
   hideCiWarn();
+  // Ohne Verbindung: einmal zustimmen, dann Gastprofil (popup-guest.js, v1.80.0). Abgelehnt → kein Lauf.
+  if (!(await ensureImportAccess())) return;
   if (ciAlert) { try { chrome.storage.local.remove('rcCrawlAlert'); } catch (e) { /* egal */ } }
   CI_STATUS.textContent = t('import.starting');
   await ciSend('crawl', { target: ciSelectedTarget() });
@@ -217,8 +220,10 @@ function ciRender(st) {
   if (!st) {
     CI_COURSE.textContent = t('import.notReady');
     CI_CRAWL.disabled = true;
+    CI_DOWNLOAD.disabled = true;
     return;
   }
+  CI_DOWNLOAD.disabled = !st.onCourse || !st.bid;
   CI_COURSE.textContent = st.onCourse
     ? (st.courseName ? t('import.course', { name: st.courseName }) : t('import.courseId', { id: st.bid }))
     : t('import.openCourse');
@@ -302,9 +307,14 @@ async function initChessableImport() {
     showCiWarn();
   });
   CI_IMPORTCAP.addEventListener('click', async () => {
+    if (!(await ensureImportAccess())) return;
     CI_STATUS.textContent = t('import.importing');
     await ciSend('importCaptured', { target: ciSelectedTarget() });
     ciTick();
+  });
+  CI_DOWNLOAD.addEventListener('click', () => {
+    const st = lastCiState;
+    if (st && st.onCourse) downloadCoursePgn('chessable', st.bid, st.courseName, CI_DOWNLOAD);
   });
   document.querySelectorAll('input[name="ci-target"]').forEach((r) =>
     r.addEventListener('change', () => { ciTargetTouched = true; ciSend('setTarget', { target: ciSelectedTarget() }); }));

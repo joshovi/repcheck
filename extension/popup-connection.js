@@ -72,7 +72,13 @@ async function refreshConnState() {
   const cfg = await readRawRookhubConfig();
   if (!CONN_URL.value) CONN_URL.value = (cfg && cfg.url) || ROOKHUB_DEFAULT_URL;
   updateTokensLink();
-  setConnState(cfg && cfg.token ? 'popup.conn.connected' : 'popup.conn.notConnected');
+  let key = cfg && cfg.token ? 'popup.conn.connected' : 'popup.conn.notConnected';
+  // Gastprofil (v1.80.0): nicht verbunden, aber Kurse laufen über ein anonymes Gastkonto.
+  if (!(cfg && cfg.token) && self.RepCheckRookhub && self.RepCheckRookhub.readImportConfig) {
+    const imp = await self.RepCheckRookhub.readImportConfig(chrome);
+    if (imp && imp.guest) key = 'popup.conn.guest';
+  }
+  setConnState(key);
   return cfg;
 }
 
@@ -93,6 +99,8 @@ document.getElementById('conn-save').addEventListener('click', async () => {
     CONN_TOKEN.value = '';
     setConnState('popup.conn.connected');
     refreshStatus();
+    // Gast-Importe derselben Instanz ins Konto übernehmen (popup-guest.js; bleibt bei Netzfehler für später liegen).
+    if (typeof tryGuestMerge === 'function') tryGuestMerge();
   } catch (e) {
     await restoreRookhubConfig(previous);
     const msg = (e && e.message) ? e.message : String(e);
@@ -164,6 +172,8 @@ function renderPairState(st) {
       setConnState('popup.conn.connected');
       refreshConnState();
       refreshStatus();
+      // Der Worker hat die Übernahme schon versucht (st.guestMerge); sonst/bei Fehler hier nachholen.
+      if (typeof tryGuestMerge === 'function') tryGuestMerge(st.guestMerge && !st.guestMerge.error ? st.guestMerge : null);
       break;
     case 'timeout':
     case 'cancelled':

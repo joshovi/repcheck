@@ -59,7 +59,15 @@
   // `chrome` ausdrücklich mitgeben: in Firefox-Content-Scripts ist `self` das Fenster der SEITE, `self.chrome` gibt es
   // dort nicht — der Client fand dann keine Extension-API und hielt das für „Erweiterung neu geladen" (07.10.2026:
   // jeder Buch-Teil scheiterte, während die direkten chrome.runtime-Aufrufe derselben Datei durchgingen).
-  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined }) : null;
+  // Seit v1.80.0 `auth: 'import'`: ohne Verbindung geht der Import an das Gastprofil (rookhubGuest, angelegt nach der
+  // Zustimmung im Popup); `rookhubConfig` und damit „verbunden" bleiben davon unberührt.
+  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined, auth: 'import' }) : null;
+  // Ziel der Import-Wege (Kurs holen, Fortschritt ✓/○, geteilter Linien-Cache, Abbruch-Meldungen): echtes Token, sonst
+  // der Gast. Alles andere (Trainingszeit, Linien merken, Sitzungszüge, Verbinden-Karte) liest weiter readConfig.
+  function readImportConfig() {
+    if (!self.RepCheckRookhub || typeof self.RepCheckRookhub.readImportConfig !== 'function') return readConfig();
+    return self.RepCheckRookhub.readImportConfig(typeof chrome !== 'undefined' ? chrome : undefined);
+  }
   function rookhubRequest(path, body) {
     if (!Rookhub) return Promise.reject(new Error(t('err.libMissing')));
     return Rookhub.request(path, { method: 'POST', body });
@@ -102,11 +110,11 @@
     clearStoredChessableToken: CX.clearStoredChessableToken,
   });
   RP.init({
-    t, readConfig, bestCourseName: CX.bestCourseName, setStatus: BR.setStatus, showCrawlAlert: BN.showCrawlAlert,
+    t, readConfig: readImportConfig, bestCourseName: CX.bestCourseName, setStatus: BR.setStatus, showCrawlAlert: BN.showCrawlAlert,
     CRAWL_ALERT_ID: BN.CRAWL_ALERT_ID,
   });
   CI.init({
-    S, t, readConfig, cap, pageCourseId: CX.pageCourseId, bestCourseName: CX.bestCourseName, setStatus: BR.setStatus,
+    S, t, readConfig: readImportConfig, cap, pageCourseId: CX.pageCourseId, bestCourseName: CX.bestCourseName, setStatus: BR.setStatus,
     fetchImportedOids: PR.fetchImportedOids, ensureProgress, listCacheGet: FE.listCacheGet,
     listCachePut: FE.listCachePut, chessableGetChecked: FE.chessableGetChecked, harvestFromList: CA.harvestFromList,
     harvestFromGame: CA.harvestFromGame, sleep: FE.sleep, crawlPauseMs: FE.crawlPauseMs, ingestChunk: BR.ingestChunk,
@@ -119,7 +127,7 @@
     markImported: PR.markImported, ensureProgress, crawlAndImport: CI.crawlAndImport,
   });
   PR.init({
-    S, t, readConfig, now: T.now, cap, currentCourseId: CX.currentCourseId, chessableGet: FE.chessableGet, sleep: FE.sleep,
+    S, t, readConfig: readImportConfig, now: T.now, cap, currentCourseId: CX.currentCourseId, chessableGet: FE.chessableGet, sleep: FE.sleep,
     crawlPauseMs: FE.crawlPauseMs, applySuggestedTarget: BR.applySuggestedTarget,
   });
 

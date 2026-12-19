@@ -14,6 +14,7 @@
   "[\"on\",\"cb-remember\",\"change\"]",
   "[\"on\",\"cb-searchFen\",\"change\"]",
   "[\"on\",\"ci-crawl\",\"click\"]",
+  "[\"on\",\"ci-download\",\"click\"]",
   "[\"on\",\"ci-importcap\",\"click\"]",
   "[\"on\",\"conn-forget\",\"click\"]",
   "[\"on\",\"conn-pair\",\"click\"]",
@@ -50,8 +51,12 @@
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
+  "[\"storage.get\",\"rookhubConfig\"]",
+  "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",[\"rcLang\"]]",
   "[\"storage.get\",[\"rcOnboarding\",\"rcButtonsNotice\",\"rcCourseFetched\",\"chessableButtons\",\"rookhubConfig\"]]",
+  "[\"storage.get\",[\"rookhubConfig\",\"rookhubGuest\"]]",
+  "[\"storage.get\",[\"rookhubGuest\"]]",
   "[\"storage.onChanged\"]",
   "[\"storage.onChanged\"]",
   "[\"storage.onChanged\"]",
@@ -85,6 +90,7 @@
   "cc-alert": {},
   "cc-course": {},
   "cc-crawl": {},
+  "cc-download": {},
   "cc-importcap": {},
   "cc-progress": {},
   "cc-status": {},
@@ -116,6 +122,7 @@
   "ci-crawl": {
    "textContent": "⚡ Kurs über meinen Browser holen"
   },
+  "ci-download": {},
   "ci-importcap": {
    "textContent": "Mitschnitt importieren (2 Linien)",
    "display": "block"
@@ -135,6 +142,7 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-download": {},
   "cl-importcap": {},
   "cl-newsite": {},
   "cl-progress": {},
@@ -166,9 +174,12 @@
   },
   "crawl-state": {},
   "cv-course": {},
+  "cv-download": {},
   "cv-fetch": {},
   "cv-status": {},
   "error-hint": {},
+  "guest-consent": {},
+  "import-note": {},
   "lang-select": {
    "value": "de"
   },
@@ -235,6 +246,7 @@
   "cc-alert": {},
   "cc-course": {},
   "cc-crawl": {},
+  "cc-download": {},
   "cc-importcap": {},
   "cc-progress": {},
   "cc-status": {},
@@ -266,6 +278,7 @@
   "ci-crawl": {
    "textContent": "⚡ Dohvati tečaj preko mog preglednika"
   },
+  "ci-download": {},
   "ci-importcap": {
    "textContent": "Uvezi snimljene linije (2 linije)",
    "display": "block"
@@ -285,6 +298,7 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-download": {},
   "cl-importcap": {},
   "cl-newsite": {},
   "cl-progress": {},
@@ -316,9 +330,16 @@
   },
   "crawl-state": {},
   "cv-course": {},
+  "cv-download": {},
   "cv-fetch": {},
   "cv-status": {},
   "error-hint": {},
+  "guest-consent": {
+   "display": "none"
+  },
+  "import-note": {
+   "display": "none"
+  },
   "lang-select": {
    "value": "hr"
   },
@@ -385,6 +406,7 @@
   "cc-alert": {},
   "cc-course": {},
   "cc-crawl": {},
+  "cc-download": {},
   "cc-importcap": {},
   "cc-progress": {},
   "cc-status": {},
@@ -416,6 +438,7 @@
   "ci-crawl": {
    "textContent": "⚡ Dohvati tečaj preko mog preglednika"
   },
+  "ci-download": {},
   "ci-importcap": {
    "textContent": "Uvezi snimljene linije (2 linije)",
    "display": "block"
@@ -446,6 +469,7 @@
   "cl-alert": {},
   "cl-course": {},
   "cl-crawl": {},
+  "cl-download": {},
   "cl-importcap": {},
   "cl-newsite": {},
   "cl-progress": {},
@@ -477,9 +501,16 @@
   },
   "crawl-state": {},
   "cv-course": {},
+  "cv-download": {},
   "cv-fetch": {},
   "cv-status": {},
   "error-hint": {},
+  "guest-consent": {
+   "display": "none"
+  },
+  "import-note": {
+   "display": "none"
+  },
   "lang-select": {
    "value": "hr"
   },

@@ -215,7 +215,8 @@ test('request: abgehaengtes Content-Script (Erweiterung neu geladen) meldet das,
 // API und meldete „Erweiterung neu geladen". Das Content-Script gibt `chrome` jetzt mit; ohne API-Objekt ist es nie ein Neuladen.
 test('Client: chrome wird ausdrücklich mitgegeben, und „kein API-Objekt" ist kein „neu geladen"', () => {
   const src = lies('extension/chessable-activity.js');
-  assert.match(src, /self\.RepCheckRookhub\.create\(\{ t, chrome: typeof chrome !== 'undefined' \? chrome : undefined \}\)/);
+  // Seit v1.80.0 mit `auth: 'import'` (Gastprofil) — `chrome` bleibt ausdrücklich mitgegeben.
+  assert.match(src, /self\.RepCheckRookhub\.create\(\{ t, chrome: typeof chrome !== 'undefined' \? chrome : undefined, auth: 'import' \}\)/);
   assert.strictEqual(Rookhub.contextInvalidated(undefined), false);
   assert.strictEqual(Rookhub.contextInvalidated({ runtime: {} }), true, 'abgehängt: API da, aber ohne id');
   assert.strictEqual(Rookhub.contextInvalidated({ runtime: { id: 'x' } }), false);

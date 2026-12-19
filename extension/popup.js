@@ -5,8 +5,9 @@
 // Installation oder Update der Extension offen war).
 // Das Popup besteht aus klassischen Skripten in EINEM globalen Scope, popup.html laedt sie in dieser Reihenfolge:
 // popup.js (Sprache, Status, Chessable-Token, Tab-Helfer), popup-connection.js (RookHub-Verbindung),
-// popup-settings.js (Chessable-Buttons, „Erste Schritte", Kurs-holen-Pause), popup-share.js (Sharebar),
-// popup-import.js (RookHub-Import auf chessable.com). Ein Skript greift beim Laden nur auf Frueheres zu.
+// popup-guest.js (Gastprofil: Zustimmung, Übernahme ins Konto, PGN-Download), popup-settings.js (Chessable-Buttons,
+// „Erste Schritte", Kurs-holen-Pause), popup-share.js (Sharebar), popup-import.js (RookHub-Import auf chessable.com).
+// Ein Skript greift beim Laden nur auf Frueheres zu.
 
 const STATUS_EL = document.getElementById('status');
 const ERROR_EL = document.getElementById('error-hint');
@@ -214,6 +215,10 @@ async function refreshStatus() {
     return;
   }
 
+  // Gastprofil (v1.80.0): Kurse wurden ohne Konto geholt — erkennbar machen und zum Verbinden einladen.
+  const guest = self.RepCheckRookhub && self.RepCheckRookhub.readImportConfig
+    ? await self.RepCheckRookhub.readImportConfig(chrome) : null;
+  if (guest && guest.guest) { setStatus('status empty', 'popup.guest.status'); return; }
   setStatus('status empty', 'popup.none');
 }
 
