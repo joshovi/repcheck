@@ -22,13 +22,31 @@ let clTabId = null, clPoll = null, lastClState = null, clAlert = null;
 let clType = 'rc-chessly';   // chessly.com (2.0): 'rc-chessly2'
 repaintHooks.push(() => { if (clTabId != null) { clRender(lastClState); clPaintAlert(); } });
 
-function clSend(action) {
+// Antwortet das Content-Script nicht (Tab hängt, Erweiterung überlastet), gibt clSend nach CL_SEND_TIMEOUT_MS auf, statt
+// eine Antwort für immer offen zu halten (v1.81.1).
+const CL_SEND_TIMEOUT_MS = 10000;
+function clSend(action, extra) {
   return new Promise((resolve) => {
     if (clTabId == null) { resolve(null); return; }
-    chrome.tabs.sendMessage(clTabId, { type: clType, action }, (resp) => {
-      if (chrome.runtime.lastError) { resolve(null); return; }
-      resolve(resp || null);
-    });
+    let fertig = false;
+    const ende = (v) => { if (fertig) return; fertig = true; clearTimeout(uhr); resolve(v); };
+    const uhr = setTimeout(() => ende(null), CL_SEND_TIMEOUT_MS);
+    try {
+      chrome.tabs.sendMessage(clTabId, Object.assign({ type: clType, action }, extra || {}), (resp) => {
+        if (chrome.runtime.lastError) { ende(null); return; }
+        ende(resp || null);
+      });
+    } catch (e) { ende(null); }
+  });
+}
+
+// Stand eines abgebrochenen „Alle Kurse holen" (chessly2-activity.js schreibt ihn nach jedem Kurs, v1.81.1).
+function clResumeInfo() {
+  return new Promise((resolve) => {
+    const L2 = self.RepCheckChessly2;
+    if (!L2) { resolve(null); return; }
+    try { chrome.storage.local.get(L2.RUN_KEY, (r) => resolve(L2.resumeInfo(r && r[L2.RUN_KEY], Date.now()))); }
+    catch (e) { resolve(null); }
   });
 }
 
@@ -98,9 +116,10 @@ function clPaintAlert() {
 // ---- Bannrisiko-Rückfrage: jedes Mal, mit dem Kursnamen ----
 function clHideWarn() { CL_WARN.style.display = 'none'; CL_WARN.replaceChildren(); }
 
-function clShowWarn(alle) {
+async function clShowWarn(alle) {
   const st = lastClState;
   if (!st || (!alle && !st.onCourse)) return;
+  const fort = alle && st.site === 'chessly2' ? await clResumeInfo() : null;
   const neu = st.site === 'chessly2';
   const teile = [];
   const absatz = (text) => { const d = document.createElement('div'); d.textContent = text; teile.push(d); };
@@ -115,30 +134,40 @@ function clShowWarn(alle) {
   absatz(t('import.warn.confirm'));
   const zeile = document.createElement('div');
   zeile.className = 'ci-alert-row';
-  const weiter = document.createElement('button');
-  weiter.type = 'button';
-  weiter.textContent = t('import.warn.yes');
-  weiter.addEventListener('click', () => clStartCrawl(alle ? 'crawlAll' : 'crawl'));
-  const abbrechen = document.createElement('button');
-  abbrechen.type = 'button';
-  abbrechen.textContent = t('import.cancel');
-  abbrechen.addEventListener('click', clHideWarn);
-  zeile.append(weiter, abbrechen);
+  const knopf = (text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.addEventListener('click', fn); return b; };
+  if (fort) {
+    // Abgebrochener Lauf: fortsetzen (fertige Kurse ohne Abruf überspringen) oder neu von vorn.
+    let wann = '';
+    try { wann = new Date(fort.at).toLocaleString(rcLang); } catch (e) { /* ohne Zeit */ }
+    absatz(t('clImport2.resume.offer', { done: fort.done, total: fort.total, when: wann }));
+    zeile.append(
+      knopf(t('clImport2.resume.continue', { next: fort.next, total: fort.total }), () => clStartCrawl('crawlAll', { resume: true })),
+      knopf(t('clImport2.resume.restart'), () => clStartCrawl('crawlAll', { resume: false })),
+      knopf(t('import.cancel'), clHideWarn));
+  } else {
+    zeile.append(knopf(t('import.warn.yes'), () => clStartCrawl(alle ? 'crawlAll' : 'crawl')), knopf(t('import.cancel'), clHideWarn));
+  }
   teile.push(zeile);
   CL_WARN.replaceChildren(...teile);
   CL_WARN.style.display = 'block';
 }
 
-async function clStartCrawl(action) {
+async function clStartCrawl(action, extra) {
   clHideWarn();
   // Ohne Verbindung: einmal zustimmen, dann Gastprofil (popup-guest.js, v1.80.0).
   if (!(await ensureImportAccess())) return;
   if (clAlert) { try { chrome.storage.local.remove(CL_ALERT_KEY); } catch (e) { /* egal */ } }
   CL_STATUS.textContent = t('import.starting');
-  clRender(await clSend(action || 'crawl'));
+  clRender(await clSend(action || 'crawl', extra));
 }
 
-async function clTick() { clRender(await clSend('state')); }
+// Nie zwei Abfragen gleichzeitig: antwortet der Tab langsam, stauen sich sonst alle 1,5 s neue an (v1.81.1).
+let clTickBusy = false;
+async function clTick() {
+  if (clTickBusy) return;
+  clTickBusy = true;
+  try { clRender(await clSend('state')); } finally { clTickBusy = false; }
+}
 
 async function initChesslyImport() {
   const tab = await getActiveTab();

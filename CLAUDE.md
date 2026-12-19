@@ -284,6 +284,18 @@ Wunsch 19.12.2026 (User hat ein Abo, 55 Kurse). Mitschnitt und Endpunkte: `~/cla
   Schlüssel gilt als Start. Musterpartien (Kapitel/Study „Model Game(s)") EINE Partie mit Varianten.
 - **Nie**: `/progress/…`, `tiles/<id>/claim`, Klicks auf der Seite (auch Cookie-Banner). Alarm-Schlüssel `rcChesslyCrawlAlert` wie old.chessly.
 - **Rechte**: keine neuen host_permissions; neue `content_scripts.matches` `https://chessly.com/*`, `https://www.chessly.com/*` (isoliert + MAIN).
+- **Fortsetzen + Speicher** (v1.81.1, gemeldet 19.12.2026: Firefox, nach 33 von 55 Kursen ließ sich das Popup nicht mehr öffnen —
+  auch nicht nach Schließen des Tabs, erst ein Firefox-Neustart half; danach begann „Alle Kurse" wieder bei Kurs 1). Ursache nicht
+  nachgestellt; Verdacht: der gemeinsame Erweiterungsprozess (Hintergrundskript + Popup) hing oder war abgestürzt. Gehärtet:
+  (1) `background.js` bricht jede weitergereichte RookHub-Anfrage nach `FETCH_TIMEOUT_MS` (5 min) ab und meldet `timeout after 300 s`,
+  statt die Antwort ewig offen zu halten; (2) das Popup schickt nie zwei `state`-Abfragen gleichzeitig (`clTickBusy`), `clSend` gibt nach
+  10 s auf; (3) `alleHolen` gibt nach jedem Kurs Kursstruktur und Mitschnitt frei (`kursFreigeben`, außer dem Kurs der offenen Seite),
+  `einenKurs` die Teiltexte jeder Study. **Fortsetzen**: nach jedem fertigen Kurs (geholt/aktuell/leer) steht seine Id in
+  `chrome.storage.local` `rcChessly2AllRun` = `{ startedAt, updatedAt, total, done: [ids] }` (lib: `RUN_KEY`, `resumeInfo`, `startRun`,
+  `markRunDone`; 14 Tage gültig); ein vollständiger Lauf löscht ihn, Stopp/Abbruch/geschlossener Tab lassen ihn stehen. Die Rückfrage im
+  Popup (lädt dafür `lib/chessly2-course.js`) bietet dann „Fortsetzen ab Kurs n/N" (`crawlAll` mit `resume: true`: fertige Kurse ganz ohne
+  Abruf, auch ohne RookHub-GET) und „Neu von vorn" (`resume: false`). Der angefangene Kurs holt nur fehlende Studies (gesichert wird alle 10
+  Studies und bei jedem Abbruch; bei geschlossenem Tab gehen höchstens die letzten ≤ 9 verloren). Test: `test/chessly2-alle-kurse.test.js`.
 - **Offen**: Testdaten nachgebaut (Chrome-Abgleich am 19.12. nicht möglich, Erweiterung nicht verbunden) — Format von `/tree` (Objekt mit
   `chapters` oder Array) und Verzeichnis (Array oder `{courses}`) werden beide angenommen. Studies ohne eine einzige Linie werden bei jedem Lauf
   erneut abgerufen.

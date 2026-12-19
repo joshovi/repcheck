@@ -1,6 +1,7 @@
 // Content-Script (ISOLIERTE Welt) auf chessly.com (Chessly 2.0, mit Abo, v1.81.0): Kurse nach RookHub — derselbe Weg wie
 // old.chessly.com (chessly-activity.js), dieselbe RookHub-Quelle 'chessly'. Keine eigene Leiste auf der Seite; das Popup
-// (popup-chessly.js) fragt den Zustand per {type:'rc-chessly2', action:'state'|'crawl'|'crawlAll'|'stop'|'importCaptured'} ab.
+// (popup-chessly.js) fragt den Zustand per {type:'rc-chessly2', action:'state'|'crawl'|'crawlAll'|'stop'|'importCaptured'} ab
+// ('crawlAll' mit resume: true setzt einen abgebrochenen Lauf fort, v1.81.1).
 //
 // Drei Wege:
 //   - „Mitschnitt importieren": die Studies, die die Seite beim Durchklicken selbst geladen hat (chessly2-capture.js in der
@@ -296,6 +297,8 @@
         const b = await teil(s, 'comments', L2.commentsUrl(s.id));
         if (b) return b;
         const text = '{"moves":' + texte.get(s.id + '|moves') + ',"comments":' + texte.get(s.id + '|comments') + '}';
+        // Die Einzelteile werden nicht mehr gebraucht (v1.81.1: nichts über die Study hinaus festhalten).
+        texte.delete(s.id + '|moves'); texte.delete(s.id + '|comments');
         return { status: 200, text, part: 'study' };
       },
       toGame: (text, s) => zuPartien(text, s, cid),
@@ -356,10 +359,33 @@
   }
 
   // ---- Alle Kurse holen ----
-  async function alleHolen() {
+  // Laufstand für „Fortsetzen" (v1.81.1, lib: RUN_KEY/startRun/markRunDone). Best effort: ohne Speicher läuft alles wie vorher.
+  function laufLesen() {
+    return new Promise((resolve) => {
+      try { chrome.storage.local.get(L2.RUN_KEY, (r) => resolve((r && r[L2.RUN_KEY]) || null)); } catch (e) { resolve(null); }
+    });
+  }
+  // Schreiben ohne Warten: der Lauf hängt nie am Speicher (ein Kurs dauert ohnehin länger als ein set).
+  function laufSchreiben(lauf) {
+    try { chrome.storage.local.set({ [L2.RUN_KEY]: JSON.parse(JSON.stringify(lauf)) }); } catch (e) { /* best effort */ }
+  }
+  function laufLoeschen() {
+    try { chrome.storage.local.remove(L2.RUN_KEY); } catch (e) { /* best effort */ }
+  }
+
+  // Speicher nach jedem Kurs freigeben (v1.81.1): die Kursstruktur eines fertigen Kurses wird nicht mehr gebraucht (außer für
+  // den Kurs, auf dessen Seite der Tab steht — die zeigt das Popup an), der Mitschnitt seiner Studies ebenso.
+  function kursFreigeben(cid, tree) {
+    if (cid === currentCourseId()) return;
+    S.trees.delete(cid);
+    if (tree) for (const s of tree.studies) S.captured.delete(s.id);
+  }
+
+  async function alleHolen(opts) {
     if (S.busy || !L2 || !Cc) return;
     S.busy = true; S.stop = false; S.ok = null; S.progress = ''; S.mode = 'all'; S.abrufe = 0; S.status = t('clImport2.reading');
-    const z = { neu: 0, aktuell: 0, leer: 0, studies: 0 };
+    const z = { neu: 0, aktuell: 0, leer: 0, studies: 0, uebersprungen: 0 };
+    const resume = !!(opts && opts.resume);
     try {
       if (!Rookhub) throw new Error(t('err.libMissing'));
       const zg = await zugangPruefen();
@@ -370,8 +396,14 @@
       if (k.unexpected) { await chesslyMelden(null, null, k.unexpected, 0); return; }
       const kurse = S.catalog || [];
       if (!kurse.length) throw Object.assign(new Error(t('clImport2.err.noCatalog')), { shown: true });
+      const lauf = L2.startRun(await laufLesen(), resume);
+      lauf.total = kurse.length;
+      laufSchreiben(lauf);
+      const fertig = new Set(lauf.done);
       for (let i = 0; i < kurse.length; i++) {
         const c = kurse[i];
+        // Im abgebrochenen Lauf schon fertig: weder /tree noch RookHub-Abruf.
+        if (fertig.has(String(c.id).toLowerCase())) { z.uebersprungen++; continue; }
         if (S.stop) { S.ok = true; S.status = t('clImport2.allStopped', { done: i, total: kurse.length, count: z.studies }); return; }
         const vorspann = t('clImport2.allCourse', { done: i + 1, total: kurse.length, name: c.name || c.id }) + ' · ';
         S.progress = vorspann.replace(/ · $/, '');
@@ -382,10 +414,15 @@
         if (r.empty) z.leer++;
         else if (r.upToDate) z.aktuell++;
         else z.neu++;
+        laufSchreiben(L2.markRunDone(lauf, c.id));
+        kursFreigeben(c.id, S.trees.get(c.id));
       }
+      laufLoeschen();
       S.ok = true;
       S.progress = '';
-      S.status = t('clImport2.allDone', { total: kurse.length, updated: z.neu, current: z.aktuell, count: z.studies });
+      S.status = z.uebersprungen
+        ? t('clImport2.allDoneResumed', { total: kurse.length, skipped: z.uebersprungen, updated: z.neu, current: z.aktuell, count: z.studies })
+        : t('clImport2.allDone', { total: kurse.length, updated: z.neu, current: z.aktuell, count: z.studies });
       if (z.studies) try { chrome.storage.local.set({ rcCourseFetched: true }); } catch (e) { /* nur Einführung */ }
     } catch (e) {
       S.ok = false;
@@ -451,7 +488,7 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || msg.type !== 'rc-chessly2') return false;
     if (msg.action === 'crawl') { kursHolen(); sendResponse(zustand()); return false; }
-    if (msg.action === 'crawlAll') { alleHolen(); sendResponse(zustand()); return false; }
+    if (msg.action === 'crawlAll') { alleHolen({ resume: !!msg.resume }); sendResponse(zustand()); return false; }
     if (msg.action === 'stop') { if (S.busy) { S.stop = true; S.status = t('clImport2.stopping'); } sendResponse(zustand()); return false; }
     if (msg.action === 'importCaptured') { mitschnittImport(); sendResponse(zustand()); return false; }
     if (msg.action === 'state') { sendResponse(zustand()); return false; }

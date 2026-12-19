@@ -9,6 +9,9 @@
 // extension and only forwards to the user's configured RookHub origin
 // (chrome.storage.local `rookhubConfig`). Everything else is rejected.
 
+// Höchstdauer einer weitergereichten RookHub-Anfrage (v1.81.1). Großzügig: ein Chessable-Ingest bis 8 MB braucht am Server Zeit.
+const FETCH_TIMEOUT_MS = 5 * 60 * 1000;
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.type !== 'rookhub-fetch') return false;
 
@@ -67,6 +70,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (body != null && init.method !== 'GET' && init.method !== 'HEAD') {
       init.body = body;
     }
+    // Keine Anfrage bleibt für immer offen (v1.81.1): hängt RookHub, bricht der Worker nach FETCH_TIMEOUT_MS ab und meldet
+    // einen Fehler, statt die Antwort an das Content-Script (und damit dessen Lauf) ewig schuldig zu bleiben.
+    let uhr = null;
+    if (typeof AbortController === 'function' && typeof setTimeout === 'function' && typeof clearTimeout === 'function') {
+      const ac = new AbortController();
+      init.signal = ac.signal;
+      uhr = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
+    }
+    const aufraeumen = () => { if (uhr != null) { clearTimeout(uhr); uhr = null; } };
 
     fetch(url, init)
       .then(async (resp) => {
@@ -82,8 +94,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: resp.ok, status: resp.status, body: parsed });
       })
       .catch((err) => {
-        sendResponse({ ok: false, error: String(err && err.message || err) });
-      });
+        const zeit = err && err.name === 'AbortError';
+        sendResponse({ ok: false, error: zeit ? 'timeout after ' + Math.round(FETCH_TIMEOUT_MS / 1000) + ' s' : String(err && err.message || err) });
+      })
+      .finally(aufraeumen);
   });
 
   // Tell Chrome we'll respond async.

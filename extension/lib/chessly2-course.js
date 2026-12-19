@@ -474,7 +474,48 @@
   /** Repertoire-Art aus dem Kursnamen (alle Chessly-2.0-Kurse sind Eröffnungskurse, außer der Name sagt etwas anderes). */
   function kindOf(name) { return Ly ? Ly.kindOf('', name) : 'opening'; }
 
+  // ---- Fortsetzen von „Alle Kurse holen" (v1.81.1) ----
+  // Stand des Laufs in chrome.storage.local (RUN_KEY): { startedAt, updatedAt, total, done: [Kurs-Ids] }. Nach jedem fertigen
+  // Kurs (geholt, schon aktuell, leer) kommt seine Id dazu; ein abgebrochener Kurs bleibt draußen und wird beim Fortsetzen
+  // inkrementell nachgeholt (nur die fehlenden Studies). Nach einem vollständigen Lauf wird der Stand gelöscht.
+  const RUN_KEY = 'rcChessly2AllRun';
+  const RUN_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+  function cleanRun(run) {
+    if (!run || typeof run !== 'object' || !Array.isArray(run.done)) return null;
+    const done = [...new Set(run.done.filter((id) => isUuid(id)).map((id) => String(id).toLowerCase()))];
+    const total = Number(run.total) > 0 ? Math.floor(Number(run.total)) : 0;
+    const startedAt = Number(run.startedAt) || 0;
+    const updatedAt = Number(run.updatedAt) || startedAt;
+    return { startedAt, updatedAt, total, done };
+  }
+
+  // Lohnt ein Fortsetzen? → { next, done, total, at } (next = erster offener Kurs, 1-basiert) oder null (kein, leerer,
+  // fertiger oder zu alter Lauf).
+  function resumeInfo(run, now) {
+    const r = cleanRun(run);
+    if (!r || !r.total || !r.done.length || r.done.length >= r.total) return null;
+    const jetzt = Number(now) || Date.now();
+    if (!r.updatedAt || jetzt - r.updatedAt > RUN_MAX_AGE_MS) return null;
+    return { next: r.done.length + 1, done: r.done.length, total: r.total, at: r.updatedAt };
+  }
+
+  // Neuer Laufstand: fortsetzen (alter, gültiger Stand) oder neu von vorn.
+  function startRun(run, resume, now) {
+    const jetzt = Number(now) || Date.now();
+    const r = resume && resumeInfo(run, jetzt) ? cleanRun(run) : null;
+    return r ? Object.assign(r, { updatedAt: jetzt }) : { startedAt: jetzt, updatedAt: jetzt, total: 0, done: [] };
+  }
+
+  function markRunDone(run, courseId, now) {
+    const id = String(courseId || '').toLowerCase();
+    if (id && !run.done.includes(id)) run.done.push(id);
+    run.updatedAt = Number(now) || Date.now();
+    return run;
+  }
+
   const api = {
+    RUN_KEY, RUN_MAX_AGE_MS, resumeInfo, startRun, markRunDone,
     API_ORIGIN, API_BASE, SITE_ORIGIN, START_FEN, ID_TAG, LINE_TAG, VAR_TAG, MODEL_CHAPTER, MAX_LINES, ENDPOINTS,
     courseFromPath, isUuid, classifyUrl, accessUrl, catalogUrl, courseUrl, treeUrl, movesUrl, commentsUrl, siteCourseUrl,
     parseAccess, parseCatalog, parseCourseMeta, parseTree, checkResponse, studyToGames, kindOf,
