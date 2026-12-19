@@ -279,10 +279,13 @@ Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (al
   noch derselbe Token liegt); alles andere → behalten. „Trennen" löscht keinen Gast.
 - **Kein automatisches Aufräumen, keine Limits** für Gastprofile — ausdrückliche Vorgabe des Users (19.12.2026).
 - **403 `guest_account`** → `responseError` meldet `guest.err.account` (Funktion braucht ein echtes Konto).
+- **Zu alte RookHub-Instanz** (v1.80.2): ein 404 auf `POST guest`, `guest/merge` oder `course-pgn` OHNE `code: 'not_imported'`
+  heißt, der Endpunkt fehlt → `tooOldError` mit `err.rookhubTooOld` („braucht eine neuere RookHub-Version“, übersetzt),
+  das Popup zeigt den Schlüssel in `#import-note`. Nur 404 + `not_imported` (RookHub ≥ 1.172.1) ist `download.none`.
 - **Download** (seit v1.80.1 ZWEI Knöpfe je Kurs-Box, gleichzeitig sichtbar, kein Auswahlmenü: `#xx-dl-lines` „Als Linien
   herunterladen" und `#xx-dl-tree` „Als Baum herunterladen"): `GET /api/extension/course-pgn?source=&courseId=&format=lines|tree`
   (bei Chessable die bid; ohne `format` liefert der Server lines; `tree` = alle Linien zu einem Zugbaum je Startstellung,
-  Musterpartien unverändert angehängt — baut der Server) über den Worker mit `expect: 'text'`; 404 → `download.none`,
+  Musterpartien unverändert angehängt — baut der Server) über den Worker mit `expect: 'text'`; 404 mit `not_imported` → `download.none`,
   400 bei ungültigem format. Dateiname bildet `pgnFileName` selbst (der Worker reicht keine Header durch), beim Baum mit
   `_tree` vor `.pgn`. Gespeichert per Blob + `<a download>`
   aus dem Popup (`saveTextFile`, Blob-URL wird erst nach 60 s freigegeben). **Bewusst ohne Permission `downloads`**: eine

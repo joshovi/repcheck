@@ -111,6 +111,15 @@
     const s = String(ua || '');
     return /Firefox/i.test(s) ? 'Firefox' : /Edg\//i.test(s) ? 'Edge' : /Chrome/i.test(s) ? 'Chrome' : 'Browser';
   }
+  // 404 an einem Endpunkt, den die RookHub-Instanz noch nicht kennt (Gastprofil, Download, Übernahme): eigene,
+  // übersetzte Meldung statt „HTTP 404" (v1.80.2).
+  function tooOldError(t) {
+    const err = new Error(trOf(t)('err.rookhubTooOld'));
+    err.status = 404;
+    err.rookhubTooOld = true;
+    return err;
+  }
+
   function trOf(t) { return typeof t === 'function' ? t : (k) => k; }
 
   // POST /api/extension/guest (ohne Authorization) → rookhubGuest speichern.
@@ -123,6 +132,7 @@
       body: JSON.stringify({ client: clientLabel(ua) }), expect: 'json',
     };
     const resp = await sendVia(chromeApi, msg);
+    if (resp && resp.status === 404) throw tooOldError(t);
     if (!resp || !resp.ok) throw responseError(resp, t);
     const b = resp.body || {};
     if (typeof b.token !== 'string' || !/^rkh_/.test(b.token)) {
@@ -193,6 +203,7 @@
       await clearGuest(chromeApi, g.token);
       return { discarded: true };
     }
+    if (resp && resp.status === 404) return { error: tooOldError(t).message, status: 404, rookhubTooOld: true };
     return { error: responseError(resp, t).message, status: (resp && resp.status) || 0 };
   }
 
@@ -217,7 +228,14 @@
     const path = '/api/extension/course-pgn?source=' + encodeURIComponent(source) + '&courseId=' + encodeURIComponent(courseId) +
       '&format=' + pgnFormat(format);
     const resp = await sendVia(chromeApi, buildMessage(cfg, path, { method: 'GET', expect: 'text' }));
-    if (resp && resp.status === 404) return { none: true };
+    // Ab RookHub 1.172.1: 404 + code 'not_imported' = Kurs liegt (noch) nicht vor. Ein 404 ohne diesen Code heißt, die
+    // Instanz kennt den Endpunkt nicht (zu alt).
+    if (resp && resp.status === 404) {
+      let b = resp.body;
+      if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = null; } }
+      if (b && b.code === 'not_imported') return { none: true };
+      throw tooOldError(t);
+    }
     if (resp && resp.status === 401 && cfg.guest) { await clearGuest(chromeApi, cfg.token); return { none: true }; }
     if (!resp || !resp.ok) {
       // Fehler kommen als JSON, der Worker reicht bei expect 'text' den rohen Text durch.

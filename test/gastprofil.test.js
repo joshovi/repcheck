@@ -228,7 +228,7 @@ test('Download: GET course-pgn mit Text-Antwort; 404 und „nichts verbunden" �
   assert.match(gesendet[0].headers.Accept, /text\/plain/);
 
   const leer = fakeChrome({ rookhubGuest: { url: 'https://rookhub.oberschmid.homes', token: 'rkh_g' } },
-    () => ({ ok: false, status: 404, body: '{"found":false}' }));
+    () => ({ ok: false, status: 404, body: '{"found":false,"code":"not_imported","message":"Not imported"}' }));
   assert.deepStrictEqual(await Rookhub.fetchCoursePgn(leer.chrome, 'chesscom', 'my-course', t), { none: true });
   assert.strictEqual(leer.gesendet[0].headers.Authorization, 'Bearer rkh_g', 'Gäste laden auch herunter');
 
@@ -420,4 +420,49 @@ test('i18n: Gast-Zustand im Popup (de) wie gewünscht', () => {
   assert.strictEqual(I.rcTranslate('de', 'download.tree'), '⬇ Als Baum herunterladen');
   assert.strictEqual(I.rcTranslate('hr', 'download.lines'), '⬇ Preuzmi kao linije');
   assert.strictEqual(I.rcTranslate('hr', 'download.tree'), '⬇ Preuzmi kao stablo');
+});
+
+test('404 ohne code not_imported (RookHub zu alt): Download, Gast anlegen und Übernahme melden err.rookhubTooOld', async () => {
+  const tDe = (k, p) => require('../extension/lib/i18n.js').rcTranslate('de', k, p);
+  for (const body of ['', '<html>Not Found</html>', '{"found":false}', null]) {
+    const alt = fakeChrome({ rookhubConfig: { url: 'https://rh.example', token: 'rkh_echt' } }, () => ({ ok: false, status: 404, body }));
+    await assert.rejects(Rookhub.fetchCoursePgn(alt.chrome, 'chessable', '1', tDe, 'tree'),
+      (e) => e.rookhubTooOld === true && e.message === 'Diese Funktion braucht eine neuere RookHub-Version.');
+  }
+  const gastSpeicher = {};
+  const gast = fakeChrome(gastSpeicher, () => ({ ok: false, status: 404, body: null }));
+  await assert.rejects(Rookhub.createGuest(gast.chrome, 'https://rh.example', tDe),
+    (e) => e.rookhubTooOld === true && e.message === 'Diese Funktion braucht eine neuere RookHub-Version.');
+  assert.ok(!('rookhubGuest' in gastSpeicher));
+  const merge = fakeChrome({ rookhubConfig: { url: 'https://rh.example', token: 'rkh_echt' },
+    rookhubGuest: { url: 'https://rh.example', token: 'rkh_g' } }, () => ({ ok: false, status: 404, body: null }));
+  const r = await Rookhub.mergeGuest(merge.chrome, { url: 'https://rh.example', token: 'rkh_echt' }, tDe);
+  assert.strictEqual(r.rookhubTooOld, true);
+  assert.strictEqual(r.error, 'Diese Funktion braucht eine neuere RookHub-Version.');
+});
+
+test('Popup: 404 beim Gast anlegen bzw. Download → Hinweis err.rookhubTooOld über die i18n des Popups (nicht „HTTP 404")', async () => {
+  const storage = { rcGuestConsent: 'granted' };
+  const p = popupGuest(storage, () => ({ ok: false, status: 404, body: null }));
+  assert.strictEqual(await p.ctx.ensureImportAccess(), false);
+  assert.strictEqual(p.el('import-note').textContent, 'err.rookhubTooOld');
+  assert.ok(!('rookhubGuest' in storage));
+
+  const s2 = { rookhubConfig: { url: 'https://rh.example', token: 'rkh_echt' } };
+  const d = popupGuest(s2, (msg) => (/guest\/merge/.test(msg.url) ? null : { ok: false, status: 404, body: '' }));
+  await d.ctx.downloadCoursePgn('chessiverse', 'wayward', 'Wayward', null, 'lines');
+  assert.strictEqual(d.el('import-note').textContent, 'err.rookhubTooOld');
+
+  const s3 = { rookhubConfig: { url: 'https://rh.example', token: 'rkh_echt' } };
+  const n = popupGuest(s3, (msg) => (/guest\/merge/.test(msg.url) ? null
+    : { ok: false, status: 404, body: '{"found":false,"code":"not_imported","message":"x"}' }));
+  await n.ctx.downloadCoursePgn('chessiverse', 'wayward', 'Wayward', null, 'lines');
+  assert.strictEqual(n.el('import-note').textContent, 'download.none');
+});
+
+test('i18n: err.rookhubTooOld in de/en/hr', () => {
+  const I = require('../extension/lib/i18n.js');
+  assert.strictEqual(I.rcTranslate('de', 'err.rookhubTooOld'), 'Diese Funktion braucht eine neuere RookHub-Version.');
+  assert.strictEqual(I.rcTranslate('en', 'err.rookhubTooOld'), 'This feature needs a newer RookHub version.');
+  assert.notStrictEqual(I.rcTranslate('hr', 'err.rookhubTooOld'), 'err.rookhubTooOld');
 });

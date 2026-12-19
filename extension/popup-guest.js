@@ -80,6 +80,7 @@ async function ensureImportAccess() {
     return true;
   } catch (e) {
     if (e && e.consentDenied) setImportNote('guest.err.denied', null, true);
+    else if (e && e.rookhubTooOld) setImportNote('err.rookhubTooOld', null, true);
     else setImportNote('guest.err.create', { error: (e && e.message) || String(e) }, true);
     return false;
   }
@@ -91,6 +92,7 @@ async function tryGuestMerge(known) {
   if (!res) res = await self.RepCheckRookhub.mergeGuest(chrome, await readRawRookhubConfig(), t);
   if (!res) return null;
   if (res.merged) setImportNote('guest.merged');
+  else if (res.rookhubTooOld) setImportNote('err.rookhubTooOld', null, true);
   else if (res.error) setImportNote('guest.mergeFailed', { error: res.error }, true);
   return res;
 }
@@ -108,6 +110,7 @@ async function downloadCoursePgn(source, courseId, courseName, button, format) {
     self.RepCheckRookhub.saveTextFile({ document, URL, Blob, setTimeout }, r.pgn, name);
     setImportNote('download.saved', { name });
   } catch (e) {
+    if (e && e.rookhubTooOld) { setImportNote('err.rookhubTooOld', null, true); return; }
     setImportNote('download.failed', { error: (e && e.message) || String(e) }, true);
   } finally {
     if (button) button.disabled = false;
