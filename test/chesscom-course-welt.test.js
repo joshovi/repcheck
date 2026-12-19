@@ -90,7 +90,8 @@ function welt(opts) {
   for (const f of eigen.js) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
   const send = (action) => { let out; runtimeListeners[0]({ type: 'rc-chesscom-course', action }, {}, (r) => { out = r; }); return out; };
   const post = (method, text) => msgListeners.forEach((fn) => fn({ source: o.fremd ? {} : vm.runInContext('window', ctx), origin: 'https://www.chess.com', data: { __repcheck: 'chesscom-course-capture', url: 'https://www.chess.com/service/courses/rpc/chesscom.courses.v1.CoursesTrainingService/' + method, body: text } }));
-  const fertig = async () => { for (let i = 0; i < 200 && send('state').busy; i++) await new Promise((r) => setImmediate(r)); return send('state'); };
+  // Zeit- statt Takt-Budget: auf einem langsamen CI-Runner reichten 200 setImmediate-Takte nicht (19.12.2026, rot bei f8a5f04).
+  const fertig = async () => { const bis = Date.now() + 10000; while (send('state').busy && Date.now() < bis) await new Promise((r) => setImmediate(r)); return send('state'); };
   return { ctx, send, post, fertig, rookhub, chesscom, sleeps, store };
 }
 
