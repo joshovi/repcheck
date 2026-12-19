@@ -72,9 +72,12 @@ Verbindung (`rookhubGuest`) — Partie speichern, Teilen und die Repertoire-Prü
 Popup zeigt den Zustand als „Gast – mit Konto verbinden, um zu behalten/teilen". Verbindest du später, übernimmt RookHub
 alle Gast-Importe in dein Konto (`POST /api/extension/guest/merge`). Kein automatisches Löschen, keine Kontingente.
 
-**„⬇ PGN herunterladen"**: in jeder Kurs-Box des Popups (Chessable, chess.com-Kurs, chessiverse, old.chessly.com) lädt
-der Knopf das fertige PGN des Kurses von RookHub (`GET /api/extension/course-pgn`) und speichert es als Datei — für
-Gäste und verbundene Nutzer, ohne zusätzliche Berechtigung (Blob-Link aus dem Popup).
+**„⬇ Als Linien herunterladen" / „⬇ Als Baum herunterladen"** (ab v1.80.1): in jeder Kurs-Box des Popups (Chessable,
+chess.com-Kurs, chessiverse, old.chessly.com) laden zwei Knöpfe das PGN des Kurses von RookHub
+(`GET /api/extension/course-pgn?format=lines|tree`) und speichern es als Datei — „Linien" = eine Partie je Linie wie in
+RookHub gespeichert, „Baum" = alle Linien zu einem Zugbaum je Startstellung zusammengeführt (Musterpartien unverändert
+angehängt, Dateiname endet auf `_tree.pgn`). Für Gäste und verbundene Nutzer, ohne zusätzliche Berechtigung (Blob-Link
+aus dem Popup).
 
 ### Lokale Entwicklung / temporäres Testen
 

@@ -30,7 +30,7 @@ Alle Aufrufe tragen deinen Extension-Token (`Authorization: Bearer rkh_…`, Sco
 
 | Wann | Was | Endpunkt |
 |------|-----|----------|
-| Klick im Popup auf „⬇ PGN herunterladen" (Chessable-Kurs, chess.com-Kurs, chessiverse, old.chessly.com) | Quelle und Kennung des geöffneten Kurses (bei Chessable die Kurs-Id); RookHub antwortet mit dem dort gespeicherten PGN, das die Erweiterung als Datei speichert (Blob-Link im Popup, ohne Berechtigung `downloads`) | `GET /api/extension/course-pgn` |
+| Klick im Popup auf „⬇ Als Linien herunterladen" oder „⬇ Als Baum herunterladen" (Chessable-Kurs, chess.com-Kurs, chessiverse, old.chessly.com) | Quelle und Kennung des geöffneten Kurses (bei Chessable die Kurs-Id) und das gewünschte Format (Linien oder Baum); RookHub antwortet mit dem dort gespeicherten PGN, das die Erweiterung als Datei speichert (Blob-Link im Popup, ohne Berechtigung `downloads`) | `GET /api/extension/course-pgn` |
 | Nach dem Verbinden, falls ein Gastprofil derselben Instanz existiert | Der Gast-Token (Übernahme ins Konto, s. o.) | `POST /api/extension/guest/merge` |
 
 **chess.com / lichess.org**

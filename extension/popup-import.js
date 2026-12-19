@@ -13,7 +13,8 @@ const CI_BOX = document.getElementById('chessable-import');
 const CI_COURSE = document.getElementById('ci-course');
 const CI_CRAWL = document.getElementById('ci-crawl');
 const CI_IMPORTCAP = document.getElementById('ci-importcap');
-const CI_DOWNLOAD = document.getElementById('ci-download');
+const CI_DL_LINES = document.getElementById('ci-dl-lines');
+const CI_DL_TREE = document.getElementById('ci-dl-tree');
 const CI_PROGRESS = document.getElementById('ci-progress');
 const CI_STATUS = document.getElementById('ci-status');
 let ciTabId = null, ciPoll = null, ciTargetTouched = false;
@@ -220,10 +221,10 @@ function ciRender(st) {
   if (!st) {
     CI_COURSE.textContent = t('import.notReady');
     CI_CRAWL.disabled = true;
-    CI_DOWNLOAD.disabled = true;
+    CI_DL_LINES.disabled = CI_DL_TREE.disabled = true;
     return;
   }
-  CI_DOWNLOAD.disabled = !st.onCourse || !st.bid;
+  CI_DL_LINES.disabled = CI_DL_TREE.disabled = !st.onCourse || !st.bid;
   CI_COURSE.textContent = st.onCourse
     ? (st.courseName ? t('import.course', { name: st.courseName }) : t('import.courseId', { id: st.bid }))
     : t('import.openCourse');
@@ -312,10 +313,13 @@ async function initChessableImport() {
     await ciSend('importCaptured', { target: ciSelectedTarget() });
     ciTick();
   });
-  CI_DOWNLOAD.addEventListener('click', () => {
-    const st = lastCiState;
-    if (st && st.onCourse) downloadCoursePgn('chessable', st.bid, st.courseName, CI_DOWNLOAD);
-  });
+  // Zwei Knöpfe (v1.80.1): eine Partie je Linie bzw. alles als ein Zugbaum.
+  for (const [knopf, format] of [[CI_DL_LINES, 'lines'], [CI_DL_TREE, 'tree']]) {
+    knopf.addEventListener('click', () => {
+      const st = lastCiState;
+      if (st && st.onCourse) downloadCoursePgn('chessable', st.bid, st.courseName, knopf, format);
+    });
+  }
   document.querySelectorAll('input[name="ci-target"]').forEach((r) =>
     r.addEventListener('change', () => { ciTargetTouched = true; ciSend('setTarget', { target: ciSelectedTarget() }); }));
 

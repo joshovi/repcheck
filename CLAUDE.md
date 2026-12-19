@@ -279,8 +279,12 @@ Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (al
   noch derselbe Token liegt); alles andere → behalten. „Trennen" löscht keinen Gast.
 - **Kein automatisches Aufräumen, keine Limits** für Gastprofile — ausdrückliche Vorgabe des Users (19.12.2026).
 - **403 `guest_account`** → `responseError` meldet `guest.err.account` (Funktion braucht ein echtes Konto).
-- **Download** (`⬇ PGN herunterladen` in jeder Kurs-Box): `GET /api/extension/course-pgn?source=&courseId=` (bei
-  Chessable die bid) über den Worker mit `expect: 'text'`; 404 → `download.none`. Gespeichert per Blob + `<a download>`
+- **Download** (seit v1.80.1 ZWEI Knöpfe je Kurs-Box, gleichzeitig sichtbar, kein Auswahlmenü: `#xx-dl-lines` „Als Linien
+  herunterladen" und `#xx-dl-tree` „Als Baum herunterladen"): `GET /api/extension/course-pgn?source=&courseId=&format=lines|tree`
+  (bei Chessable die bid; ohne `format` liefert der Server lines; `tree` = alle Linien zu einem Zugbaum je Startstellung,
+  Musterpartien unverändert angehängt — baut der Server) über den Worker mit `expect: 'text'`; 404 → `download.none`,
+  400 bei ungültigem format. Dateiname bildet `pgnFileName` selbst (der Worker reicht keine Header durch), beim Baum mit
+  `_tree` vor `.pgn`. Gespeichert per Blob + `<a download>`
   aus dem Popup (`saveTextFile`, Blob-URL wird erst nach 60 s freigegeben). **Bewusst ohne Permission `downloads`**: eine
   neue Permission löst in beiden Stores ein erneutes Review und in Chrome eine Rückfrage beim Update aus; `<a download>`
   mit Blob-URL funktioniert im Extension-Popup (Extension-Origin, gleiche Herkunft wie die Blob-URL). Sollte Firefox das
@@ -742,7 +746,7 @@ extension/
 ├── welcome.html / .js  # Willkommensseite (v1.59.0): verbinden, was RepCheck wo tut, Chessable-Buttons ankreuzen
 ├── popup-settings.js   # Popup: Chessable-Button-Einstellungen + „Erste Schritte" (S1-019, v1.68.13 aus popup.js ausgelagert). Die Popup-Skripte sind klassische Skripte in EINEM globalen Scope, popup.html lädt sie in fester Reihenfolge (Libs → popup.js → popup-connection.js → popup-settings.js → popup-share.js → popup-import.js); ein Skript darf beim Laden nur auf Früheres zugreifen, und kein Rückruf eines früheren Skripts auf ein späteres (ein Storage-Rückruf kann zwischen zwei <script>-Tags feuern). test/popup-laden.test.js lädt sie so in eine vm und prüft auch, dass kein Name doppelt deklariert ist. Seit Z39 auch die Kurs-holen-Pause
 ├── popup-connection.js # Popup: RookHub-Verbindung (1-Klick-Verbinden, Token von Hand, Trennen mit Widerruf) — Z39
-├── popup-guest.js      # Popup: Gastprofil (v1.80.0) — Einmal-Zustimmung, Übernahme ins Konto, „⬇ PGN herunterladen" (#import-note)
+├── popup-guest.js      # Popup: Gastprofil (v1.80.0) — Einmal-Zustimmung, Übernahme ins Konto, Download als Linien/Baum (#import-note)
 ├── popup-share.js      # Popup: Sharebar (Link zur aktuellen Line) — Z39
 ├── chessiverse-activity.js # Content-Script (isoliert) auf chessiverse.com: „Kurs holen“ → POST /api/extension/course-import (v1.76.0, siehe Abschnitt „chessiverse.com“)
 ├── popup-chessiverse.js # Popup: „Kurs nach RookHub holen“ auf chessiverse.com

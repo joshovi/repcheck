@@ -12,7 +12,8 @@ const CC_PROGRESS = document.getElementById('cc-progress');
 const CC_STATUS = document.getElementById('cc-status');
 const CC_ALERT = document.getElementById('cc-alert');
 const CC_WARN = document.getElementById('cc-warn');
-const CC_DOWNLOAD = document.getElementById('cc-download');
+const CC_DL_LINES = document.getElementById('cc-dl-lines');
+const CC_DL_TREE = document.getElementById('cc-dl-tree');
 const CC_ALERT_KEY = 'rcChesscomCrawlAlert';
 let ccTabId = null, ccPoll = null, lastCcState = null, ccAlert = null;
 repaintHooks.push(() => { if (ccTabId != null) { ccRender(lastCcState); ccPaintAlert(); } });
@@ -33,7 +34,7 @@ function ccRender(st) {
     CC_COURSE.textContent = t('import.notReady');
     CC_CRAWL.disabled = true;
     CC_IMPORTCAP.style.display = 'none';
-    CC_DOWNLOAD.disabled = true;
+    CC_DL_LINES.disabled = CC_DL_TREE.disabled = true;
     return;
   }
   if (!st.onCourse) CC_COURSE.textContent = t('ccImport.openCourse');
@@ -44,7 +45,7 @@ function ccRender(st) {
   }
   CC_CRAWL.textContent = st.busy ? t('ccImport.stop') : t('ccImport.crawl');
   CC_CRAWL.disabled = !st.onCourse || !!st.stopping;
-  CC_DOWNLOAD.disabled = !st.onCourse || !st.courseId;
+  CC_DL_LINES.disabled = CC_DL_TREE.disabled = !st.onCourse || !st.courseId;
   CC_IMPORTCAP.style.display = st.onCourse && st.captured > 0 ? 'block' : 'none';
   CC_IMPORTCAP.textContent = t('ccImport.importCaptured', { count: st.captured || 0 });
   CC_IMPORTCAP.disabled = !!st.busy;
@@ -161,10 +162,13 @@ async function initChesscomCourseImport() {
     CC_IMPORTCAP.disabled = true;
     ccRender(await ccSend('importCaptured'));
   });
-  CC_DOWNLOAD.addEventListener('click', () => {
-    const st = lastCcState;
-    if (st && st.onCourse) downloadCoursePgn('chesscom', st.courseId, st.courseName, CC_DOWNLOAD);
-  });
+  // Zwei Knöpfe (v1.80.1): eine Partie je Linie bzw. alles als ein Zugbaum.
+  for (const [knopf, format] of [[CC_DL_LINES, 'lines'], [CC_DL_TREE, 'tree']]) {
+    knopf.addEventListener('click', () => {
+      const st = lastCcState;
+      if (st && st.onCourse) downloadCoursePgn('chesscom', st.courseId, st.courseName, knopf, format);
+    });
+  }
   ccPoll = setInterval(ccTick, 1500);
   window.addEventListener('unload', () => { if (ccPoll) clearInterval(ccPoll); });
 }

@@ -222,7 +222,7 @@ test('Download: GET course-pgn mit Text-Antwort; 404 und „nichts verbunden" �
     () => ({ ok: true, status: 200, body: '[Event "K"]\n\n1. e4 *\n' }));
   const r = await Rookhub.fetchCoursePgn(chrome, 'chessable', '12345', t);
   assert.strictEqual(r.pgn, '[Event "K"]\n\n1. e4 *\n');
-  assert.strictEqual(gesendet[0].url, 'https://rh.example/api/extension/course-pgn?source=chessable&courseId=12345');
+  assert.strictEqual(gesendet[0].url, 'https://rh.example/api/extension/course-pgn?source=chessable&courseId=12345&format=lines', 'ohne Angabe: lines');
   assert.strictEqual(gesendet[0].method, 'GET');
   assert.strictEqual(gesendet[0].expect, 'text');
   assert.match(gesendet[0].headers.Accept, /text\/plain/);
@@ -231,6 +231,15 @@ test('Download: GET course-pgn mit Text-Antwort; 404 und „nichts verbunden" �
     () => ({ ok: false, status: 404, body: '{"found":false}' }));
   assert.deepStrictEqual(await Rookhub.fetchCoursePgn(leer.chrome, 'chesscom', 'my-course', t), { none: true });
   assert.strictEqual(leer.gesendet[0].headers.Authorization, 'Bearer rkh_g', 'Gäste laden auch herunter');
+
+  // Baum: format=tree in der Adresse, Antwort ebenso Text.
+  const baum = fakeChrome({ rookhubConfig: { url: 'https://rh.example', token: 'rkh_echt' } },
+    () => ({ ok: true, status: 200, body: '[Event "K"]\n\n1. e4 (1. d4 d5) e5 *\n' }));
+  assert.strictEqual((await Rookhub.fetchCoursePgn(baum.chrome, 'chessiverse', 'wayward', t, 'tree')).pgn, '[Event "K"]\n\n1. e4 (1. d4 d5) e5 *\n');
+  assert.strictEqual(baum.gesendet[0].url, 'https://rh.example/api/extension/course-pgn?source=chessiverse&courseId=wayward&format=tree');
+  await Rookhub.fetchCoursePgn(baum.chrome, 'chessiverse', 'wayward', t, 'lines');
+  await Rookhub.fetchCoursePgn(baum.chrome, 'chessiverse', 'wayward', t, 'quatsch');
+  assert.deepStrictEqual(baum.gesendet.slice(1).map((m) => m.url.split('&format=')[1]), ['lines', 'lines'], 'unbekanntes Format → lines');
 
   const nichts = fakeChrome({}, () => { throw new Error('darf nicht senden'); });
   assert.deepStrictEqual(await Rookhub.fetchCoursePgn(nichts.chrome, 'chessly', 'c', t), { none: true });
@@ -244,6 +253,9 @@ test('Download: Dateiname aus Kursname, sonst Quelle-Id; Blob + <a download>, Bl
   assert.strictEqual(Rookhub.pgnFileName('chessable', '12', 'Lifetime Repertoires: 1.e4 / Part 2?'), 'Lifetime Repertoires 1.e4 Part 2.pgn');
   assert.strictEqual(Rookhub.pgnFileName('chesscom', 'my-course', ''), 'chesscom-my-course.pgn');
   assert.strictEqual(Rookhub.pgnFileName('chessly', 'a/b', null), 'chessly-a_b.pgn');
+  assert.strictEqual(Rookhub.pgnFileName('chessable', '12', 'Kurs', 'tree'), 'Kurs_tree.pgn');
+  assert.strictEqual(Rookhub.pgnFileName('chesscom', 'my-course', '', 'tree'), 'chesscom-my-course_tree.pgn');
+  assert.strictEqual(Rookhub.pgnFileName('chessable', '12', 'Kurs', 'lines'), 'Kurs.pgn');
   assert.ok(Rookhub.pgnFileName('x', '1', 'A'.repeat(300)).length <= 124);
 
   const ereignisse = [];
@@ -264,9 +276,20 @@ test('Download: Dateiname aus Kursname, sonst Quelle-Id; Blob + <a download>, Bl
   assert.deepStrictEqual(ereignisse.at(-1), ['revoke', 'blob:x/1']);
 });
 
-test('Popup: jede Kurs-Box hat „PGN herunterladen", popup-guest.js nach popup-connection.js, keine Permission downloads', () => {
+test('Popup: jede Kurs-Box hat ZWEI Download-Knöpfe (Linien + Baum), popup-guest.js nach popup-connection.js, keine Permission downloads', () => {
   const html = lies('extension/popup.html');
-  for (const id of ['ci-download', 'cv-download', 'cc-download', 'cl-download']) assert.ok(html.includes('id="' + id + '"'), id);
+  for (const p of ['ci', 'cv', 'cc', 'cl']) {
+    assert.ok(html.includes('id="' + p + '-dl-lines"') && html.includes('data-i18n="download.lines"'), p + ' lines');
+    assert.ok(html.includes('id="' + p + '-dl-tree"') && html.includes('data-i18n="download.tree"'), p + ' tree');
+    assert.ok(!html.includes('id="' + p + '-download"'), p + ': alter Einzelknopf weg');
+  }
+  assert.ok(!/<select[^>]*dl/.test(html), 'kein Auswahlmenü');
+  const quellen = { 'popup-import.js': 'chessable', 'popup-chessiverse.js': 'chessiverse', 'popup-chesscom-course.js': 'chesscom', 'popup-chessly.js': 'chessly' };
+  for (const [f, q] of Object.entries(quellen)) {
+    const src = lies('extension/' + f);
+    assert.match(src, /_DL_LINES, 'lines'\], \[\w+_DL_TREE, 'tree'\]/, f);
+    assert.ok(src.includes("downloadCoursePgn('" + q + "'"), f + ' Quelle');
+  }
   assert.ok(html.indexOf('popup-connection.js') < html.indexOf('popup-guest.js'));
   assert.ok(html.indexOf('popup-guest.js') < html.indexOf('popup-import.js'));
   const manifest = JSON.parse(lies('extension/manifest.json'));
@@ -374,8 +397,27 @@ test('Popup: beim Öffnen mit echtem Konto wird ein übrig gebliebener Gast übe
   assert.strictEqual(p.el('import-note').textContent, 'guest.merged');
 });
 
+test('Popup: downloadCoursePgn holt das gewünschte Format und speichert unter passendem Namen', async () => {
+  const storage = { rookhubConfig: { url: 'https://rh.example', token: 'rkh_echt' } };
+  const p = popupGuest(storage, (msg) => (/guest\/merge/.test(msg.url) ? null : { ok: true, status: 200, body: '1. e4 *' }));
+  await ticks();
+  const gespeichert = [];
+  p.ctx.RepCheckRookhub = Object.assign({}, Rookhub, { saveTextFile: (env, text, name) => gespeichert.push([text, name]) });
+  await p.ctx.downloadCoursePgn('chessly', 'c1', 'Mein Kurs', null, 'tree');
+  await p.ctx.downloadCoursePgn('chessly', 'c1', 'Mein Kurs', null, 'lines');
+  assert.deepStrictEqual(p.gesendet.map((m) => m.url.split('format=')[1]), ['tree', 'lines']);
+  assert.deepStrictEqual(gespeichert, [['1. e4 *', 'Mein Kurs_tree.pgn'], ['1. e4 *', 'Mein Kurs.pgn']]);
+  assert.strictEqual(p.el('import-note').textContent, 'download.saved {"name":"Mein Kurs.pgn"}');
+});
+
 test('i18n: Gast-Zustand im Popup (de) wie gewünscht', () => {
   const I = require('../extension/lib/i18n.js');
   assert.strictEqual(I.rcTranslate('de', 'popup.guest.status'), 'Gast – mit Konto verbinden, um zu behalten/teilen');
   assert.strictEqual(I.rcTranslate('de', 'download.none'), 'Noch nichts importiert – erst Kurs holen.');
+  assert.strictEqual(I.rcTranslate('en', 'download.lines'), '⬇ Download as lines');
+  assert.strictEqual(I.rcTranslate('en', 'download.tree'), '⬇ Download as tree');
+  assert.strictEqual(I.rcTranslate('de', 'download.lines'), '⬇ Als Linien herunterladen');
+  assert.strictEqual(I.rcTranslate('de', 'download.tree'), '⬇ Als Baum herunterladen');
+  assert.strictEqual(I.rcTranslate('hr', 'download.lines'), '⬇ Preuzmi kao linije');
+  assert.strictEqual(I.rcTranslate('hr', 'download.tree'), '⬇ Preuzmi kao stablo');
 });

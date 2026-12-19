@@ -14,7 +14,8 @@ const CL_STATUS = document.getElementById('cl-status');
 const CL_ALERT = document.getElementById('cl-alert');
 const CL_WARN = document.getElementById('cl-warn');
 const CL_NEWSITE = document.getElementById('cl-newsite');
-const CL_DOWNLOAD = document.getElementById('cl-download');
+const CL_DL_LINES = document.getElementById('cl-dl-lines');
+const CL_DL_TREE = document.getElementById('cl-dl-tree');
 const CL_ALERT_KEY = 'rcChesslyCrawlAlert';
 let clTabId = null, clPoll = null, lastClState = null, clAlert = null;
 repaintHooks.push(() => { if (clTabId != null) { clRender(lastClState); clPaintAlert(); } });
@@ -35,7 +36,7 @@ function clRender(st) {
     CL_COURSE.textContent = t('import.notReady');
     CL_CRAWL.disabled = true;
     CL_IMPORTCAP.style.display = 'none';
-    CL_DOWNLOAD.disabled = true;
+    CL_DL_LINES.disabled = CL_DL_TREE.disabled = true;
     return;
   }
   if (!st.onCourse) CL_COURSE.textContent = t('clImport.openCourse');
@@ -46,7 +47,7 @@ function clRender(st) {
   }
   CL_CRAWL.textContent = st.busy ? t('ccImport.stop') : t('clImport.crawl');
   CL_CRAWL.disabled = !st.onCourse || !!st.stopping || st.licensed === false;
-  CL_DOWNLOAD.disabled = !st.onCourse || !st.courseId;
+  CL_DL_LINES.disabled = CL_DL_TREE.disabled = !st.onCourse || !st.courseId;
   CL_IMPORTCAP.style.display = st.onCourse && st.captured > 0 ? 'block' : 'none';
   CL_IMPORTCAP.textContent = t('clImport.importCaptured', { count: st.captured || 0 });
   CL_IMPORTCAP.disabled = !!st.busy;
@@ -136,7 +137,7 @@ async function initChesslyImport() {
     CL_NEWSITE.style.display = 'block';
     CL_COURSE.textContent = '';
     CL_CRAWL.style.display = 'none';
-    CL_DOWNLOAD.style.display = 'none';
+    CL_DL_LINES.style.display = CL_DL_TREE.style.display = 'none';
     return;
   }
   if (!/^https:\/\/old\.chessly\.com\//.test(tab.url)) return;
@@ -167,10 +168,13 @@ async function initChesslyImport() {
     CL_IMPORTCAP.disabled = true;
     clRender(await clSend('importCaptured'));
   });
-  CL_DOWNLOAD.addEventListener('click', () => {
-    const st = lastClState;
-    if (st && st.onCourse) downloadCoursePgn('chessly', st.courseId, st.courseName, CL_DOWNLOAD);
-  });
+  // Zwei Knöpfe (v1.80.1): eine Partie je Linie bzw. alles als ein Zugbaum.
+  for (const [knopf, format] of [[CL_DL_LINES, 'lines'], [CL_DL_TREE, 'tree']]) {
+    knopf.addEventListener('click', () => {
+      const st = lastClState;
+      if (st && st.onCourse) downloadCoursePgn('chessly', st.courseId, st.courseName, knopf, format);
+    });
+  }
   clPoll = setInterval(clTick, 1500);
   window.addEventListener('unload', () => { if (clPoll) clearInterval(clPoll); });
 }

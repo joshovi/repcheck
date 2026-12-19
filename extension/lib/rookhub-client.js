@@ -196,21 +196,26 @@
     return { error: responseError(resp, t).message, status: (resp && resp.status) || 0 };
   }
 
-  // Dateiname für den PGN-Download: Kursname (sonst Quelle-Id), ohne Zeichen, die ein Dateisystem ablehnt.
-  function pgnFileName(source, courseId, courseName) {
+  // Dateiname für den PGN-Download: Kursname (sonst Quelle-Id), ohne Zeichen, die ein Dateisystem ablehnt; der Baum
+  // (format 'tree', v1.80.1) endet auf „_tree.pgn" wie der Content-Disposition-Name des Servers.
+  const PGN_FORMATS = ['lines', 'tree'];
+  function pgnFormat(format) { return PGN_FORMATS.indexOf(format) >= 0 ? format : 'lines'; }
+  function pgnFileName(source, courseId, courseName, format) {
     let s = String(courseName || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim();
     s = s.replace(/^[.\s]+|[.\s]+$/g, '');
     if (!s) s = (String(source || 'course') + '-' + String(courseId || '')).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/-$/, '');
     if (s.length > 120) s = s.slice(0, 120).trim();
-    return s + '.pgn';
+    return s + (pgnFormat(format) === 'tree' ? '_tree' : '') + '.pgn';
   }
 
   // GET /api/extension/course-pgn über den Worker: { pgn } oder { none: true } (404: noch nichts importiert);
-  // ohne Verbindung und ohne Gast ist ebenfalls nichts da. Wirft bei anderen Fehlern.
-  async function fetchCoursePgn(chromeApi, source, courseId, t) {
+  // ohne Verbindung und ohne Gast ist ebenfalls nichts da. Wirft bei anderen Fehlern. `format`: 'lines' (Standard, eine
+  // Partie je Linie wie in RookHub gespeichert) oder 'tree' (alle Linien zu einem Zugbaum je Startstellung, baut der Server).
+  async function fetchCoursePgn(chromeApi, source, courseId, t, format) {
     const cfg = await readImportConfig(chromeApi);
     if (!cfg) return { none: true };
-    const path = '/api/extension/course-pgn?source=' + encodeURIComponent(source) + '&courseId=' + encodeURIComponent(courseId);
+    const path = '/api/extension/course-pgn?source=' + encodeURIComponent(source) + '&courseId=' + encodeURIComponent(courseId) +
+      '&format=' + pgnFormat(format);
     const resp = await sendVia(chromeApi, buildMessage(cfg, path, { method: 'GET', expect: 'text' }));
     if (resp && resp.status === 404) return { none: true };
     if (resp && resp.status === 401 && cfg.guest) { await clearGuest(chromeApi, cfg.token); return { none: true }; }
@@ -339,7 +344,7 @@
   const api = {
     DEFAULT_URL, GUEST_KEY, GUEST_CONSENT_KEY, baseUrl, contextInvalidated, isConnected, readConfig, buildMessage,
     responseError, create, sameOrigin, hostOf, guestTargetUrl, guestFor, readGuest, clearGuest, readImportConfig,
-    clientLabel, createGuest, ensureImportConfig, mergeGuest, pgnFileName, fetchCoursePgn, saveTextFile,
+    clientLabel, createGuest, ensureImportConfig, mergeGuest, pgnFormat, pgnFileName, fetchCoursePgn, saveTextFile,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckRookhub = api;

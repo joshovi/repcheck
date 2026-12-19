@@ -7,7 +7,8 @@ const CV_BOX = document.getElementById('chessiverse-import');
 const CV_COURSE = document.getElementById('cv-course');
 const CV_FETCH = document.getElementById('cv-fetch');
 const CV_STATUS = document.getElementById('cv-status');
-const CV_DOWNLOAD = document.getElementById('cv-download');
+const CV_DL_LINES = document.getElementById('cv-dl-lines');
+const CV_DL_TREE = document.getElementById('cv-dl-tree');
 let cvTabId = null, cvPoll = null, lastCvState = null;
 repaintHooks.push(() => { if (cvTabId != null) cvRender(lastCvState); });
 
@@ -26,14 +27,14 @@ function cvRender(st) {
   if (!st) {
     CV_COURSE.textContent = t('import.notReady');
     CV_FETCH.disabled = true;
-    CV_DOWNLOAD.disabled = true;
+    CV_DL_LINES.disabled = CV_DL_TREE.disabled = true;
     return;
   }
   CV_COURSE.textContent = st.onCourse
     ? t('cvImport.course', { name: st.courseName || st.courseId })
     : t('cvImport.openCourse');
   CV_FETCH.disabled = !st.onCourse || !!st.busy;
-  CV_DOWNLOAD.disabled = !st.onCourse;
+  CV_DL_LINES.disabled = CV_DL_TREE.disabled = !st.onCourse;
   CV_STATUS.textContent = st.status || '';
   CV_STATUS.style.color = st.ok === false ? '#b71c1c' : '#2a8c4a';
 }
@@ -60,10 +61,13 @@ async function initChessiverseImport() {
     CV_STATUS.textContent = t('cvImport.reading');
     cvRender(await cvSend('fetch'));
   });
-  CV_DOWNLOAD.addEventListener('click', () => {
-    const st = lastCvState;
-    if (st && st.onCourse) downloadCoursePgn('chessiverse', st.courseId, st.courseName, CV_DOWNLOAD);
-  });
+  // Zwei Knöpfe (v1.80.1): eine Partie je Linie bzw. alles als ein Zugbaum.
+  for (const [knopf, format] of [[CV_DL_LINES, 'lines'], [CV_DL_TREE, 'tree']]) {
+    knopf.addEventListener('click', () => {
+      const st = lastCvState;
+      if (st && st.onCourse) downloadCoursePgn('chessiverse', st.courseId, st.courseName, knopf, format);
+    });
+  }
   cvPoll = setInterval(cvTick, 1500);
   window.addEventListener('unload', () => { if (cvPoll) clearInterval(cvPoll); });
 }

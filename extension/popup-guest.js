@@ -5,8 +5,9 @@
 //      eigentliche Logik (Zustimmung merken, POST /api/extension/guest, rookhubGuest) liegt in lib/rookhub-client.js.
 //   2. Übernahme ins Konto (tryGuestMerge): nach „Token von Hand speichern", nach der Ein-Klick-Verbindung (falls der
 //      Worker es nicht schon geschafft hat) und bei jedem Öffnen, solange ein Gast derselben Instanz übrig ist.
-//   3. „PGN herunterladen" (downloadCoursePgn): GET /api/extension/course-pgn über den Worker, gespeichert per Blob +
-//      <a download> — ohne Berechtigung `downloads`. Für Gäste UND verbundene Nutzer.
+//   3. „Als Linien herunterladen" / „Als Baum herunterladen" (downloadCoursePgn, zwei Knöpfe je Kurs-Box, v1.80.1):
+//      GET /api/extension/course-pgn?format=lines|tree über den Worker, gespeichert per Blob + <a download> — ohne
+//      Berechtigung `downloads`. Für Gäste UND verbundene Nutzer.
 // Meldungen stehen in #import-note (wird vom Zustands-Poll der Import-Boxen nicht überschrieben).
 // Klassisches Skript im globalen Scope des Popups (popup.html lädt es nach popup-connection.js); beim Laden nur Zugriff
 // auf Früheres, die Neubeschriftung hängt in repaintHooks (popup.js).
@@ -94,16 +95,16 @@ async function tryGuestMerge(known) {
   return res;
 }
 
-// „PGN herunterladen" einer Import-Box: Quelle wie beim Import (chessable/chessiverse/chesscom/chessly), courseId wie
-// dort (bei Chessable die bid).
-async function downloadCoursePgn(source, courseId, courseName, button) {
+// Download einer Import-Box: Quelle wie beim Import (chessable/chessiverse/chesscom/chessly), courseId wie dort (bei
+// Chessable die bid), format 'lines' oder 'tree'.
+async function downloadCoursePgn(source, courseId, courseName, button, format) {
   if (!courseId) return;
   if (button) button.disabled = true;
   setImportNote('download.loading');
   try {
-    const r = await self.RepCheckRookhub.fetchCoursePgn(chrome, source, courseId, t);
+    const r = await self.RepCheckRookhub.fetchCoursePgn(chrome, source, courseId, t, format);
     if (r.none) { setImportNote('download.none', null, true); return; }
-    const name = self.RepCheckRookhub.pgnFileName(source, courseId, courseName);
+    const name = self.RepCheckRookhub.pgnFileName(source, courseId, courseName, format);
     self.RepCheckRookhub.saveTextFile({ document, URL, Blob, setTimeout }, r.pgn, name);
     setImportNote('download.saved', { name });
   } catch (e) {
