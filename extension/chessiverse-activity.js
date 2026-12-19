@@ -1,0 +1,170 @@
+// Content-Script (ISOLIERTE Welt) auf chessiverse.com: „Kurs holen" für das Popup (v1.76.0). Liest den Kurs der
+// geöffneten Seite und schickt ihn als PGN an RookHub (POST /api/extension/course-import → Repertoire). Keine eigene
+// Oberfläche auf der Seite; das Popup fragt den Zustand per {type:'rc-chessiverse', action:'state'|'fetch'} ab.
+//
+// Quellen in dieser Reihenfolge (Einzelheiten in lib/chessiverse-course.js):
+//   1. Klartext-PGN aus der IndexedDB `chessiverse-course-content` der Seite — mit Kommentaren und Varianten. Gibt es
+//      erst, wenn der Kurs einmal im Lesemodus geöffnet war.
+//   2. Zugbaum des Explorer-Endpunkts (GET, mit dem Firebase-Anmeldetoken der Seite aus `firebaseLocalStorageDb`) —
+//      nur Züge.
+// Beide Datenbanken gehören der SEITE und werden nur gelesen: fehlt eine, wird sie nicht angelegt (Upgrade abgebrochen).
+// Gegen chessiverse.com gehen höchstens drei GET-Abrufe je Klick (Kursliste für Name/UUID, Explorer) — nie etwas
+// Schreibendes, und der verschleierte content-Endpunkt wird nicht angefasst.
+(function () {
+  'use strict';
+
+  if (window.__repcheckChessiverse) return;
+  window.__repcheckChessiverse = true;
+
+  const Lib = self.RepCheckChessiverse;
+  const API = 'https://api.chessiverse.com/api';
+  const CONTENT_DB = 'chessiverse-course-content';
+  const AUTH_DB = 'firebaseLocalStorageDb';
+  const SOURCE_KEYS = { idb: 'cvImport.source.idb', explorer: 'cvImport.source.explorer' };
+
+  let rcLang = 'en';
+  function t(key, params) {
+    const i18n = self.RepCheckI18n;
+    if (!i18n || typeof i18n.translate !== 'function') return key;
+    return i18n.translate(rcLang, key, params);
+  }
+  try {
+    chrome.storage.local.get(['rcLang'], (r) => {
+      const i18n = self.RepCheckI18n;
+      rcLang = (i18n && typeof i18n.resolveLang === 'function') ? i18n.resolveLang(r && r.rcLang, navigator.languages) : 'en';
+    });
+  } catch (e) { /* bleibt en */ }
+
+  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined }) : null;
+
+  // Zustand für das Popup. `status` ist fertiger Text in der Sprache des Augenblicks (wie bei chessable-activity.js).
+  const S = { busy: false, status: '', ok: null, courseName: null, courseUuid: null, nameFor: null };
+
+  // ---- Website-Speicher lesen, ohne etwas anzulegen ----
+  async function dbExists(name) {
+    try {
+      if (typeof indexedDB.databases !== 'function') return true; // alter Browser: open() bricht das Anlegen ab
+      return (await indexedDB.databases()).some((d) => d && d.name === name);
+    } catch (e) { return true; }
+  }
+
+  function openExisting(name) {
+    return new Promise((resolve) => {
+      let req;
+      try { req = indexedDB.open(name); } catch (e) { resolve(null); return; }
+      // Neu anlegen hieße: die Datenbank der Seite gibt es nicht — dann nichts erzeugen.
+      req.onupgradeneeded = () => { try { req.transaction.abort(); } catch (e) { /* egal */ } };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    });
+  }
+
+  async function readAll(dbName, store) {
+    if (!(await dbExists(dbName))) return [];
+    const db = await openExisting(dbName);
+    if (!db) return [];
+    try {
+      if (!db.objectStoreNames.contains(store)) return [];
+      return await new Promise((resolve) => {
+        const req = db.transaction(store, 'readonly').objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+    } catch (e) { return []; } finally { try { db.close(); } catch (e) { /* egal */ } }
+  }
+
+  // Anmeldung der Seite (Firebase): uid + ID-Token. Abgelaufen → null (die Seite erneuert ihn selbst, solange sie offen ist).
+  async function readAuth() {
+    const rows = await readAll(AUTH_DB, 'firebaseLocalStorage');
+    const row = rows.find((r) => r && String(r.fbase_key || '').startsWith('firebase:authUser:'));
+    const v = row && row.value;
+    const tm = v && v.stsTokenManager;
+    if (!v || !v.uid || !tm || !tm.accessToken) return null;
+    if (tm.expirationTime && Number(tm.expirationTime) < Date.now() + 30000) return null;
+    return { uid: v.uid, token: tm.accessToken };
+  }
+
+  async function apiGet(auth, path) {
+    const res = await fetch(API + path, { headers: { Authorization: 'Bearer ' + auth.token, Accept: 'application/json' }, credentials: 'omit' });
+    if (!res.ok) { const err = new Error('chessiverse HTTP ' + res.status); err.status = res.status; throw err; }
+    const j = await res.json();
+    return (j && typeof j === 'object' && 'data' in j) ? j.data : j;
+  }
+
+  // Titel + UUID aus der eigenen Kursliste (ein GET). Fehlt der Kurs dort, bleibt es beim shortName.
+  async function courseMeta(auth, shortName) {
+    try {
+      const list = await apiGet(auth, '/users/' + encodeURIComponent(auth.uid) + '/courses/explorer-courses');
+      const arr = Array.isArray(list) ? list : (list && (list.courses || list.items)) || [];
+      const c = arr.find((x) => x && x.shortName === shortName);
+      return c ? { title: c.title || null, uuid: c.courseId || c.id || null } : null;
+    } catch (e) { return null; }
+  }
+
+  function currentCourse() { return Lib ? Lib.courseFromPath(location.pathname) : null; }
+
+  async function ensureName(shortName) {
+    if (S.nameFor === shortName) return;
+    S.nameFor = shortName; S.courseName = null; S.courseUuid = null;
+    const auth = await readAuth();
+    const meta = auth ? await courseMeta(auth, shortName) : null;
+    if (S.nameFor !== shortName) return;
+    if (meta) { S.courseName = meta.title; S.courseUuid = meta.uuid; }
+  }
+
+  async function fetchCourse() {
+    const shortName = currentCourse();
+    if (!shortName || S.busy) return;
+    S.busy = true; S.ok = null; S.status = t('cvImport.reading');
+    try {
+      let pgn = '', source = 'idb', games = 0;
+      const picked = Lib.pickChapters(await readAll(CONTENT_DB, 'content'), shortName);
+      const auth = await readAuth();
+      if (auth && S.nameFor !== shortName) await ensureName(shortName);
+      if (picked && picked.chapters.length) {
+        pgn = Lib.joinChapters(picked.chapters);
+        games = picked.chapters.length;
+        if (!S.courseUuid) S.courseUuid = picked.courseUuid;
+      } else {
+        if (!auth) throw Object.assign(new Error(t('cvImport.err.login')), { shown: true });
+        const uuid = S.courseUuid || (await courseMeta(auth, shortName) || {}).uuid;
+        if (!uuid) throw Object.assign(new Error(t('cvImport.err.noData')), { shown: true });
+        const data = await apiGet(auth, '/users/' + encodeURIComponent(auth.uid) + '/courses/' + encodeURIComponent(uuid) + '/explorer?library=main');
+        if (!S.courseName && data && data.title) S.courseName = data.title;
+        const res = Lib.explorerToPgn(data, typeof Chess !== 'undefined' ? Chess : undefined, { site: location.origin + '/courses/' + shortName, courseName: S.courseName });
+        if (!res.pgn || !res.moves) throw Object.assign(new Error(t('cvImport.err.noData')), { shown: true });
+        pgn = res.pgn; games = res.games; source = 'explorer';
+      }
+      const name = S.courseName || Lib.pgnHeader(pgn, 'StudyName') || shortName;
+      S.status = t('cvImport.sending');
+      if (!Rookhub) throw new Error(t('err.libMissing'));
+      const r = await Rookhub.request('/api/extension/course-import', {
+        method: 'POST',
+        body: { source: 'chessiverse', courseId: shortName, courseName: name, pgn },
+      });
+      const params = { name: (r && r.name) || name, count: (r && r.games) || games, source: t(SOURCE_KEYS[source]) };
+      S.status = t(r && r.created ? 'cvImport.doneCreated' : (r && r.unchanged ? 'cvImport.doneUnchanged' : 'cvImport.doneReplaced'), params);
+      S.ok = true;
+      try { chrome.storage.local.set({ rcCourseFetched: true }); } catch (e) { /* nur Einführung */ }
+    } catch (e) {
+      S.ok = false;
+      S.status = e && e.shown ? e.message : t('cvImport.err.failed', { error: (e && e.message) || String(e) });
+    } finally {
+      S.busy = false;
+    }
+  }
+
+  function state() {
+    const shortName = currentCourse();
+    if (shortName && S.nameFor !== shortName) ensureName(shortName);
+    return { onCourse: !!shortName, courseId: shortName, courseName: shortName ? S.courseName : null, busy: S.busy, status: S.status, ok: S.ok };
+  }
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || msg.type !== 'rc-chessiverse') return false;
+    if (msg.action === 'fetch') { fetchCourse(); sendResponse(state()); return false; }
+    if (msg.action === 'state') { sendResponse(state()); return false; }
+    return false;
+  });
+})();

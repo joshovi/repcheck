@@ -49,6 +49,7 @@
   "[\"storage.onChanged\"]",
   "[\"storage.set\",[\"rookhubConfig\"]]",
   "[\"tabs.query\"]",
+  "[\"tabs.query\"]",
   "[\"tabs.query\"]"
  ],
  "start": {
@@ -71,6 +72,7 @@
   },
   "chessable-import": {},
   "chessable-state": {},
+  "chessiverse-import": {},
   "ci-alert": {
    "display": "none"
   },
@@ -105,6 +107,9 @@
    "value": "2.5"
   },
   "crawl-state": {},
+  "cv-course": {},
+  "cv-fetch": {},
+  "cv-status": {},
   "error-hint": {},
   "lang-select": {},
   "notice-choose": {},
@@ -160,6 +165,7 @@
   },
   "chessable-import": {},
   "chessable-state": {},
+  "chessiverse-import": {},
   "ci-alert": {
    "display": "none"
   },
@@ -194,6 +200,9 @@
    "value": "2.5"
   },
   "crawl-state": {},
+  "cv-course": {},
+  "cv-fetch": {},
+  "cv-status": {},
   "error-hint": {},
   "lang-select": {
    "value": "hr"
@@ -251,6 +260,7 @@
   },
   "chessable-import": {},
   "chessable-state": {},
+  "chessiverse-import": {},
   "ci-alert": {
    "display": "none"
   },
@@ -285,6 +295,9 @@
    "value": "2.5"
   },
   "crawl-state": {},
+  "cv-course": {},
+  "cv-fetch": {},
+  "cv-status": {},
   "error-hint": {},
   "lang-select": {
    "value": "hr"

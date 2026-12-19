@@ -1,10 +1,10 @@
 # Privacy Policy — RepCheck — Opening Repertoire Deviation Checker
 
-**Stand**: 2026-11-15 · **Geprüft gegen Version der Erweiterung**: 1.75.0
+**Stand**: 2026-12-19 · **Geprüft gegen Version der Erweiterung**: 1.76.0
 
 ## Kurz gesagt
-- Die Erweiterung läuft auf chess.com, lichess.org und chessable.com. **Ohne RookHub-Verbindung** vergleicht sie auf chess.com/lichess rein lokal (Repertoire aus einem PGN-Ordner oder eingefügtem Text) und sendet nichts an RookHub. Die einzige Ausnahme sind trainierte Chessable-Linien, und die nur nach deiner ausdrücklichen Zustimmung (Abschnitt „Ohne Verbindung").
-- **Mit RookHub-Verbindung** schickt sie Daten an die verbundene Instanz: auf chess.com/lichess die Züge der geprüften Partie und die Ids der Partien in einer Partienliste, auf chessable.com die Kursinhalte, die du trainierst oder holst, dazu Trainingszeit und Trainingsergebnisse. Die Liste steht unten.
+- Die Erweiterung läuft auf chess.com, lichess.org, chessable.com und chessiverse.com. **Ohne RookHub-Verbindung** vergleicht sie auf chess.com/lichess rein lokal (Repertoire aus einem PGN-Ordner oder eingefügtem Text) und sendet nichts an RookHub. Die einzige Ausnahme sind trainierte Chessable-Linien, und die nur nach deiner ausdrücklichen Zustimmung (Abschnitt „Ohne Verbindung").
+- **Mit RookHub-Verbindung** schickt sie Daten an die verbundene Instanz: auf chess.com/lichess die Züge der geprüften Partie und die Ids der Partien in einer Partienliste, auf chessable.com die Kursinhalte, die du trainierst oder holst, dazu Trainingszeit und Trainingsergebnisse, auf chessiverse.com nach deinem Klick den Inhalt des geöffneten Kurses. Die Liste steht unten.
 - **Die voreingestellte Instanz `https://rookhub.oberschmid.homes` betreibt der Autor der Erweiterung.** Die Ein-Klick-Verbindung ist mit dieser Adresse vorbelegt. Verbindest du dich dort, sieht der Autor als Betreiber alle Daten, die die Erweiterung dorthin schickt. Trägst du eine eigene Instanz ein, gehen die Daten nur dorthin.
 - Keine Telemetrie, kein Analytics, kein Crash-Reporting, keine Werbung, keine Tracker.
 
@@ -45,13 +45,20 @@ Alle Aufrufe tragen deinen Extension-Token (`Authorization: Bearer rkh_…`, Sco
 | „⚡ Kurs holen" bricht mit einem anderen Fehler ab (etwa in der Erweiterung oder beim Senden) | Kurs-Id und -Name, Ziel (Repertoire/Buch), Phase des Laufs, Fehlertext, Zahl geholter und gesendeter Linien, Version der Erweiterung, Browser mit Hauptversion (kein vollständiger User-Agent) | `POST /api/extension/chessable/crawl-error` |
 | Klick auf „Remember line" | Aktuelle Stellung (FEN), Kurs-Id, Kursname, Seitenadresse | `POST /api/extension/remember-line` |
 
+**chessiverse.com**
+
+| Wann | Was | Endpunkt |
+|------|-----|----------|
+| Klick im Popup auf „⚡ Kurs nach RookHub holen" | Kennung (aus der Adresse) und Name des geöffneten Kurses und sein Inhalt als PGN (Züge, Varianten und — wenn die Seite den Kurs schon im Browser abgelegt hat — die Kommentare des Kursautors). RookHub legt daraus ein Eröffnungsrepertoire an bzw. ersetzt es beim erneuten Holen | `POST /api/extension/course-import` |
+
 **Verbindung herstellen („🔗 Mit RookHub verbinden")**
 
 Die Erweiterung öffnet einen Tab der eingetragenen Instanz (vorbelegt: `https://rookhub.oberschmid.homes`). Nach deinem Klick liest sie dort mit dem Recht `scripting` das Anmelde-JWT aus dem `localStorage` der RookHub-Seite (`rookhub_user`) — nur aus einem Tab genau dieser Instanz — und legt damit einmalig einen Extension-Token an (`POST /api/profile/tokens`, Name „RepCheck (Browser)", gültig ein Jahr). Verbindest du denselben Browser erneut, widerruft sie mit demselben JWT den bisherigen Token dieses Browsers (`DELETE /api/profile/tokens/{id}`; bei einer Verbindung von vor Version 1.68.11 sucht sie ihn vorher in deiner Token-Liste, `GET /api/profile/tokens`). Das JWT wird nicht gespeichert und für nichts anderes verwendet; gespeichert werden nur der zurückgegebene `rkh_`-Token und seine Id. Alternativ trägst du URL und Token von Hand ein. „Trennen" widerruft den Token auch in RookHub (`DELETE /api/extension/token/self`); kennt die Instanz das noch nicht, wird er nur in der Erweiterung gelöscht, und das Popup sagt dir, dass du ihn im Profil löschen musst.
 
-## Verbindungen zu chess.com, lichess.org und chessable.com
+## Verbindungen zu chess.com, lichess.org, chessable.com und chessiverse.com
 - **chess.com / lichess.org** — die Erweiterung liest die Seite (Zugliste, Partienliste). Beim Speichern oder Schicken einer Partie holt sie Kopfdaten und Züge über die Schnittstelle der Plattform selbst (chess.com `/callback/{live|daily}/game/{id}`, lichess `/game/export/{id}`, auf einer lichess-Übertragung oder -Studie das gezeigte Kapitel über `/api/study/{id}/{kapitel}.pgn`), also vom Server, auf dessen Seite du gerade bist. Sie schreibt dort nichts.
 - **chessable.com** — die Erweiterung (a) liest den im `localStorage` der Seite abgelegten Chessable-Token, (b) liest für die FEN-Tools die Brettstellung aus der Seite, (c) misst die aktive Trainingszeit, (d) liest die Antworten mit, die die Seite beim Training ohnehin von Chessable lädt (getReview, getList, getGame, den Request des Fortschritts-Reports). Mit deiner bestehenden Chessable-Anmeldung **ruft sie selbst Daten bei Chessable ab**: Kursnamen (`getHomeData`), mit RookHub-Verbindung die Kursstruktur für die Fortschrittszähler (`getCourse`, auf der Startseite höchstens 25 Kurse je Besuch, mit Pause) und nach deinem Klick auf „⚡ Kurs holen" Kursstruktur, Kapitel und Linien (`getCourse`, `getList`, `getGame`, mit Pause). Sie schreibt nichts zu Chessable. „Search FEN" öffnet auf Knopfdruck eine chessable.com-Suchseite.
+- **chessiverse.com** — nur nach deinem Klick auf „⚡ Kurs nach RookHub holen": die Erweiterung liest (a) den Kursinhalt, den die Seite selbst entschlüsselt und in ihrer IndexedDB `chessiverse-course-content` abgelegt hat, und (b) aus der IndexedDB `firebaseLocalStorageDb` der Seite deine Benutzer-Id und dein Anmeldetoken bei chessiverse. Damit ruft sie bei `api.chessiverse.com` höchstens die Liste deiner Kurse (für Name und Kennung) und, falls (a) leer ist, den Zugbaum des Kurses ab (`/users/{id}/courses/explorer-courses`, `/users/{id}/courses/{kurs}/explorer`, nur GET). Sie schreibt nichts zu chessiverse, legt in deren Datenbanken nichts an und schickt das chessiverse-Token nirgendwohin außer an `api.chessiverse.com`.
 - **Der Chessable-Token** geht nur an chessable.com selbst (als Anmeldung bei den Abrufen oben), nie an RookHub oder sonst wohin. Der Knopf „Chessable-Token kopieren" legt ihn in die Zwischenablage, zur Nutzung in piratechess (https://github.com/kahalm/piratechess).
 
 Weitere Server kontaktiert die Erweiterung nicht. Der Discord-Link im Hinweis nach einer unerwarteten Chessable-Antwort öffnet nur auf Klick eine Seite.
@@ -71,6 +78,7 @@ Die Werte in `chrome.storage.local` gehören der Erweiterung; Webseiten können 
 | **Zwischenspeicher von „⚡ Kurs holen"** | IndexedDB `RepCheckCrawlCache` im Websitespeicher von chessable.com | Chessables Antworten auf `getCourse` und `getList` der zuletzt geholten Kurse (Kursstruktur, Kapitel mit ihren Linien, darin auch dein Trainingsstand wie der Schwierigkeitszähler `nHard`), damit ein zweiter Versuch nach einem Abbruch sie nicht erneut abrufen muss. Jeder Eintrag gilt 24 Stunden; ältere werden beim nächsten „Kurs holen" gelöscht. Geht nirgendwohin |
 | **Tägliche Trainingsstatistik** | `chrome.storage.local` (`rcDailyStats`) | Anzeige im Popup; bleibt lokal |
 | **Einstellungen und Zustände** | `chrome.storage.local` (`chessableButtons`, `crawlDelay`, `rcLang`, `rcReviewConsent`, `rcOnboarding`, `rcButtonsNotice`, `rcCourseFetched`, `rcCrawlAlert`, `rcBanRiskAck`, `rookhubPairing`) | Button-Auswahl, Pause beim Kurs holen, Sprache, deine Zustimmung, Einführung, Hinweise, ob der Hinweis zum Sperrrisiko vor „Kurs holen" noch erscheinen soll, Stand der Ein-Klick-Verbindung (ohne JWT) |
+| **chessiverse: Kursinhalt, Anmeldetoken** | nicht gespeichert — gelesen aus den IndexedDBs `chessiverse-course-content` und `firebaseLocalStorageDb`, die chessiverse.com selbst in seinem Websitespeicher anlegt; die Erweiterung legt dort nichts an | „⚡ Kurs nach RookHub holen" (s. o.) |
 | **Partiezüge, beim Training mitgelesene Chessable-Antworten** | nur im Arbeitsspeicher des Tabs (bis auf den Zwischenspeicher von „⚡ Kurs holen" oben) | Vergleich, Speichern, Anhängen wie oben beschrieben |
 
 ## Wer hat Zugriff?
@@ -88,7 +96,7 @@ Die Werte in `chrome.storage.local` gehören der Erweiterung; Webseiten können 
 
 ## Berechtigungen im Manifest
 - `host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]` — damit der Background-Service-Worker eine RookHub-Instanz unter beliebiger Adresse erreicht. Er leitet nur an die eingetragene Instanz und an die Standard-Instanz weiter, nur per HTTPS (http nur für `localhost`/`127.0.0.1`), ohne Cookies und nur für Anfragen der Erweiterung selbst.
-- `content_scripts.matches: ["https://www.chess.com/*", "https://lichess.org/*", "https://www.chessable.com/*", "https://chessable.com/*"]` — die Repertoire-Prüfung und die Partienlisten auf chess.com/lichess, die Chessable-Funktionen auf chessable.com.
+- `content_scripts.matches: ["https://www.chess.com/*", "https://lichess.org/*", "https://www.chessable.com/*", "https://chessable.com/*", "https://chessiverse.com/*", "https://www.chessiverse.com/*"]` — die Repertoire-Prüfung und die Partienlisten auf chess.com/lichess, die Chessable-Funktionen auf chessable.com, „Kurs holen" auf chessiverse.com.
 - `scripting` — Skripte der Erweiterung in einen schon offenen Tab nachladen, wenn du im Popup einen Knopf drückst, und bei der Ein-Klick-Verbindung das Anmelde-JWT aus dem RookHub-Tab lesen.
 - `activeTab` — nach einem Klick im Popup auf den gerade aktiven Tab zugreifen.
 - `storage` — die oben genannten Werte in `chrome.storage.local` ablegen.

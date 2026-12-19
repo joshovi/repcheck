@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RepCheck — Opening Repertoire Checker",
-  "version": "1.75.2",
-  "description": "Markiert Abweichungen vom Eröffnungsrepertoire auf chess.com & lichess (PGN oder RookHub); chessable: FEN-Tools + RookHub.",
+  "version": "1.76.0",
+  "description": "Markiert Abweichungen vom Eröffnungsrepertoire auf chess.com & lichess (PGN oder RookHub); chessable: FEN-Tools + RookHub; chessiverse: Kurs nach RookHub.",
   "homepage_url": "https://github.com/kahalm/repcheck",
   "icons": {
     "16": "icons/icon16.png",
@@ -89,6 +89,20 @@
       ],
       "run_at": "document_idle",
       "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://chessiverse.com/*",
+        "https://www.chessiverse.com/*"
+      ],
+      "js": [
+        "chess.min.js",
+        "lib/i18n.js",
+        "lib/rookhub-client.js",
+        "lib/chessiverse-course.js",
+        "chessiverse-activity.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "background": {

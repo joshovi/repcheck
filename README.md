@@ -25,6 +25,7 @@ Beide bieten identische Funktionalität und teilen sich denselben IndexedDB-Layo
 - **Soft-Limit-Warnung** bei > 5 MB Gesamtgröße der Repertoires
 - **Chessable-FEN-Tools** (ab v1.9.0): auf `chessable.com` zwei Knöpfe unten rechts — **Copy FEN** (aktuelle Brettstellung in die Zwischenablage) und **Search FEN** (öffnet die Chessable-FEN-Suche der Stellung) — plus Anzeige der zuletzt erspielten **XP**
 - **Chessable-Trainingszeit → RookHub** (ab v1.10.0): misst auf `chessable.com` die aktive Trainingszeit (Brett da, Tab aktiv, kürzliche Zug-/Klick-Aktivität) und meldet sie an die konfigurierte RookHub-Instanz — dort zählt sie auf das Tagesziel der Kategorie „Chessable" im Trainingsziele-Tracker. Nur aktiv, wenn RookHub-URL+Token hinterlegt sind
+- **chessiverse.com → RookHub-Repertoire** (ab v1.76.0, Extension): auf einer Kursseite von `chessiverse.com` (`/courses/<kurs>/…`) zeigt das Popup „⚡ Kurs nach RookHub holen". Die Erweiterung nimmt das Klartext-PGN, das chessiverse nach dem Öffnen des Kurses im Lesemodus („Study") selbst im Browser ablegt (mit Kommentaren und Varianten), sonst den Zugbaum des chessiverse-Explorers (nur Züge), und legt den Kurs in RookHub als Eröffnungsrepertoire ab; erneutes Holen ersetzt die Kursdatei im selben Repertoire. Braucht eine RookHub-Verbindung und RookHub ≥ 1.168.0. Zu chessiverse wird nichts geschrieben
 - **Chessable-Token-Auslese** (ab v1.8.0): liest auf `chessable.com` den eigenen API-Token aus dem `localStorage` und bietet ihn lokal zum Kopieren an — für die Nutzung in [piratechess](https://github.com/kahalm/piratechess) (Chessable-Kurs-Export). Der Token verlässt den Browser nicht
 
 ## Chessable-FEN-Tools
@@ -127,10 +128,11 @@ repcheck/
 │   ├── chessable-activity/       # Teil-Dateien davon (Trainingszeit, Kurs-Kontext, Mitschnitt, Karten, Kurs holen, Fortschritt …)
 │   ├── chessable-fen.js          # Content-Script (world: MAIN) auf chessable.com: FEN-Copy/Search + XP-Anzeige
 │   ├── chessable-fen/            # Teil-Dateien davon (Zug-Rückmeldung, Pool, Zen, Leiste)
+│   ├── chessiverse-activity.js   # Content-Script (isoliert) auf chessiverse.com: „Kurs holen" → RookHub-Repertoire
 │   ├── lib/                      # geteilte, Node-getestete Helfer (siehe CLAUDE.md „Geteilte Module")
 │   ├── background.js             # Service-Worker (CORS-freie Fetches)
 │   ├── popup.html                # Toolbar-Button-Popup (Status + „Chessable-Token kopieren")
-│   ├── popup.js                  # + popup-connection.js, popup-settings.js, popup-share.js, popup-import.js
+│   ├── popup.js                  # + popup-connection.js, popup-settings.js, popup-share.js, popup-import.js, popup-chessiverse.js
 │   ├── icons/                    # 16/48/128 PNG
 │   ├── generate-icons.py         # Placeholder-Icon-Generator (Pillow)
 │   └── web-ext-config.cjs        # web-ext-CLI-Konfig
@@ -145,6 +147,7 @@ repcheck/
 |---------|----------|------|-------|
 | GET | `/api/extension/repertoires?kind=opening` | Bearer `rkh_…` (Scope `extension`) | Liste der Eröffnungs-Repertoires {id, name, fileCount, kind, totalSizeBytes} |
 | GET | `/api/extension/repertoires/{id}/pgn` | Bearer `rkh_…` (Scope `extension`) | Kombinierter PGN-Text |
+| POST | `/api/extension/course-import` | Bearer `rkh_…` (Scope `extension`) | chessiverse-Kurs als PGN → Eröffnungsrepertoire `{ source: "chessiverse", courseId, courseName, pgn }` (RookHub ≥ 1.168.0) |
 
 Server-Seite: [RookHub v0.79.1+](https://github.com/kahalm/rookhub) — `ExtensionController` mit Scope-Guard.
 

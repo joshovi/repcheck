@@ -51,6 +51,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 | `lib/rookhub-client.js` | `self.RepCheckRookhub` | Gemeinsamer RookHub-Client (v1.68.4): Standard-Adresse, `readConfig`, `buildMessage` (Bearer/JSON), `responseError` (401 → `err.tokenInvalid`, sonst Servertext/HTTP-Status), `create({ t }).request(path, { body })`. Bisher laufen die Import-Pfade von `chessable-activity.js` (`ingest`, `ingest/chunk`, `ingest/live`) und „Trennen" im Popup (`token/self`) darüber; die übrigen Aufrufer (Best-effort-Pfade, `rookhubProxy` in content.js, popup.js) ziehen mit der Zerlegung nach. Die Standard-Adresse steht zusätzlich in background.js/popup-connection.js/welcome.js/chessable-activity/capture-harvest.js — `test/rookhub-client.test.js` hält alle gleich |
 | `lib/site-adapters.js` | `self.RepCheckSiteAdapters` | Site-Adapter chess.com/lichess (`ADAPTERS`, `chessComMoveList`, `LICHESS_FIGURINES`), nur vor `content.js` geladen (Z37); siehe „Site-Adapter" |
 | `lib/fen-extract.js` | `self.RepCheckFenExtract` | FEN der angezeigten Chessable-Stellung (React-Fiber > cm-chessboard > chessground), nur in der MAIN-World vor `chessable-fen.js` (Z38); Golden `test/chessable-fen-extract.test.js` |
+| `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`; Test `test/chessiverse-course.test.js` |
 
 Eine Lib wird als eigenes Content-Script VOR ihren Konsumenten geladen (Manifest
 `content_scripts`) — das ist die EINZIGE Stelle, an der sie eingetragen wird. Das Popup lädt in
@@ -125,6 +126,36 @@ entfallen — es gibt nichts mehr zu generieren.
 - **„Kurs holen" nur auf einer Kursseite** (v1.68.14, S1-012) — die Kurs-ID kommt in beiden Welten aus `lib/chessable-course-id.js` (URL > Fiber > Link). Bis v1.68.13 hatte jede Datei ihre eigene Fassung: `chessable-activity.js` fiel ohne Kurs in URL und Bridge auf den ERSTEN `a[href*="/course/"]` zurück, `chessable-fen.js` nahm den Link sogar vor dem Fiber. Auf der Startseite (Kurskarten verlinken `/course/{bid}`) meldete `importState` damit `onCourse: true` für die erste Karte, das Popup schaltete „Kurs holen" frei, und nach der Bannrisiko-Bestätigung (ohne Kursnamen) lief ein Crawl für einen Kurs, den niemand gewählt hatte. Jetzt: `pageCourseId()` liefert nur auf einer Kursseite eine ID (`isOnCourse`: Pfad `/course|practice|learn/{n}` oder ID aus URL/Fiber) — `importState` (onCourse/bid/courseName) und `crawlAndImport` (sonst `err.noCourse`, nichts geholt) nutzen sie; `currentCourseId()` mit Link-Rückfall und Sticky bleibt für die Trainingszeit-Zuordnung. Die Bridge `course-id` trägt dafür `courseIdSource`; als Fiber zählt in der isolierten Welt nur eine Bridge-ID mit `courseIdSource: 'fiber'` (eine alte `chessable-fen.js` ohne Quelle nicht). Die Bannrisiko-Box nennt den Kurs (`import.warn.course`/`import.warn.courseId`). Test: `test/chessable-course-id.test.js`.
 - **Fortschritts-Zähler auf Kursübersicht und Startseite** (v1.58.0, **Extension-only**) — zweiter Anlauf nach dem Revert von v1.52.0, diesmal mit Ankern aus echten Inspector-Dumps (volles `pageHtml`, 13.09.): Kursübersicht `#chapterBoxes a.levelBox[href=/course/{bid}/{lid}]` → Badge `✓ done/total` in `.progressVisuals` neben Chessables eigenem Zähler, Kurs-Summe an `h1.courseUI-bookChapter`; Startseite `#mainBooksList .bookHome[data-bid]` → Badge in `.bookDetails` (NIE über Links — dieselben Kurs-Links stehen auch in Dropdown-Menüs). Zähler = Schnittmenge aus `/chessable/progress`-oids und der Kursstruktur (getCourse `includeVariations`), nicht der rohe oid-Count (das war der 413-bei-365-Fehler). Kursstruktur wird je bid in `chrome.storage.local` `courseStructures` gemerkt (7 Tage, max. 80 Kurse, `pruneStructures`); Kurs-/Kapitelseiten legen sie beim Laden ab, die Startseite holt fehlende mit Pause (`crawlPauseMs`, max. 25 je Besuch) und zeigt Badges nur für Kurse, die auf RookHub liegen. `ensureProgress` läuft nur noch auf `/course|practice|learn/{bid}` — vorher löste die Startseite ein getCourse für den erstbesten Kurs-Link aus.
 
+
+## chessiverse.com → RookHub-Repertoire (v1.76.0, Extension-only)
+
+Wunsch 19.12.2026: RepCheck soll neben Chessable auch Kurse von chessiverse.com nach RookHub bringen. Mitschnitt und
+Endpunkte: `~/claude/chessiverse-mitschnitt/NOTIZEN.md` (nicht im Repo).
+
+- **Welt**: eigener `content_scripts`-Eintrag für `https://chessiverse.com/*` + `www.` (isoliert): `chess.min.js`,
+  `lib/i18n.js`, `lib/rookhub-client.js`, `lib/chessiverse-course.js`, `chessiverse-activity.js` (Guard
+  `__repcheckChessiverse`). Keine Oberfläche auf der Seite; das Popup (`popup-chessiverse.js`, Abschnitt
+  `#chessiverse-import`) pollt `{type:'rc-chessiverse', action:'state'|'fetch'}` und lädt die Welt in alte Tabs über
+  `manifestScripts('chessiverse-activity.js')` nach.
+- **Kurs-Id** = shortName aus der Adresse (`/courses/waywardcounter/study`). Name und UUID aus der eigenen Kursliste
+  (`GET /users/<uid>/courses/explorer-courses`, einmal je Seite und Kurs).
+- **Quelle 1 — Klartext-PGN aus der IndexedDB `chessiverse-course-content`** (Store `content`): die Seite entschlüsselt
+  den Kurs selbst und legt je Kapitel `chapter:<uid>:<packId>:<n>` das ganze PGN mit Kommentaren ab; `courseKeys` =
+  [UUID, shortName], der neueste `bootstrap:reader:…` nennt die gültige `packId`. Gibt es erst, wenn der Kurs einmal im
+  Lesemodus („Study") offen war.
+- **Quelle 2 — Explorer-Endpunkt** `GET /users/<uid>/courses/<UUID>/explorer?library=main` (Bearer = Firebase-ID-Token
+  aus der IndexedDB `firebaseLocalStorageDb`, Eintrag `firebase:authUser:…` → `value.stsTokenManager.accessToken`):
+  `nodes[]` = [Eltern, Stellung, Zug, ?, Kapitel], Eltern immer vor den Kindern, erstes Kind = Hauptlinie. Nur Züge.
+  Abgelaufenes Token (`expirationTime`) → „anmelden und neu laden" (die Seite erneuert es selbst).
+- **Grenzen**: den verschleierten `content`-Endpunkt NICHT entschlüsseln; zu chessiverse nur GET (höchstens drei je
+  Klick), nie `positions/lookup`/`nodes` (schreibt Fortschritt); die IndexedDBs der Seite nur lesen — fehlt eine,
+  bricht `onupgradeneeded` das Anlegen ab (vorher `indexedDB.databases()`). `test/chessiverse-course.test.js` hält das fest.
+- **RookHub**: `POST /api/extension/course-import` `{ source: 'chessiverse', courseId, courseName, pgn }` (RookHub
+  ≥ 1.168.0, `ExternalCourseImportService`): erstes Holen legt ein Eröffnungsrepertoire an (`UseForExtension` aus wie bei
+  Chessable-Importen), weitere ersetzen die Datei `chessiverse-<kurs>.pgn`, gleicher Inhalt = `unchanged`. Kein Ziel
+  „Kurs/Buch" — chessiverse-Kurse sind Repertoires. Erfolg setzt `rcCourseFetched` (Einführung).
+- **Offen**: Stellungsprüfung über `POST positions/lookup` (in welchem eigenen chessiverse-Kurs steht diese Stellung?) ist
+  bewusst nicht gebaut — der Aufruf ist ein POST an chessiverse.
 
 ## Einführung für neue Nutzer (v1.59.0, Extension-only)
 
@@ -581,6 +612,8 @@ extension/
 ├── popup-settings.js   # Popup: Chessable-Button-Einstellungen + „Erste Schritte" (S1-019, v1.68.13 aus popup.js ausgelagert). Die Popup-Skripte sind klassische Skripte in EINEM globalen Scope, popup.html lädt sie in fester Reihenfolge (Libs → popup.js → popup-connection.js → popup-settings.js → popup-share.js → popup-import.js); ein Skript darf beim Laden nur auf Früheres zugreifen, und kein Rückruf eines früheren Skripts auf ein späteres (ein Storage-Rückruf kann zwischen zwei <script>-Tags feuern). test/popup-laden.test.js lädt sie so in eine vm und prüft auch, dass kein Name doppelt deklariert ist. Seit Z39 auch die Kurs-holen-Pause
 ├── popup-connection.js # Popup: RookHub-Verbindung (1-Klick-Verbinden, Token von Hand, Trennen mit Widerruf) — Z39
 ├── popup-share.js      # Popup: Sharebar (Link zur aktuellen Line) — Z39
+├── chessiverse-activity.js # Content-Script (isoliert) auf chessiverse.com: „Kurs holen“ → POST /api/extension/course-import (v1.76.0, siehe Abschnitt „chessiverse.com“)
+├── popup-chessiverse.js # Popup: „Kurs nach RookHub holen“ auf chessiverse.com
 ├── popup-import.js     # Popup: RookHub-Import auf chessable.com (Kurs holen, Bannrisiko-Box, Mitschnitt, Fortschritt), pollt rc-import — Z39
 ├── popup.html / .js    # Toolbar-Button: Repertoire-Status (nur RookHub: die IndexedDB des Seiten-Origins ist im Popup leer, der tote Lese-Pfad ist seit v1.68.13 weg) + „Chessable-Token kopieren" + Sharebar + RookHub-Import (Browser) auf chessable.com [Ziel/Crawl/Mitschnitt/Live/Fortschritt, pollt chessable-activity.js per rc-import; Extension-only] + Chessable-Button-Einstellungen [chrome.storage.local `chessableButtons`, pro Button ein-/ausblendbar]. „Einstellungen"-Knopf klappt seit v1.55.0 IMMER die Popup-Einstellungen auf (`#settings-box`): RookHub-Verbindung [1-Klick-Verbinden + Rückfall „Token von Hand"] + Chessable-Buttons + Kurs-holen-Pause [`crawlDelay`, nur nach oben] + auf chess.com/lichess zusätzlich „Ordner / PGN auf der Seite…" → In-Page-Panel (openSettings)
 ├── icons/              # 16/48/128 PNG
