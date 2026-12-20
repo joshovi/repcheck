@@ -1,0 +1,138 @@
+'use strict';
+
+// Popup je Host (v1.88.6, Wunsch des Users 20.12.2026): „Prüfen" nur auf chess.com/lichess; der Leerzustand („Noch kein
+// Repertoire für die Prüfung") erscheint erst nach einem Klick auf „Prüfen"; „Videos sichern" nur auf chessly/chessable,
+// anderswo höchstens eine Zeile, solange im Hintergrund etwas läuft.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const EXT = path.join(__dirname, '..', 'extension');
+const lies = (rel) => fs.readFileSync(path.join(EXT, rel), 'utf8');
+const SKRIPTE = [...lies('popup.html').matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+
+function element(id) {
+  const el = {
+    id, style: {}, dataset: {}, value: '', checked: false, disabled: false, textContent: '', className: '', href: '', title: '',
+    kinder: [], horcher: {},
+    classList: { add() {}, remove() {}, toggle() {} },
+    addEventListener(typ, fn) { (el.horcher[typ] = el.horcher[typ] || []).push(fn); },
+    querySelector: () => null, querySelectorAll: () => [], setAttribute(k, v) { el[k] = v; },
+    replaceChildren(...k) { el.kinder = k; }, appendChild(k) { el.kinder.push(k); return k; }, append(...k) { el.kinder.push(...k); },
+    scrollIntoView() {}, select() {}, getAttribute: () => null,
+    klick() { for (const fn of el.horcher.click || []) fn({ preventDefault() {} }); },
+  };
+  return el;
+}
+const text = (el) => [el.textContent || ''].concat((el.kinder || []).map((k) => (k && typeof k === 'object' ? text(k) : String(k)))).join(' ');
+
+async function popup({ url, storage, markiert, videoState }) {
+  const elemente = {};
+  const log = { executeScript: 0, closed: 0 };
+  const chrome = {
+    storage: {
+      local: {
+        get: (keys, cb) => { const out = {}; for (const k of (Array.isArray(keys) ? keys : [keys])) if (k in storage) out[k] = storage[k]; setImmediate(() => cb(out)); },
+        set: (obj, cb) => { Object.assign(storage, obj); if (cb) setImmediate(cb); },
+        remove: (k, cb) => { delete storage[k]; if (cb) setImmediate(cb); },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: {
+      lastError: null,
+      sendMessage: (msg, cb) => {
+        let a;
+        if (msg.type === 'rookhub-fetch' && /repertoires\?all=true/.test(msg.url)) a = { ok: true, status: 200, body: [{ id: 1, name: 'Mein Repertoire', useForExtension: false }] };
+        else if (msg.type === 'rookhub-fetch' && /repertoires/.test(msg.url)) a = { ok: true, status: 200, body: markiert ? [{ id: 1, name: 'Mein Repertoire', fileCount: 1 }] : [] };
+        else if (msg.type === 'rookhub-fetch') a = { ok: true, status: 204, body: null };
+        else if (msg.type === 'rc-video' && msg.action === 'available') a = { available: true, reason: 'ok' };
+        else if (msg.type === 'rc-video' && msg.action === 'state') a = videoState || { running: false, queue: [], current: null, done: [], errors: [] };
+        else if (msg.type === 'rookhub-pair-state') a = { state: 'idle' };
+        if (cb) setImmediate(() => cb(a));
+      },
+      getManifest: () => JSON.parse(lies('manifest.json')),
+      getURL: (p) => 'chrome-extension://x/' + p,
+    },
+    tabs: { query: async () => [{ id: 7, url }], create() {}, sendMessage: (id, m, cb) => { if (cb) setImmediate(() => cb(null)); } },
+    scripting: { executeScript: async () => { log.executeScript++; return [{ result: true }]; } },
+  };
+  const document = {
+    getElementById: (id) => (elemente[id] = elemente[id] || element(id)),
+    querySelector: () => null, querySelectorAll: () => [], createElement: () => element(),
+    documentElement: {}, execCommand() {},
+  };
+  const ctx = vm.createContext({
+    chrome, document, navigator: { languages: ['de'], userAgent: 'Chrome/140', clipboard: { writeText: async () => {} } },
+    window: { addEventListener() {}, close() { log.closed++; } }, console, Intl, URL, Date, setInterval: () => 1, clearInterval() {},
+    setTimeout: (fn) => setImmediate(fn), clearTimeout() {},
+  });
+  ctx.self = ctx;
+  for (const s of SKRIPTE) vm.runInContext(lies(s), ctx, { filename: s });
+  for (let i = 0; i < 60; i++) await new Promise((r) => setImmediate(r));
+  return { el: (id) => elemente[id] || element(id), log, ruhe: async () => { for (let i = 0; i < 60; i++) await new Promise((r) => setImmediate(r)); } };
+}
+
+const GAST = { rookhubGuest: { url: 'https://rookhub.oberschmid.homes', token: 'rkh_gast', tokenId: 1, username: 'g', createdAt: 1 }, rcGuestConsent: 'granted' };
+
+test('Prüfen nur auf chess.com/lichess; anderswo ausgeblendet', async () => {
+  for (const [url, an] of [['https://www.chess.com/game/live/1', true], ['https://lichess.org/abcdefgh', true], ['https://www.chessable.com/course/1/', false],
+    ['https://chessly.com/courses', false], ['https://example.org/', false], ['https://chess.com/game/1', false]]) {
+    const p = await popup({ url, storage: Object.assign({}, GAST) });
+    assert.strictEqual(p.el('run-check').style.display, an ? 'block' : 'none', url);
+    assert.strictEqual(p.el('rep-empty').style.display, 'none', url + ': Leerzustand nicht von selbst');
+  }
+});
+
+test('Leerzustand erst nach dem Klick auf Prüfen (kein Repertoire markiert); Popup bleibt offen, Prüfung läuft trotzdem', async () => {
+  const p = await popup({ url: 'https://www.chess.com/game/live/1', storage: Object.assign({}, GAST), markiert: false });
+  assert.strictEqual(p.el('rep-empty').style.display, 'none');
+  p.el('run-check').klick();
+  await p.ruhe();
+  assert.strictEqual(p.el('rep-empty').style.display, 'block');
+  assert.match(text(p.el('rep-empty')), /Mein Repertoire/);
+  assert.ok(p.log.executeScript > 0, 'Prüfung im Tab angestoßen (ein lokales Set greift weiter)');
+  assert.strictEqual(p.log.closed, 0, 'Popup bleibt offen');
+});
+
+test('Mit markiertem Repertoire: Klick prüft und schließt, kein Leerzustand', async () => {
+  const p = await popup({ url: 'https://lichess.org/abcdefgh', storage: Object.assign({}, GAST), markiert: true });
+  p.el('run-check').klick();
+  await p.ruhe();
+  assert.strictEqual(p.el('rep-empty').style.display, 'none');
+  assert.strictEqual(p.log.closed, 1);
+});
+
+test('Videos sichern: Box nur auf chessly/chessable; anderswo nur eine Zeile, solange etwas läuft', async () => {
+  const laeuft = { running: true, queue: [{ source: 'chessly', vimeoId: '2' }], current: { item: { source: 'chessly', vimeoId: '1', title: 'A' }, phase: 'download' }, done: [], errors: [] };
+  const fremd = await popup({ url: 'https://example.org/', storage: Object.assign({}, GAST), videoState: laeuft });
+  assert.strictEqual(fremd.el('video-box').style.display, 'none');
+  assert.strictEqual(fremd.el('vd-mini').style.display, '');
+  assert.match(fremd.el('vd-mini').textContent, /2 offen/);
+  const leer = await popup({ url: 'https://www.chess.com/home', storage: Object.assign({}, GAST) });
+  assert.strictEqual(leer.el('video-box').style.display, 'none');
+  assert.strictEqual(leer.el('vd-mini').style.display, 'none');
+  const kurs = await popup({ url: 'https://www.chessable.com/course/1/', storage: Object.assign({}, GAST), videoState: laeuft });
+  assert.strictEqual(kurs.el('video-box').style.display, 'block');
+  assert.strictEqual(kurs.el('vd-mini').style.display, 'none');
+});
+
+test('Videos: Pausier-Schutz deutlich (roter Kasten, Anbieter + Status), Fortsetzen bis Retry-After gesperrt; (i) hinter der Restzeit', async () => {
+  const cur = { item: { source: 'chessable', vimeoId: '1', title: 'A' }, phase: 'download', totalSec: 600, loadedSec: 60, etaSec: 540, bytesSent: 1048576, height: 1080 };
+  const gesperrt = { running: false, stopReason: 'provider_blocked', block: { host: 'vod-adaptive-ak.vimeocdn.com', status: 429, reason: 'http', at: Date.now(), resumeAfter: Date.now() + 3600000 },
+    queue: [], current: cur, done: [], errors: [] };
+  const p = await popup({ url: 'https://www.chessable.com/course/1/', storage: Object.assign({}, GAST), videoState: gesperrt });
+  assert.strictEqual(p.el('vd-extra').className, 'ci-alert');
+  assert.match(p.el('vd-extra').textContent, /Pausiert: Vimeo hat unerwartet geantwortet \(429\)\. Zum Schutz deines Kontos wurde angehalten/);
+  assert.match(p.el('vd-extra').textContent, /Fortsetzen ab/);
+  assert.strictEqual(p.el('vd-resume').disabled, true);
+  const lauf = await popup({ url: 'https://www.chessable.com/course/1/', storage: Object.assign({}, GAST), videoState: { running: true, queue: [], current: cur, done: [], errors: [] } });
+  assert.match(lauf.el('vd-eta').textContent, /noch ~9 min/);
+  assert.strictEqual(lauf.el('vd-info').style.display, '');
+  assert.match(lauf.el('vd-info').title, /normaler Abspielgeschwindigkeit/);
+  assert.strictEqual(lauf.el('vd-info')['aria-label'], lauf.el('vd-info').title);
+  assert.ok(!/video\.note/.test(lies('popup.html')), 'alte Fußzeile entfernt');
+  assert.match(lies('popup.html'), /id="vd-info"[^>]*tabindex="0"/);
+});

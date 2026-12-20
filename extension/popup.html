@@ -53,6 +53,12 @@
   .vd-bar { height: 6px; background: #eaeef2; border-radius: 3px; margin: 5px 0; overflow: hidden; }
   .vd-bar > div { height: 6px; background: #2a8c4a; border-radius: 3px; }
   .vd-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: #57606a; }
+  /* Fortschrittszeile (v1.88.6): Restzeit + (i) rechtsbündig und vom Fortschritt sicher getrennt (auch wenn es umbricht). */
+  .vd-progline { flex-wrap: wrap; }
+  .vd-progline #vd-prog { min-width: 0; }
+  .vd-eta-wrap { margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+  .vd-info { display: inline-block; font-size: 12px; line-height: 1; color: #57606a; cursor: help; border-radius: 50%; }
+  .vd-info:focus { outline: 2px solid #1976d2; outline-offset: 1px; }
   .vd-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
   .linkbtn { border: none; background: none; padding: 0; color: #1976d2; cursor: pointer; font-size: 12px; }
   .linkbtn:hover { text-decoration: underline; }
@@ -133,7 +139,7 @@
   <div class="small-note" data-i18n="start.note">Gefragt wird einmal; ohne Zustimmung wird nichts gesendet.</div>
 </div>
 <div id="guest-consent" class="ci-alert" style="display:none;"></div>
-<button id="run-check" class="primary big" data-i18n="popup.check">Prüfen</button>
+<button id="run-check" class="primary big" style="display:none;" data-i18n="popup.check">Prüfen</button>
 <div id="repertoires" class="repertoires" style="display:none;"></div>
 <div id="rep-empty" class="repertoires notice" style="display:none;"></div>
 <div id="import-note" class="status" style="display:none;"></div>
@@ -182,6 +188,7 @@
   <div id="cl-progress" style="font-size:12px;color:#2c3e50;margin-bottom:4px;"></div>
   <div id="cl-status" style="font-size:11px;color:#2a8c4a;min-height:1.1em;"></div>
 </div>
+<div id="vd-mini" class="small-note" style="display:none;margin:-4px 0 10px 0;"></div>
 <div id="video-box" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="video.heading">🎬 Videos sichern</div>
   <div id="vd-hint" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
@@ -192,7 +199,7 @@
   <div id="vd-card" class="vd-card" style="display:none;">
     <div id="vd-title" class="vd-title"></div>
     <div class="vd-bar"><div id="vd-bar-fill" style="width:0%;"></div></div>
-    <div class="vd-line"><span id="vd-prog"></span><span id="vd-eta"></span></div>
+    <div class="vd-line vd-progline"><span id="vd-prog"></span><span class="vd-eta-wrap"><span id="vd-eta"></span><span id="vd-info" class="vd-info" tabindex="0" role="img" data-i18n-title="video.etaInfo" title="Das Video wird in normaler Abspielgeschwindigkeit abgerufen.">ⓘ</span></span></div>
     <div class="vd-tools">
       <button id="vd-pause" class="linkbtn" type="button" data-i18n="video.pause">Pause</button>
       <button id="vd-cancel" class="linkbtn" type="button" data-i18n="video.abort">Abbrechen</button>
@@ -206,7 +213,6 @@
     <button id="vd-retry" class="linkbtn" type="button" style="display:none;" data-i18n="video.retry">Fehlgeschlagene erneut</button>
     <button id="vd-clear" class="linkbtn" type="button" style="display:none;" data-i18n="video.clearList">Liste leeren</button>
   </div>
-  <div class="small-note" style="margin-top:6px;" data-i18n="video.note">Lädt in Abspielgeschwindigkeit, Browser offen lassen.</div>
 </div>
 <div id="chessable-import" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="import.heading">RookHub-Import (Browser)</div>

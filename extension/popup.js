@@ -103,7 +103,19 @@ document.getElementById('open-lichess').addEventListener('click', () => {
   chrome.tabs.create({ url: 'https://lichess.org/' });
 });
 
-document.getElementById('run-check').addEventListener('click', () => triggerInTab('runCheck'));
+// „Prüfen" (v1.88.6) nur auf chess.com/lichess (dort prüft content.js die Partie, dieselben Hosts wie triggerInTab); sonst
+// ganz ausgeblendet. Der Leerzustand („Noch kein Repertoire für die Prüfung") erscheint im Popup erst als Ergebnis des Klicks:
+// ist kein Repertoire markiert, bleibt das Popup offen und zeigt ihn; die Prüfung läuft trotzdem (ein lokales Set greift).
+const CHECK_TAB_RE = /^https:\/\/(www\.chess\.com|lichess\.org)\//;
+const RUN_CHECK = document.getElementById('run-check');
+getActiveTab().then((tab) => {
+  RUN_CHECK.style.display = tab && CHECK_TAB_RE.test(tab.url || '') ? 'block' : 'none';
+}, () => { RUN_CHECK.style.display = 'none'; });
+
+RUN_CHECK.addEventListener('click', () => {
+  if (repEmptyNeed) { repEmptyAsked = true; publishRepEmpty(); triggerInTab('runCheck', { keepOpen: true }); return; }
+  triggerInTab('runCheck');
+});
 
 // „Einstellungen" klappt seit v1.55.0 IMMER die Einstellungen hier im Popup auf — auf jedem
 // Tab, auch auf chessable.com oder einem leeren Tab. Vorher hing die RookHub-Verbindung am
@@ -129,11 +141,17 @@ function fetchRookhubRepertoires(cfg) {
 // Leerzustand der Prüfung (v1.85.0): null = nichts zu zeigen; { cfg } = kein markiertes Repertoire für cfg (Token oder
 // Gast) bzw. cfg null = weder Token noch Gast. popup-repertoires.js zeichnet die Box; es hängt sich in repStateHooks ein
 // (spätere Skripte dürfen hier nicht direkt gerufen werden, s. repaintHooks) und liest beim Laden den letzten Stand.
-let repEmptyState = null;
+// Seit v1.88.6 zeigt das Popup ihn erst nach einem Klick auf „Prüfen" (repEmptyAsked): refreshStatus merkt den Zustand in
+// repEmptyNeed, repEmptyState (das, was popup-repertoires.js zeichnet) bleibt bis zum Klick null.
+let repEmptyState = null, repEmptyNeed = null, repEmptyAsked = false;
 const repStateHooks = [];
-function setRepEmpty(state) {
-  repEmptyState = state;
+function publishRepEmpty() {
+  repEmptyState = repEmptyAsked ? repEmptyNeed : null;
   for (const h of repStateHooks) h();
+}
+function setRepEmpty(state) {
+  repEmptyNeed = state;
+  publishRepEmpty();
 }
 
 // Zuletzt gezeigte Liste — für das Neubeschriften nach einem Sprachwechsel.
@@ -399,9 +417,9 @@ async function ensureContentLoaded(tab) {
 
 // Triggert die angegebene Aktion im Content-Script. Laedt content.js samt Libs
 // nur dann nach, wenn der Tab es noch nicht hat (ensureContentLoaded).
-async function triggerInTab(action) {
+async function triggerInTab(action, opts) {
   const tab = await getActiveTab();
-  if (!tab || !tab.url || !/^https:\/\/(www\.chess\.com|lichess\.org)\//.test(tab.url)) {
+  if (!tab || !tab.url || !CHECK_TAB_RE.test(tab.url)) {
     showError(t('popup.needTab'));
     return;
   }
@@ -420,7 +438,7 @@ async function triggerInTab(action) {
         api[act]();
       },
     });
-    window.close();
+    if (!(opts && opts.keepOpen)) window.close();
   } catch (e) {
     showError(t('popup.error', { error: (e && e.message ? e.message : String(e)) }));
   }

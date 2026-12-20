@@ -77,6 +77,7 @@
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
+  "[\"tabs.query\"]",
   "[\"tabs.query\"]"
  ],
  "start": {
@@ -192,7 +193,9 @@
   "repertoires": {
    "display": "none"
   },
-  "run-check": {},
+  "run-check": {
+   "display": "none"
+  },
   "settings-box": {},
   "share-state": {},
   "share-url": {},
@@ -218,8 +221,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},
@@ -349,7 +356,9 @@
   "repertoires": {
    "display": "none"
   },
-  "run-check": {},
+  "run-check": {
+   "display": "none"
+  },
   "settings-box": {},
   "share-state": {},
   "share-url": {},
@@ -375,8 +384,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},
@@ -506,7 +519,9 @@
   "repertoires": {
    "display": "none"
   },
-  "run-check": {},
+  "run-check": {
+   "display": "none"
+  },
   "settings-box": {},
   "share-state": {},
   "share-url": {},
@@ -532,8 +547,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},

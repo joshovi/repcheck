@@ -93,6 +93,7 @@
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
+  "[\"tabs.query\"]",
   "[\"tabs.sendMessage\",\"rc-import\",\"state\"]",
   "[\"window.on\",\"unload\"]"
  ],
@@ -246,7 +247,9 @@
     "DIV"
    ]
   },
-  "run-check": {},
+  "run-check": {
+   "display": "none"
+  },
   "settings-box": {},
   "share-state": {},
   "share-url": {},
@@ -274,8 +277,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},
@@ -440,7 +447,9 @@
     "DIV"
    ]
   },
-  "run-check": {},
+  "run-check": {
+   "display": "none"
+  },
   "settings-box": {},
   "share-state": {},
   "share-url": {},
@@ -468,8 +477,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},
@@ -645,7 +658,9 @@
     "DIV"
    ]
   },
-  "run-check": {},
+  "run-check": {
+   "display": "none"
+  },
   "settings-box": {},
   "share-state": {},
   "share-url": {},
@@ -673,8 +688,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},

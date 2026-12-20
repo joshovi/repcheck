@@ -31,6 +31,8 @@
   const AVAIL_YES_MS = 6 * 60 * 60 * 1000;   // vorhanden: 6 h merken
   const AVAIL_NO_MS = 30 * 60 * 1000;        // fehlt (404/405/503 videos_not_configured/401): 30 min
   const AVAIL_ERR_MS = 2 * 60 * 1000;        // Netz/sonstiger Status: bald erneut
+  const REPORTED_KEY = 'rcVideoReported';    // schon an RookHub gemeldete Anbieter-Fehler (je Video + Art), v1.88.6
+  const MAX_FAIL_STREAK = 2;                 // so viele gescheiterte Videos hintereinander → anhalten (v1.88.6)
 
   function emptyState() { return { running: false, queue: [], current: null, done: [], errors: [] }; }
   const keyOf = (it) => String(it.source) + ':' + String(it.vimeoId);
@@ -49,8 +51,27 @@
       const st = await env.storeGet(STATE_KEY);
       return Object.assign(emptyState(), st || {});
     }
-    async function save(st) { lastSave = now(); await env.storeSet({ [STATE_KEY]: JSON.parse(JSON.stringify(st)) }); }
-    async function saveSoon(st) { if (now() - lastSave >= 1000) await save(st); }
+    // Zustandsänderungen (v1.88.6): NUR noch über mutate — eine serialisierte Kette, die jedes Mal frisch lädt, ändert und
+    // schreibt (read-modify-write). Bis 1.88.5 schrieb der Lauf sein am Schleifenanfang geladenes st mit jedem Fortschritt
+    // ganz zurück und überschrieb damit eine inzwischen per enqueue angehängte Warteschlange („28 eingereiht", gleich danach
+    // „Warteschlange: 0"). Der Lauf schreibt seitdem nur noch current (saveCur) bzw. hängt an done/errors an.
+    let chain = Promise.resolve();
+    async function rawSave(st) { lastSave = now(); await env.storeSet({ [STATE_KEY]: JSON.parse(JSON.stringify(st)) }); }
+    function mutate(fn) {
+      const p = chain.then(async () => {
+        const st = await load();
+        const r = fn(st);
+        if (r !== false) await rawSave(st);
+        return st;
+      });
+      chain = p.catch(() => null);
+      return p;
+    }
+    // Fortschritt des laufenden Videos: nur current übernehmen — außer der Eintrag wurde inzwischen verworfen.
+    function saveCur(st) {
+      return mutate((s) => { if (s.current && st.current && keyOf(s.current.item) !== keyOf(st.current.item)) return false; s.current = st.current; });
+    }
+    async function saveSoon(st) { if (now() - lastSave >= 1000) await saveCur(st); }
 
     // ---- RookHub ----
     async function rookhub(method, path, opts) {
@@ -94,29 +115,77 @@
       }
     }
 
-    // ---- Vimeo ----
+    // ---- Vimeo (Anbieter-Seite) ----
+    // Pausier-Schutz (v1.88.6, Wunsch des Users 20.12.2026): jede Antwort wird geprüft (Hls.classifyResponse). Höchstens EINE
+    // Wiederholung nach kurzer Pause, und nur bei Netzfehler/5xx. 401/403/429, HTML statt Daten, Cloudflare-/Captcha-Seite,
+    // Umleitung auf eine Anmeldung → Fehler 'provider_blocked' ohne jede Wiederholung: run() hält die ganze Warteschlange an
+    // (Upload-Stand bleibt, „Fortsetzen" macht dort weiter). 404, leer, ungültig, falscher Content-Type → 'provider_unexpected'
+    // (dieses Video scheitert, keine Wiederholung); 410 bei einem Segment → 'expired' (signierte Adresse abgelaufen, einmal
+    // frisch holen). RookHub-Antworten (rookhub()) behalten ihre eigene Wiederholungslogik.
+    const PROVIDER_RETRY_MS = 4000;
+    function providerError(url, info) {
+      const what = info.status && (info.status < 200 || info.status >= 300) ? 'HTTP ' + info.status : info.reason;
+      const err = new Error('Vimeo: unexpected response (' + what + ')');
+      err.status = info.status;
+      err.code = info.block ? 'provider_blocked' : info.status === 410 ? 'expired' : 'provider_unexpected';
+      err.provider = Object.assign({ host: hostOf(url), url: Hls.cleanUrl(url) }, info);
+      return err;
+    }
     async function vimeo(url, opts) {
       const o = opts || {};
-      let attempt = 0;
-      for (;;) {
-        attempt++;
+      const kind = o.kind || (o.bytes ? 'bytes' : 'text');
+      for (let attempt = 1; ; attempt++) {
         let res;
         try {
           const headers = {};
           if (o.range) headers.Range = o.range;
           res = await env.fetch(url, { method: 'GET', headers, credentials: 'omit', cache: 'no-store' });
         } catch (e) {
-          if (attempt >= 4) throw e;
-          await sleep(3000 * attempt);
+          if (attempt >= 2) throw e;
+          await sleep(PROVIDER_RETRY_MS);
           continue;
         }
-        if (res.ok) return o.bytes ? new Uint8Array(await res.arrayBuffer()) : res.text();
-        if ([429, 500, 502, 503, 504].includes(res.status) && attempt < 5) { await sleep(Math.min(30000, 4000 * attempt)); continue; }
-        const err = new Error('Vimeo HTTP ' + res.status);
-        err.status = res.status;
-        if (res.status === 403 || res.status === 410) err.code = 'forbidden';
-        throw err;
+        const header = (k) => (res.headers && typeof res.headers.get === 'function' ? res.headers.get(k) : null);
+        const ct = header('Content-Type') || '';
+        let text = null, data = null;
+        if (kind === 'bytes' && res.ok && !/^text\/|json/i.test(ct)) data = new Uint8Array(await res.arrayBuffer());
+        else { try { text = await res.text(); } catch (e) { text = ''; } }
+        const bad = Hls.classifyResponse({ status: res.status, contentType: ct, redirected: !!res.redirected, finalUrl: res.url || '',
+          kind, text: text == null ? '' : String(text), byteLength: data ? data.length : null });
+        if (!bad) return data || text;
+        if (bad.retry && attempt < 2) { await sleep(PROVIDER_RETRY_MS); continue; }
+        const ra = res.status === 429 ? Hls.retryAfterSec(header('Retry-After'), now()) : null;
+        throw providerError(url, { status: res.status, reason: bad.reason, block: bad.block, contentType: String(ct).slice(0, 100),
+          retryAfterSec: ra, snippet: text ? Hls.cleanSnippet(text) : null });
       }
+    }
+    function hostOf(u) { try { return new URL(String(u)).host; } catch (e) { return ''; } }
+
+    // Meldung an RookHub fürs Log (v1.88.6): eine je Video und Fehlerart (gemerkt in rcVideoReported), ein Versuch, Fehler
+    // geschluckt; ältere RookHub ohne den Endpunkt antworten 404 — auch das still. Auch mit Gastprofil.
+    async function reportProvider(item, p) {
+      try {
+        if (!p) return;
+        const key = [item.source, item.vimeoId || ('kurs-' + (item.courseId || '')), p.endpoint || 'vimeo', p.reason, p.status || 0].join(':');
+        const seen = (await env.storeGet(REPORTED_KEY)) || [];
+        if (seen.includes(key)) return;
+        await env.storeSet({ [REPORTED_KEY]: seen.concat([key]).slice(-200) });
+        const cfg = await env.rookhubConfig();
+        if (!cfg || !cfg.url || !cfg.token) return;
+        const base = String(cfg.url).replace(/\/+$/, '');
+        if (!/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(base)) return;
+        await env.fetch(base + '/api/extension/videos/unexpected-response', {
+          method: 'POST', credentials: 'omit',
+          headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: String(item.source || '').slice(0, 20), vimeoId: String(item.vimeoId || '').slice(0, 40),
+            courseId: item.courseId != null ? String(item.courseId).slice(0, 100) : null,
+            endpoint: p.endpoint || 'vimeo', host: String(p.host || '').slice(0, 100), url: p.url || null, status: p.status || null, reason: p.reason,
+            contentType: p.contentType || null, blocked: !!p.block, snippet: p.snippet || null,
+            extensionVersion: env.version || null, browser: env.browser || null,
+          }),
+        });
+      } catch (e) { /* Meldung best effort */ }
     }
 
     // ---- Schon auf RookHub (von jemand anderem geladen)? Dann ohne Download übernehmen (v1.87.0) ----
@@ -148,30 +217,31 @@
       if (!lk.available) return null;
       const cur = st.current;
       cur.phase = 'claim';
-      await save(st);
+      await saveCur(st);
       try {
         const first = streams.tracks.video.parts[0];
         let bytes = await vimeo(first.url, { bytes: true, range: Hls.rangeHeader(first) });
         if (first.length != null && bytes.length > first.length && !first.offset) bytes = bytes.subarray(0, first.length);
+        // (Pausier-Schutz: ein 'provider_blocked' aus diesem Abruf geht unten weiter nach oben)
         const proof = { firstSegmentSha256: await sha256Hex(bytes), firstSegmentBytes: bytes.length, durationSec: totalSec || lk.durationSec || undefined };
         const r = await rookhub('POST', '/api/extension/videos/claim', { json: Object.assign({}, body, { proof }) });
         return { videoId: (r && r.videoId) || null, claimed: true };
       } catch (e) {
-        if (e && e.code === 'cancelled') throw e;
+        if (e && (e.code === 'cancelled' || e.code === 'provider_blocked')) throw e;
         return null;
       }
     }
 
     async function resolveStreams(vimeoId) {
-      const conf = Hls.readConfig(await vimeo('https://player.vimeo.com/video/' + encodeURIComponent(vimeoId) + '/config'));
-      const master = Hls.parseMaster(await vimeo(conf.masterUrl), conf.masterUrl);
+      const conf = Hls.readConfig(await vimeo('https://player.vimeo.com/video/' + encodeURIComponent(vimeoId) + '/config', { kind: 'json' }));
+      const master = Hls.parseMaster(await vimeo(conf.masterUrl, { kind: 'm3u8' }), conf.masterUrl);
       const v = Hls.pickVariant(master.variants);
       if (!v) throw new Error('no video variant');
       const a = Hls.pickAudio(master, v);
       const tracks = {};
       for (const [name, url] of [['video', v.url], ['audio', a && a.url]]) {
         if (!url) continue;
-        const media = Hls.parseMedia(await vimeo(url), url);
+        const media = Hls.parseMedia(await vimeo(url, { kind: 'm3u8' }), url);
         if (media.encrypted) throw new Error('encrypted stream (DRM) – not supported');
         const parts = Hls.trackParts(media);
         if (!parts.length) throw new Error('empty playlist (' + name + ')');
@@ -187,7 +257,7 @@
       // Nach einem Fehler erneut versucht: den gemerkten Upload-Stand übernehmen (Fortsetzen statt neu).
       if (!cur.uploadId && item._resume && item._resume.uploadId) { cur.uploadId = item._resume.uploadId; cur.tracks = item._resume.tracks; }
       cur.phase = 'config'; cur.error = null;
-      await save(st);
+      await saveCur(st);
       await env.dnrSet(item.referer || 'https://chessly.com/');
 
       let streams = await resolveStreams(item.vimeoId);
@@ -236,7 +306,7 @@
       cur.resumed = !neu && trackNames.some((t) => tracksState[t].sent > 0);
       cur.bytesSent = trackNames.reduce((s, x) => s + (tracksState[x].sent || 0), 0);
       cur.phase = 'subtitles';
-      await save(st);
+      await saveCur(st);
 
       // Untertitel
       const have = new Set((up && up.subtitles) || []);
@@ -248,7 +318,7 @@
           if (!/^WEBVTT/.test(ohneBom) || vtt.length > 2 * 1024 * 1024) continue;
           await rookhub('PUT', uploadPath(cur.uploadId) + '/subtitles?lang=' + encodeURIComponent(tt.lang), { text: vtt, contentType: 'text/vtt' });
         } catch (e) {
-          if (e && e.code === 'auth') throw e;
+          if (e && (e.code === 'auth' || e.code === 'provider_blocked')) throw e;
           /* Untertitel sind Kür — das Video geht trotzdem */
         }
       }
@@ -306,7 +376,7 @@
         try {
           bytes = await vimeo(part.url, { bytes: true, range: Hls.rangeHeader(part) });
         } catch (e) {
-          if (e.code !== 'forbidden') throw e;
+          if (e.code !== 'expired') throw e;
           // Signierte Adressen abgelaufen (lange Videos): Config und Playlists neu holen, gleiche Spur verlangen.
           const frisch = await resolveStreams(item.vimeoId);
           for (const t of trackNames) {
@@ -337,7 +407,7 @@
       await Promise.all(trackNames.map((t) => pending[t]));
       if (uploadError) throw uploadError;
       cur.phase = 'processing'; cur.etaSec = 0;
-      await save(st);
+      await saveCur(st);
       await rookhub('POST', uploadPath(cur.uploadId) + '/complete', { json: {} });
       return pollDone(st, cur.uploadId);
     }
@@ -345,7 +415,7 @@
     async function pollDone(st, uploadId) {
       const t0 = now();
       st.current.phase = 'processing';
-      await save(st);
+      await saveCur(st);
       while (now() - t0 < POLL_MAX_MS) {
         await sleep(POLL_MS);
         if (cancel) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
@@ -366,51 +436,64 @@
       const stopKeep = env.keepAlive ? env.keepAlive() : null;
       try {
         for (;;) {
-          const st = await load();
-          if (!st.running) break;
-          if (!st.current) {
-            if (!st.queue.length) {
-              // Frisch lesen: ein gleichzeitiges enqueue darf nicht von einem alten Stand überschrieben werden (v1.88.3).
-              const fresh = await load();
-              if (fresh.queue.length || fresh.current) continue;
-              fresh.running = false; await save(fresh); break;
-            }
-            st.current = { item: st.queue.shift(), phase: 'start', startedAt: now() };
-            await save(st);
-          }
+          // Nächstes Video aus der FRISCH geladenen Warteschlange nehmen (mutate), nie einen alten Stand zurückschreiben.
+          let ende = false;
+          const st = await mutate((s) => {
+            if (!s.running) { ende = true; return false; }
+            if (s.current) return false;
+            if (!s.queue.length) { s.running = false; ende = true; return; }
+            s.current = { item: s.queue.shift(), phase: 'start', startedAt: now() };
+          });
+          if (ende) break;
           cancel = null;
           const item = st.current.item;
+          let ergebnis = null, fehler = null;
           try {
             const r = await processCurrent(st);
-            st.done.push({ title: titelOf(item), vimeoId: item.vimeoId, source: item.source, videoId: r.videoId, skipped: !!r.skipped, claimed: !!r.claimed, at: now() });
-            trim(st.done);
-          } catch (e) {
-            const code = e && e.code;
-            if (code === 'cancelled' && cancel === 'pause') {
-              // Pause (v1.88.5): laufendes Video samt Upload-Kennung behalten, „Fortsetzen" lädt dort weiter.
-              const latest = await load();
-              latest.current = st.current; latest.done = st.done; latest.errors = st.errors;
-              latest.running = false; latest.stopReason = 'paused';
-              await save(latest);
-              cancel = null;
-              break;
-            }
-            if (code === 'cancelled') {
-              if (st.current.uploadId) await rookhub('DELETE', uploadPath(st.current.uploadId)).catch(() => null);
-            } else {
-              st.errors.push({ title: titelOf(item), vimeoId: item.vimeoId, source: item.source, error: String((e && e.message) || e).slice(0, 300), at: now(), item,
-                resume: st.current.uploadId ? { uploadId: st.current.uploadId, tracks: st.current.tracks } : null });
-              trim(st.errors);
-              if (code === 'auth' || code === 'not_connected') { st.running = false; st.stopReason = code; }
-            }
+            ergebnis = { title: titelOf(item), vimeoId: item.vimeoId, source: item.source, videoId: r.videoId, skipped: !!r.skipped, claimed: !!r.claimed, at: now() };
+          } catch (e) { fehler = e; }
+          const code = fehler && fehler.code;
+          if (code === 'provider_blocked') {
+            // Pausier-Schutz (v1.88.6): sofort alles anhalten, laufendes Video samt Upload-Stand behalten (wie Pause), kein
+            // automatisches Wiederaufnehmen; bei 429 frühestens nach Retry-After fortsetzen lassen.
+            const p = fehler.provider || {};
+            await mutate((s) => {
+              s.current = st.current;
+              s.running = false; s.stopReason = 'provider_blocked'; s.failStreak = 0;
+              s.block = { host: p.host || '', status: p.status || null, reason: p.reason || null, at: now(),
+                resumeAfter: p.retryAfterSec ? now() + p.retryAfterSec * 1000 : null };
+            });
+            cancel = null;
+            await reportProvider(item, p);
+            break;
           }
-          // Warteschlange evtl. inzwischen geändert (neue Videos, „Alle abbrechen") — nur current/done/errors von hier übernehmen.
-          const latest = await load();
-          latest.current = null;
-          latest.done = st.done; latest.errors = st.errors;
-          if (cancel === 'all') latest.queue = [];
-          if (st.running === false) { latest.running = false; latest.stopReason = st.stopReason; }
-          await save(latest);
+          if (code === 'cancelled' && (cancel === 'pause' || cancel === 'block')) {
+            // Pause (v1.88.5): laufendes Video samt Upload-Kennung behalten, „Fortsetzen" lädt dort weiter. 'block' (v1.88.6):
+            // das Einlesen auf der Kursseite hat eine unerwartete Antwort bekommen — Grund steht schon im Zustand.
+            const grund = cancel === 'block' ? null : 'paused';
+            await mutate((s) => { s.current = st.current; s.running = false; if (grund) s.stopReason = grund; });
+            cancel = null;
+            break;
+          }
+          if (code === 'cancelled' && st.current.uploadId) await rookhub('DELETE', uploadPath(st.current.uploadId)).catch(() => null);
+          const alle = cancel === 'all';
+          await mutate((s) => {
+            s.current = null;
+            if (alle) s.queue = [];
+            if (ergebnis) { s.done.push(ergebnis); trim(s.done); s.failStreak = 0; }
+            else if (code !== 'cancelled') {
+              s.errors.push({ title: titelOf(item), vimeoId: item.vimeoId, source: item.source, error: String((fehler && fehler.message) || fehler).slice(0, 300), at: now(), item,
+                resume: st.current.uploadId ? { uploadId: st.current.uploadId, tracks: st.current.tracks } : null });
+              trim(s.errors);
+              if (code === 'auth' || code === 'not_connected') { s.running = false; s.stopReason = code; }
+              else {
+                // Schutz über mehrere Videos (v1.88.6): nach 2 gescheiterten Videos hintereinander anhalten.
+                s.failStreak = (s.failStreak || 0) + 1;
+                if (s.failStreak >= MAX_FAIL_STREAK) { s.running = false; s.stopReason = 'provider_streak'; }
+              }
+            }
+          });
+          if (fehler && fehler.provider && code !== 'cancelled') await reportProvider(item, fehler.provider);
           cancel = null;
           await sleep(1500);
         }
@@ -443,13 +526,19 @@
       const add = fresh.filter((x) => !known.has(keyOf(x)));
       // Von Hand erneut gesichert, liegt aber schon in RookHub → Metadaten auffrischen (z. B. Abschnitte reparieren).
       if (!auto) for (const x of fresh.filter((y) => known.has(keyOf(y)))) await refreshMeta(x);
-      const st2 = await load();           // könnte sich während der Abfrage geändert haben
-      st2.queue = st2.queue.concat(add);
-      st2.errors = st2.errors.filter((e) => !add.some((a) => keyOf(a) === (e.source + ':' + e.vimeoId)));
-      if (add.length) { st2.running = true; st2.stopReason = null; }
-      await save(st2);
-      if (add.length) run();
-      return { added: add.length, known: known.size, already: plan.already, total: fresh.length + plan.already + plan.invalid };
+      let added = 0;
+      const st2 = await mutate((s) => {   // frisch laden: könnte sich während der Abfrage geändert haben
+        // Doppelte gegen den AKTUELLEN Stand prüfen (zwei Klicks kurz hintereinander).
+        const da = new Set(s.queue.map(keyOf).concat(s.current && s.current.item ? [keyOf(s.current.item)] : []));
+        const neu = add.filter((x) => !da.has(keyOf(x)));
+        s.queue = s.queue.concat(neu);
+        added = neu.length;
+        s.errors = s.errors.filter((e) => !neu.some((a) => keyOf(a) === (e.source + ':' + e.vimeoId)));
+      // Vom Pausier-Schutz angehalten: neue Videos nur einreihen, nicht von selbst weiterlaufen (Fortsetzen von Hand).
+        if (neu.length && s.stopReason !== 'provider_blocked' && s.stopReason !== 'provider_streak') { s.running = true; s.stopReason = null; }
+      });
+      if (added && st2.running) run();
+      return { added, known: known.size, already: plan.already, total: fresh.length + plan.already + plan.invalid };
     }
 
     // { available, reason }: reason ok | not_connected | too_old | not_configured | auth | error. Probe = POST videos/known mit
@@ -495,33 +584,48 @@
       }
       if (a === 'state') { await wake(); return Object.assign(await load(), { busy }); }   // Popup/Leiste wecken einen liegengebliebenen Lauf
       if (a === 'cancel' || a === 'cancelAll') {
-        const st = await load();
-        if (a === 'cancelAll') { st.queue = []; await save(st); }
+        const st = await mutate((s) => { if (a === 'cancelAll') s.queue = []; else return false; });
         if (busy && st.current) cancel = a === 'cancelAll' ? 'all' : 'current';
         else if (st.current) {   // Worker war weg: Stand ohne Lauf aufräumen
           if (st.current.uploadId) await rookhub('DELETE', uploadPath(st.current.uploadId)).catch(() => null);
-          st.current = null; await save(st);
+          await mutate((s) => { s.current = null; });
         }
         return load();
       }
       if (a === 'pause') {   // v1.88.5: anhalten, nichts verwerfen (Fortsetzen = resume)
-        const st = await load();
-        if (st.current || st.queue.length) { st.running = false; st.stopReason = 'paused'; await save(st); }
+        const st = await mutate((s) => { if (!(s.current || s.queue.length)) return false; s.running = false; s.stopReason = 'paused'; });
         if (busy && st.current) cancel = 'pause';
         return load();
       }
+      if (a === 'providerBlocked') {
+        // Pausier-Schutz beim Einlesen der Kursdaten (video-archiv-page.js, v1.88.6): Warteschlange sofort anhalten, Stand
+        // behalten, melden. Kein automatisches Wiederaufnehmen.
+        const p = Object.assign({}, msg.info || {});
+        const st = await mutate((s) => {
+          s.running = false; s.stopReason = 'provider_blocked';
+          s.block = { host: String(p.host || '').slice(0, 100), status: Number(p.status) || null, reason: p.reason ? String(p.reason).slice(0, 20) : null, at: now(),
+            resumeAfter: Number(p.retryAfterSec) > 0 ? now() + Number(p.retryAfterSec) * 1000 : null };
+        });
+        if (busy && st.current) cancel = 'block';
+        await reportProvider({ source: msg.source, vimeoId: '', courseId: msg.courseId }, p);
+        return load();
+      }
       if (a === 'retry') {
-        const st = await load();
-        const items = st.errors.filter((e) => e.item).map((e) => Object.assign({}, e.item, { _resume: e.resume || null }));
-        st.errors = [];
-        await save(st);
+        let items = [];
+        await mutate((s) => { items = s.errors.filter((e) => e.item).map((e) => Object.assign({}, e.item, { _resume: e.resume || null })); s.errors = []; });
         if (items.length) return enqueue(items);
         return load();
       }
-      if (a === 'clearList') { const st = await load(); st.errors = []; st.done = []; await save(st); return st; }
+      if (a === 'clearList') return mutate((s) => { s.errors = []; s.done = []; });
       if (a === 'resume') {
-        const st = await load();
-        if (st.queue.length || st.current) { st.running = true; st.stopReason = null; await save(st); run(); }
+        let verweigert = false, los = false;
+        const st = await mutate((s) => {
+          if (s.block && s.block.resumeAfter && now() < s.block.resumeAfter) { verweigert = true; return false; }
+          if (!(s.queue.length || s.current)) return false;
+          s.running = true; s.stopReason = null; s.block = null; s.failStreak = 0; los = true;
+        });
+        if (verweigert) return Object.assign(st, { resumeRefused: true });
+        if (los) run();
         return load();
       }
       return null;
@@ -544,6 +648,8 @@
     const dnr = chrome.declarativeNetRequest;
     const archiv = createVideoArchiv({
       Hls: root.RepCheckVimeoHls, Pacing: root.RepCheckVideoPacing, Queue: root.RepCheckVideoQueue,
+      version: (() => { try { return chrome.runtime.getManifest().version; } catch (e) { return null; } })(),
+      browser: (() => { const ua = String((root.navigator && root.navigator.userAgent) || ''); return /Firefox\//.test(ua) ? 'firefox' : /Edg\//.test(ua) ? 'edge' : /Chrome\//.test(ua) ? 'chrome' : 'other'; })(),
       fetch: (u, i) => fetch(u, i),
       storeGet: get,
       storeSet: (obj) => new Promise((resolve) => { try { chrome.storage.local.set(obj, resolve); } catch (e) { resolve(); } }),

@@ -88,6 +88,7 @@
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
   "[\"tabs.query\"]",
+  "[\"tabs.query\"]",
   "[\"tabs.query\"]"
  ],
  "start": {
@@ -225,7 +226,9 @@
     "DIV"
    ]
   },
-  "run-check": {},
+  "run-check": {
+   "display": "block"
+  },
   "settings-box": {},
   "share-state": {
    "textContent": "2 Halbzüge · klick „Kopieren“"
@@ -259,8 +262,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},
@@ -410,7 +417,9 @@
     "DIV"
    ]
   },
-  "run-check": {},
+  "run-check": {
+   "display": "block"
+  },
   "settings-box": {},
   "share-state": {
    "textContent": "2 polupoteza · klikni „Kopiraj“"
@@ -444,8 +453,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},
@@ -595,7 +608,9 @@
     "DIV"
    ]
   },
-  "run-check": {},
+  "run-check": {
+   "display": "block"
+  },
   "settings-box": {},
   "share-state": {
    "textContent": "2 polupoteza · klikni „Kopiraj“"
@@ -629,8 +644,12 @@
   "vd-eta": {},
   "vd-extra": {},
   "vd-hint": {},
+  "vd-info": {},
   "vd-live": {},
   "vd-mine": {},
+  "vd-mini": {
+   "display": "none"
+  },
   "vd-one": {},
   "vd-pause": {},
   "vd-prog": {},

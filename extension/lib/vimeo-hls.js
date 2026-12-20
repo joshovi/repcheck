@@ -8,6 +8,65 @@
   const MAX_CHUNK = 8 * 1024 * 1024;
   const MAX_HEIGHT = 1080;
 
+  // ---- Pausier-Schutz (v1.88.6): unerwartete Antworten der Anbieter-Seite (Vimeo) erkennen ----
+  // classifyResponse → null (in Ordnung) oder { reason, block, retry }:
+  //   block  = sofort die ganze Warteschlange anhalten, KEINE Wiederholung (401/403/429, HTML, Prüfseite, Login-Umleitung);
+  //   retry  = höchstens eine Wiederholung nach kurzer Pause (nur 5xx; Netzfehler entscheidet der Aufrufer);
+  //   sonst  = dieses Video scheitert ohne Wiederholung (404/410, leer, ungültig, falscher Content-Type).
+  // kind: 'json' (Player-Config), 'm3u8' (Playlists), 'text' (Untertitel), 'bytes' (Segmente).
+  const CHALLENGE_RE = /cf-chl|challenge-platform|cf-turnstile|captcha|just a moment|attention required|checking your browser/i;
+  const LOGIN_RE = /\/(log[-_]?in|sign[-_]?in|auth|session)(\/|\?|$)/i;
+  function classifyResponse(r) {
+    const status = Number(r && r.status) || 0;
+    const ct = String((r && r.contentType) || '').toLowerCase();
+    const kind = (r && r.kind) || 'text';
+    const text = r && typeof r.text === 'string' ? r.text : '';
+    const htmlish = /text\/html|application\/xhtml/.test(ct) || /^\s*(<!doctype html|<html|<head|<body)/i.test(text);
+    if (r && r.redirected && LOGIN_RE.test(String(r.finalUrl || ''))) return { reason: 'login', block: true, retry: false };
+    if (status === 401 || status === 403 || status === 429) return { reason: htmlish && CHALLENGE_RE.test(text) ? 'challenge' : 'http', block: true, retry: false };
+    if (status >= 500) return { reason: 'http', block: false, retry: true };
+    if (status < 200 || status >= 300) return { reason: 'http', block: false, retry: false };
+    if (htmlish) return { reason: CHALLENGE_RE.test(text) ? 'challenge' : 'html', block: true, retry: false };
+    if (kind === 'bytes') {
+      if (/^text\/|json/.test(ct)) return { reason: 'content_type', block: false, retry: false };
+      if (!(Number(r.byteLength) > 0)) return { reason: 'empty', block: false, retry: false };
+      return null;
+    }
+    if (kind === 'json') {
+      if (!text.trim()) return { reason: 'empty', block: false, retry: false };
+      try { JSON.parse(text); } catch (e) { return { reason: 'json', block: false, retry: false }; }
+      return null;
+    }
+    if (kind === 'm3u8') {
+      if (!text.trim()) return { reason: 'empty', block: false, retry: false };
+      if (!/^\s*#EXTM3U/.test(text)) return { reason: 'format', block: false, retry: false };   // \s deckt auch ein BOM ab
+    }
+    return null;
+  }
+
+  /** Adresse ohne Query und ohne Signatur-Teile im Pfad (exp=…~acl=…~hmac=…). */
+  function cleanUrl(u) {
+    return String(u || '').replace(/[?#].*$/, '').replace(/\b(exp|acl|hmac|token|signature|sig|policy|key-pair-id)=[^/~\s]*/gi, '$1=…').slice(0, 300);
+  }
+  /** Antwortanfang für die Meldung an RookHub: ≤ 2000 Zeichen, ohne E-Mail-/IP-Adressen, Query-Strings, Signaturen, Cookies/Token. */
+  function cleanSnippet(s) {
+    return String(s || '').slice(0, 6000)
+      .replace(/(https?:\/\/[^\s"'<>?]+)\?[^\s"'<>]*/gi, '$1?…')
+      .replace(/\b(exp|acl|hmac|token|access_token|signature|sig|policy|key-pair-id|session|cookie|set-cookie|authorization)(["']?\s*[=:]\s*["']?)[^\s"'&;,<>~]+/gi, '$1$2…')
+      .replace(/Bearer\s+[A-Za-z0-9._~+\/=-]+/gi, 'Bearer …')
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '<email>')
+      .replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, '<ip>')
+      .replace(/\s+/g, ' ').trim().slice(0, 2000);
+  }
+  /** Retry-After (Sekunden oder HTTP-Datum) → Sekunden; fehlt/unlesbar → null. */
+  function retryAfterSec(v, nowMs) {
+    if (v == null || v === '') return null;
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0) return Math.ceil(n);
+    const d = Date.parse(String(v));
+    return Number.isFinite(d) ? Math.max(0, Math.ceil((d - (nowMs || Date.now())) / 1000)) : null;
+  }
+
   function resolveUrl(ref, base) {
     try { return new URL(String(ref).trim(), base).href; } catch (e) { return null; }
   }
@@ -296,7 +355,7 @@
   const api = {
     MAX_CHUNK, MAX_HEIGHT, resolveUrl, parseAttrs, parseByteRange, parseMaster, pickVariant, pickAudio, parseMedia,
     trackParts, rangeHeader, streamKey, resumePoint, createChunker, readConfig, pickTextTracks, parseTimeSec, durationOk,
-    uploadBody,
+    uploadBody, classifyResponse, cleanSnippet, cleanUrl, retryAfterSec,
   };
   root.RepCheckVimeoHls = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

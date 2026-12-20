@@ -39,6 +39,45 @@ Fehlerliste „Vimeo HTTP 403", ist das die Ursache — dann Chrome benutzen.
 - Chessable-Abschnitte (Varianten des Kapitels, `videoStart`/`videoEnd`): sind alle Startzeiten gleich (Chessable liefert dann
   0), gibt es keine echten Zeitmarken — die Abschnitte gehen ohne `startSec` hinaus.
 
+## Pausier-Schutz (seit v1.88.6)
+
+Unerwartete Antworten der **Anbieter-Seite** (Vimeo-Config, Playlists, Segmente, Untertitel; beim Einlesen die Kursdaten von
+chessly/chessable) führen nicht zu weiteren Versuchen, sondern halten sehr schnell an — eine Sperre soll nicht provoziert werden.
+Antworten von RookHub (eigener Server) sind davon getrennt und behalten ihre Wiederholungslogik.
+
+- Erkennung: `lib/vimeo-hls.js` `classifyResponse` (Status, Content-Type, Umleitung, Inhalt je Art json/m3u8/text/bytes).
+  - **hart** (sofort anhalten, keine Wiederholung): HTTP 401/403/429, HTML statt Daten, Cloudflare-/Captcha-Seite, Umleitung auf
+    eine Anmeldung (`/login`, `/log_in`, `/signin`, `/auth`, `/session`).
+  - **Wiederholung**: genau EINE nach 4 s, nur bei Netzfehler oder 5xx.
+  - **sonst** (404, 410, leer, kein JSON, keine Playlist, falscher Content-Type): dieses Video scheitert ohne Wiederholung.
+    410 auf ein Segment = abgelaufene signierte Adresse → Config/Playlists einmal frisch holen (wie bisher).
+- Hart → ganze Warteschlange angehalten: `running=false`, `stopReason='provider_blocked'`, `block = { host, status, reason, at,
+  resumeAfter }`; das laufende Video bleibt samt Upload-Stand `current`, „Fortsetzen" macht dort weiter. Bei 429 setzt ein
+  `Retry-After` `resumeAfter`; vorher lehnt `resume` ab (`resumeRefused`), das Popup sperrt den Knopf. Kein automatisches
+  Wiederaufnehmen (auch `wake` und neues Einreihen starten nichts).
+- Über mehrere Videos: nach **2 gescheiterten Videos hintereinander** `stopReason='provider_streak'` (`failStreak`).
+- Popup: roter Kasten „Pausiert: Vimeo hat unerwartet geantwortet (403). Zum Schutz deines Kontos wurde angehalten …".
+- Einlesen auf der Kursseite (`video-archiv-page.js`): dieselbe Erkennung für chessly (Chessable über `chessableGetChecked`,
+  dessen eigene Drosselung bleibt); jede unerwartete Antwort beendet das Einlesen und schickt `{action:'providerBlocked'}` an den
+  Hintergrund (Warteschlange anhalten, melden).
+- **Meldung an RookHub fürs Log**: `POST /api/extension/videos/unexpected-response` mit `source, vimeoId, courseId, endpoint
+  (vimeo|course), host, url (ohne Query/Signatur), status, reason, contentType, blocked, snippet (≤ 2000 Zeichen, ohne E-Mail-/IP-
+  Adressen, Query-Strings, Signaturen, Cookies/Token), extensionVersion, browser`; auch mit Gastprofil. Gedrosselt: je Video bzw.
+  Kurs, Abrufart, Grund und Status nur EINE Meldung (`chrome.storage.local` `rcVideoReported`, letzte 200), ein Versuch, Fehler
+  (auch 404 einer älteren RookHub) geschluckt.
+
+## Warteschlange: Zustandsänderungen serialisiert (seit v1.88.6)
+
+Alle Änderungen an `rcVideoArchiv` laufen über `mutate` (eine Promise-Kette: frisch laden → ändern → schreiben). Der Lauf
+schreibt nur noch `current` (Fortschritt) bzw. hängt an `done`/`errors` an. Bis 1.88.5 schrieb er sein beim Schleifenanfang
+geladenes `st` ganz zurück und überschrieb eine währenddessen eingereihte Warteschlange („28 eingereiht", gleich danach
+„Warteschlange: 0").
+
+„Ganzer Kurs" reiht seit v1.88.6 **beim Einlesen** ein: nach jedem gelesenen Kapitel (Chessable) bzw. jeder Lektion (chessly)
+ein `enqueue` — das erste Video lädt schon, während der Rest gelesen wird. Popup: „Kurs wird gelesen … 5/40 Kapitel · 12
+eingereiht", am Ende „Letzter Klick: …" mit der Summe. „Abbrechen"/„Alle abbrechen" im Popup stoppen auch das Einlesen
+(`{type:'rc-video-page', action:'stop'}`).
+
 ## Wie es arbeitet
 
 - **Liegt schon auf RookHub?** Vor dem Download (nach der Vimeo-Config, die ohnehin den Zugriff zeigt)

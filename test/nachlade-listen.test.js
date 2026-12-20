@@ -97,6 +97,6 @@ test('popup.js führt keine eigene Datei-Liste mehr — jedes executeScript mit 
   const erlaubt = new RegExp('files:\\s*(?:' + LISTE + '|\\w+ \\? ' + LISTE + ' : ' + LISTE + ')');
   for (const a of aufrufe) assert.match(a.trim(), erlaubt, a);
   // triggerInTab lädt über dieselbe Stelle nach wie die Sharebar.
-  const trigger = schnipsel(POPUP, 'async function triggerInTab(action) {', '// Aktion ausloesen.', 'extension/popup.js');
+  const trigger = schnipsel(POPUP, 'async function triggerInTab(action, opts) {', '// Aktion ausloesen.', 'extension/popup.js');
   assert.match(trigger, /await ensureContentLoaded\(tab\);/);
 });

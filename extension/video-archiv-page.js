@@ -13,6 +13,7 @@
 
   const V = self.RepCheckVideoSources;
   const Q = self.RepCheckVideoQueue;
+  const Hls = self.RepCheckVimeoHls;   // nur classifyResponse/cleanUrl/cleanSnippet/retryAfterSec (Pausier-Schutz, v1.88.6)
   if (!V || !Q) return;
   const STATE_KEY = 'rcVideoArchiv';
   const BOX_ID = 'repcheck-video-box';
@@ -42,26 +43,72 @@
 
   // ---- Abrufe ----
   const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function') ? content.fetch.bind(content) : fetch;
-  let abrufe = 0;
+  // Pausier-Schutz beim Einlesen (v1.88.6, wie video-archiv.js): höchstens EINE Wiederholung nach kurzer Pause, nur bei
+  // Netzfehler/5xx. Jede andere unerwartete Antwort (401/403/429, HTML/Captcha, Login-Umleitung, 404, kein JSON) beendet das
+  // Einlesen mit err.provider; ist sie „hart" (block), hält der Hintergrund auch die Warteschlange an (providerBlocked).
+  let abrufe = 0, stopp = false;
+  const STOPP = () => Object.assign(new Error('stopped'), { stopped: true });
+  function hostOf(u) { try { return new URL(String(u), location.href).host; } catch (e) { return ''; } }
   async function chesslyGet(url) {
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (stopp) throw STOPP();
       if (abrufe++ > 0) await sleep(900 + Math.floor(Math.random() * 600));
-      const res = await pageFetch(url, { method: 'GET', credentials: 'include', headers: { accept: 'application/json' } });
+      if (stopp) throw STOPP();
+      let res;
+      try {
+        res = await pageFetch(url, { method: 'GET', credentials: 'include', headers: { accept: 'application/json' } });
+      } catch (e) {
+        if (attempt === 2) throw e;
+        await sleep(4000);
+        continue;
+      }
       const text = await res.text().catch(() => '');
-      if (res.ok) { try { return JSON.parse(text); } catch (e) { throw new Error(t('video.err.format')); } }
-      if (res.status === 401 || res.status === 403) throw new Error(t('video.err.login', { status: res.status }));
-      if (![429, 500, 502, 503, 504].includes(res.status) || attempt === 5) throw new Error('HTTP ' + res.status);
-      await sleep(Math.min(30000, 3000 * Math.pow(2, attempt)));
+      const ct = (res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '';
+      const bad = Hls ? Hls.classifyResponse({ status: res.status, contentType: ct, redirected: !!res.redirected, finalUrl: res.url || '', kind: 'json', text })
+        : (res.ok ? null : { reason: 'http', block: res.status === 401 || res.status === 403 || res.status === 429, retry: res.status >= 500 });
+      if (!bad) return JSON.parse(text);
+      if (bad.retry && attempt < 2) { await sleep(4000); continue; }
+      const err = new Error(bad.reason === 'http' ? (res.status === 401 || res.status === 403 ? t('video.err.login', { status: res.status }) : 'HTTP ' + res.status) : t('video.err.format'));
+      err.provider = { host: hostOf(url), url: Hls ? Hls.cleanUrl(url) : '', status: res.status, reason: bad.reason, block: !!bad.block, endpoint: 'course',
+        contentType: String(ct).slice(0, 100), snippet: Hls ? Hls.cleanSnippet(text) : null,
+        retryAfterSec: res.status === 429 && Hls && res.headers && res.headers.get ? Hls.retryAfterSec(res.headers.get('retry-after')) : null };
+      throw err;
     }
     return null;
   }
+  // Metadaten, ohne die es auch geht (Kurstitel): weiche Fehler schlucken, harte (und Abbruch) weiterreichen.
+  const weich = (p) => p.catch((e) => { if (e && (e.stopped || (e.provider && e.provider.block))) throw e; return null; });
 
   async function chessableGet(path, kind) {
     const F = self.RepCheckActivity && self.RepCheckActivity.fetch;
     if (!F || typeof F.chessableGetChecked !== 'function') throw new Error(t('video.err.reload'));
+    if (stopp) throw STOPP();
     if (abrufe++ > 0) await sleep(F.crawlPauseMs ? F.crawlPauseMs() : 3000);
-    return F.chessableGetChecked(path, kind);
+    if (stopp) throw STOPP();
+    try {
+      return await F.chessableGetChecked(path, kind);
+    } catch (e) {
+      // Unerwartete Chessable-Antwort (chessableGetChecked: e.unexpected) oder 401/403/429 → hart: Einlesen + Warteschlange anhalten.
+      const status = (e && (e.chessableStatus || (e.unexpected && e.unexpected.status))) || null;
+      if (e && (e.unexpected || [401, 403, 429].includes(status))) {
+        e.provider = { host: 'www.chessable.com', url: 'https://www.chessable.com/api/v1/' + String(path).split('?')[0], status, endpoint: 'course',
+          reason: (e.unexpected && e.unexpected.reason) || 'http', block: true, snippet: Hls && e.unexpected && e.unexpected.snippet ? Hls.cleanSnippet(e.unexpected.snippet) : null };
+      }
+      throw e;
+    }
   }
+
+  // Gefundene Videos SOFORT einreihen (v1.88.6, Wunsch des Users): nach jeder gelesenen Lektion bzw. jedem Kapitel, damit das
+  // erste Video schon lädt, während der Rest noch gelesen wird. Der Hintergrund schließt Doppelte aus (serialisiert).
+  let summe = { added: 0, known: 0, already: 0 }, gefunden = 0;
+  async function einreihen(items) {
+    if (!items || !items.length) return;
+    gefunden += items.length;
+    const r = await send({ action: 'enqueue', items, referer: REFERER });
+    if (!r || r.error) throw new Error((r && r.error) || t('video.err.worker'));
+    summe.added += r.added || 0; summe.known += r.known || 0; summe.already += r.already || 0;
+  }
+  function fortschritt(done, total) { setMeldung(t('video.crawling', { done, total, queued: summe.added }), true); }
 
   function iframeVimeoId() {
     for (const f of document.querySelectorAll('iframe[src*="player.vimeo.com/video/"]')) {
@@ -79,28 +126,33 @@
     const base = { source: 'chessly', courseId: ref.courseId };
     const items = [];
     if (ref.kind === 'openings') {
-      const meta = await chesslyGet(U.openingCourse(ref.courseId)).catch(() => null);
+      const meta = await weich(chesslyGet(U.openingCourse(ref.courseId)));
       base.courseTitle = V.courseTitle(meta);
       let studies = V.openingVideoStudies(await chesslyGet(U.openingTree(ref.courseId)));
       if (!all) studies = studies.filter((s) => s.lessonId === ref.lessonId);
       for (let i = 0; i < studies.length; i++) {
-        setMeldung(t('video.searching', { done: i + 1, total: studies.length }), true);
+        fortschritt(i, studies.length);
         const v = V.chesslyVideo(await chesslyGet(U.openingVideo(studies[i].lessonId)));
-        if (v) items.push(Object.assign({}, base, studies[i], { title: studies[i].lessonTitle }, v));
+        if (v) { const it = Object.assign({}, base, studies[i], { title: studies[i].lessonTitle }, v); items.push(it); await einreihen([it]); }
+        fortschritt(i + 1, studies.length);
       }
     } else {
-      const meta = await chesslyGet(U.legacyCourse(ref.courseId)).catch(() => null);
+      const meta = await weich(chesslyGet(U.legacyCourse(ref.courseId)));
       base.courseTitle = V.courseTitle(meta);
       const chapters = await chesslyGet(U.legacyChapters(ref.courseId));
-      const lessons = new Map();
       const chs = (Array.isArray(chapters) ? chapters : []).filter((c) => c && c.id && (all || String(c.id).toLowerCase() === ref.chapterId));
-      for (const ch of chs) lessons.set(String(ch.id).toLowerCase(), await chesslyGet(U.legacyLessons(ch.id)));
-      let vids = V.legacyVideoLessons(chapters, lessons);
-      if (!all) vids = vids.filter((l) => l.lessonId === ref.lessonId);
-      for (let i = 0; i < vids.length; i++) {
-        setMeldung(t('video.searching', { done: i + 1, total: vids.length }), true);
-        const v = V.chesslyVideo(await chesslyGet(U.legacyLesson(vids[i].lessonId)));
-        if (v) items.push(Object.assign({}, base, vids[i], { title: vids[i].lessonTitle }, v));
+      // Kapitel für Kapitel: Lektionsliste lesen, deren Videos holen und gleich einreihen.
+      for (let k = 0; k < chs.length; k++) {
+        const ch = chs[k];
+        fortschritt(k, chs.length);
+        const nur = new Map([[String(ch.id).toLowerCase(), await chesslyGet(U.legacyLessons(ch.id))]]);
+        let vids = V.legacyVideoLessons(chapters, nur);
+        if (!all) vids = vids.filter((l) => l.lessonId === ref.lessonId);
+        for (const l of vids) {
+          const v = V.chesslyVideo(await chesslyGet(U.legacyLesson(l.lessonId)));
+          if (v) { const it = Object.assign({}, base, l, { title: l.lessonTitle }, v); items.push(it); await einreihen([it]); }
+        }
+        fortschritt(k + 1, chs.length);
       }
     }
     return items;
@@ -136,21 +188,25 @@
     if (!all) chs = chs.filter((c) => c.lid === ref.lid);
     const items = [];
     for (let i = 0; i < chs.length; i++) {
-      setMeldung(t('video.searching', { done: i + 1, total: chs.length }), true);
+      fortschritt(i, chs.length);
       const l = V.chessableListVideo(await chessableGet('getList?bid=' + ref.bid + '&lid=' + chs[i].lid, 'list'));
-      if (!l) continue;
+      if (!l) { fortschritt(i + 1, chs.length); continue; }
       const title = l.chapterTitle || chs[i].title;
-      items.push({
+      const it = {
         source: 'chessable', vimeoId: l.vimeoId, courseId: ref.bid, courseTitle: course.title || l.courseTitle,
         chapterId: chs[i].lid, chapterTitle: title, chapterNo: chs[i].no, title, markers: l.markers,
-      });
+      };
+      items.push(it);
+      await einreihen([it]);   // Kapitel gelesen → gleich einreihen
+      fortschritt(i + 1, chs.length);
     }
     return items;
   }
 
   async function sammeln(all) {
     if (suchen || !verfuegbar) return false;
-    suchen = true; abrufe = 0;
+    suchen = true; abrufe = 0; stopp = false;
+    summe = { added: 0, known: 0, already: 0 }; gefunden = 0;
     setMeldung(t('video.searching', { done: 0, total: '…' }), true);
     try {
       let items = site === 'chessable' ? await chessableItems(all) : site === 'oldchessly' ? await oldChesslyItems(all) : await chesslyItems(all);
@@ -159,11 +215,19 @@
         if (id) items = [{ source: SOURCE, vimeoId: id, title: (document.title || '').replace(/\s*[-|].*$/, '') || ('Vimeo ' + id) }];
       }
       if (!items || !items.length) { setMeldung(t(all ? 'video.noneCourse' : 'video.noneHere'), false); return true; }
-      const r = await send({ action: 'enqueue', items, referer: REFERER });
-      if (!r || r.error) throw new Error((r && r.error) || t('video.err.worker'));
-      setMeldung(t('video.queued', { added: r.added, known: r.known, already: r.already }), true);
+      // Was beim Lesen noch nicht eingereiht wurde (old.chessly: alles auf einmal aus den Next-Daten; Rückfall iframe).
+      if (gefunden < items.length) await einreihen(items.slice(gefunden));
+      setMeldung(t('video.queued', summe), true);
     } catch (e) {
-      setMeldung(t('video.err.failed', { error: (e && e.message) || String(e) }), false);
+      if (e && e.stopped) setMeldung(t('video.crawlStopped', summe), true);
+      else {
+        if (e && e.provider) {
+          // Unerwartete Antwort beim Einlesen: harte → auch die Warteschlange anhalten; jede wird an RookHub gemeldet.
+          const ref = site === 'chessable' ? V.chessableRef(location.pathname) : V.chesslyRef(location.pathname);
+          await send({ action: 'providerBlocked', source: SOURCE, courseId: ref && (ref.bid || ref.courseId) || null, info: e.provider });
+        }
+        setMeldung(t('video.err.failed', { error: (e && e.message) || String(e) }) + (summe.added ? ' · ' + t('video.queued', summe) : ''), false);
+      }
     } finally {
       suchen = false;
       render();
@@ -261,6 +325,7 @@
     if (msg.action === 'info') { sendResponse({ available: verfuegbar, onCourse: aufKursseite(), single: hatEinzelnes(), busy: suchen, site, message: meldung, ok: meldungOk }); return false; }
     // Vom Popup nach einer frisch angelegten Gast-Verbindung: Fähigkeit erst neu fragen, dann sammeln.
     if (msg.action === 'saveOne') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(false)); sendResponse({ ok: true }); return false; }
+    if (msg.action === 'stop') { if (suchen) stopp = true; sendResponse({ ok: true }); return false; }
     if (msg.action === 'saveAll') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(true)); sendResponse({ ok: true }); return false; }
     return false;
   });

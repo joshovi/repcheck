@@ -26,7 +26,7 @@ const ANTWORT = {
 
 function welt(pathname, opts) {
   const o = opts || {};
-  const abrufe = [], nachrichten = [], fensterHorcher = [];
+  const abrufe = [], nachrichten = [], fensterHorcher = [], folge = [];
   let onMsg = null;
   const el = () => ({ style: {}, append() {}, replaceChildren() {}, addEventListener() {}, remove() {}, getAttribute: () => null });
   const ctx = {
@@ -35,6 +35,8 @@ function welt(pathname, opts) {
     document: { getElementById: () => null, createElement: el, body: { appendChild() {} }, querySelectorAll: () => [], title: 'Chessly' },
     fetch: async (url, init) => {
       abrufe.push({ url, method: init.method, credentials: init.credentials });
+      folge.push('GET ' + url.slice(API.length));
+      if (o.antwort) { const r = o.antwort(url.slice(API.length), abrufe.length); if (r) return r; }
       const body = ANTWORT[url.slice(API.length)];
       return { ok: !!body, status: body ? 200 : 404, text: async () => JSON.stringify(body || {}) };
     },
@@ -43,7 +45,9 @@ function welt(pathname, opts) {
         lastError: null,
         sendMessage: (msg, cb) => {
           if (msg.action === 'available') { cb({ available: o.available !== false, reason: o.available === false ? 'too_old' : 'ok' }); return; }
-          nachrichten.push(msg); cb({ added: msg.items.length, known: 0, already: 0 });
+          nachrichten.push(msg); folge.push(msg.action);
+          if (msg.action === 'enqueue') { cb({ added: msg.items.length, known: 0, already: 0 }); if (o.nachEnqueue) o.nachEnqueue(); return; }
+          cb({ ok: true });
         },
         onMessage: { addListener: (fn) => { onMsg = fn; } },
       },
@@ -53,9 +57,9 @@ function welt(pathname, opts) {
   ctx.addEventListener = (typ, fn) => { if (typ === 'message') fensterHorcher.push(fn); };
   ctx.window = ctx; ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['lib/i18n.js', 'lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'video-archiv-page.js']) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['lib/i18n.js', 'lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'lib/vimeo-hls.js', 'video-archiv-page.js']) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
   const vimeo = (data, origin) => fensterHorcher.forEach((fn) => fn({ origin: origin || 'https://player.vimeo.com', data, source: null }));
-  return { abrufe, nachrichten, vimeo, frage: (action) => new Promise((r) => onMsg({ type: 'rc-video-page', action }, {}, r)) };
+  return { abrufe, nachrichten, folge, vimeo, frage: (action) => new Promise((r) => onMsg({ type: 'rc-video-page', action }, {}, r)) };
 }
 
 async function ruhe() { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); }
@@ -87,8 +91,13 @@ test('Kurs: alle VIDEO-Lektionen aller Kapitel', async () => {
   const info = await w.frage('info');
   assert.strictEqual(info.single, false);
   await w.frage('saveAll');
-  await warten(w, 1);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.nachrichten[0].items.map((i) => [i.vimeoId, i.chapterNo, i.lessonNo]))), [['879509094', 1, 1], ['879509095', 2, 1], ['879509096', 2, 2]]);
+  await warten(w, 3);
+  // v1.88.6: je gefundenem Video sofort eingereiht (nicht als ein Block am Ende).
+  assert.deepStrictEqual(w.nachrichten.map((m) => m.items.length), [1, 1, 1]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.nachrichten.map((m) => m.items[0]).map((i) => [i.vimeoId, i.chapterNo, i.lessonNo]))), [['879509094', 1, 1], ['879509095', 2, 1], ['879509096', 2, 2]]);
+  await ruhe();
+  const info2 = await w.frage('info');
+  assert.match(info2.message, /Letzter Klick: 3 eingereiht/);
 });
 
 test('Keine Kursseite: keine Leiste, nichts zu tun', async () => {
@@ -144,7 +153,7 @@ test('Chessable-Kursübersicht (v1.88.3): Kapitel mit gesichertem Video bekommen
   ctx.addEventListener = () => {};
   ctx.window = ctx; ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['lib/i18n.js', 'lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'video-archiv-page.js']) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['lib/i18n.js', 'lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'lib/vimeo-hls.js', 'video-archiv-page.js']) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
   await ruhe();
   tick(); await ruhe();
   tick(); await ruhe();
@@ -173,4 +182,61 @@ test('Keine schwebende Leiste mehr (v1.88.5): die Seite zeichnet nichts, Knöpfe
   assert.ok(!/position:fixed/.test(quelle), 'keine fixierte Leiste');
   assert.ok(!/body\.appendChild/.test(quelle), 'nichts an den Seitenkörper gehängt');
   assert.ok(/'info'/.test(quelle) && /'saveOne'/.test(quelle) && /'saveAll'/.test(quelle), 'Popup-Nachrichten bleiben');
+});
+
+// ---- v1.88.6: beim Einlesen einreihen, Abbrechen stoppt das Einlesen, Pausier-Schutz beim Einlesen ----
+test('Ganzer Kurs: das erste Video ist eingereiht, bevor das nächste Kapitel gelesen wird; Fortschritt „Kurs wird gelesen"', async () => {
+  const meldungen = [];
+  const w = welt('/non-opening-courses/' + C);
+  await ruhe();
+  await w.frage('saveAll');
+  for (let i = 0; i < 400 && w.nachrichten.filter((m) => m.action === 'enqueue').length < 3; i++) {
+    await new Promise((r) => setImmediate(r));
+    const inf = await w.frage('info'); if (inf.busy) meldungen.push(inf.message);
+  }
+  const erstes = w.folge.indexOf('enqueue');
+  assert.ok(erstes >= 0 && erstes < w.folge.indexOf('GET /legacy/courses/chapters/' + K2 + '/lessons'), w.folge.join(' | '));
+  assert.ok(meldungen.some((m) => /Kurs wird gelesen … \d+\/2 Kapitel · \d+ eingereiht/.test(m)), meldungen.join(' | '));
+});
+
+test('Abbrechen (stop) beendet das Einlesen; schon Eingereihtes bleibt', async () => {
+  let w;
+  w = welt('/non-opening-courses/' + C, { nachEnqueue: () => { w.frage('stop'); } });
+  await ruhe();
+  await w.frage('saveAll');
+  for (let i = 0; i < 400; i++) { await new Promise((r) => setImmediate(r)); if (!(await w.frage('info')).busy && w.nachrichten.length) break; }
+  assert.strictEqual(w.nachrichten.filter((m) => m.action === 'enqueue').length, 1);
+  assert.ok(!w.abrufe.some((a) => a.url.includes('/lessons/' + L2)), 'nach dem Stopp nichts mehr gelesen');
+  assert.match((await w.frage('info')).message, /abgebrochen/);
+});
+
+test('Pausier-Schutz beim Einlesen: 403/HTML → kein weiterer Abruf, Hintergrund hält die Warteschlange an (providerBlocked)', async () => {
+  for (const [name, antwort] of [
+    ['403', () => ({ ok: false, status: 403, text: async () => 'Forbidden' })],
+    ['html', () => ({ ok: true, status: 200, headers: { get: (k) => (k === 'content-type' ? 'text/html' : null) }, text: async () => '<!DOCTYPE html><title>Just a moment...</title>' })],
+    ['429', () => ({ ok: false, status: 429, headers: { get: (k) => (k === 'retry-after' ? '60' : null) }, text: async () => '' })],
+  ]) {
+    const w = welt('/non-opening-courses/' + C, { antwort: (p) => (p === '/legacy/courses/lessons/' + L1 ? antwort() : null) });
+    await ruhe();
+    await w.frage('saveAll');
+    for (let i = 0; i < 400 && !w.nachrichten.some((m) => m.action === 'providerBlocked'); i++) await new Promise((r) => setImmediate(r));
+    const b = w.nachrichten.find((m) => m.action === 'providerBlocked');
+    assert.ok(b, name);
+    assert.strictEqual(w.abrufe.filter((a) => a.url.endsWith('/lessons/' + L1)).length, 1, name + ': keine Wiederholung');
+    assert.ok(!w.abrufe.some((a) => a.url.includes(K2)), name + ': danach nichts mehr gelesen');
+    assert.strictEqual(b.info.block, true, name);
+    assert.strictEqual(b.courseId, C);
+    if (name === '429') assert.strictEqual(b.info.retryAfterSec, 60);
+    if (name === 'html') assert.strictEqual(b.info.reason, 'challenge');
+  }
+});
+
+test('Einlesen: 5xx → genau eine Wiederholung, dann weiter', async () => {
+  let n = 0;
+  const w = welt('/non-opening-courses/' + C, { antwort: (p) => (p === '/legacy/courses/lessons/' + L1 && n++ === 0 ? { ok: false, status: 502, text: async () => '' } : null) });
+  await ruhe();
+  await w.frage('saveAll');
+  await warten(w, 3);
+  assert.strictEqual(w.abrufe.filter((a) => a.url.endsWith('/lessons/' + L1)).length, 2);
+  assert.strictEqual(w.nachrichten.filter((m) => m.action === 'enqueue').length, 3);
 });

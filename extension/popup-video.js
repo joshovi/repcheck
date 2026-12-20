@@ -14,6 +14,8 @@ const VD_TITLE = document.getElementById('vd-title');
 const VD_BAR = document.getElementById('vd-bar-fill');
 const VD_PROG = document.getElementById('vd-prog');
 const VD_ETA = document.getElementById('vd-eta');
+const VD_INFO = document.getElementById('vd-info');
+const VD_MINI = document.getElementById('vd-mini');
 const VD_PAUSE = document.getElementById('vd-pause');
 const VD_CANCEL = document.getElementById('vd-cancel');
 const VD_LIVE = document.getElementById('vd-live');
@@ -45,6 +47,21 @@ function vdToPage(action) {
   });
 }
 
+/** Anbieter zur Host-Angabe des Pausier-Schutzes (Markennamen unübersetzt). */
+function vdAnbieter(host) {
+  const h = String(host || '');
+  if (/vimeo/.test(h) || /akamaized/.test(h)) return 'Vimeo';
+  if (/chessable/.test(h)) return 'Chessable';
+  if (/chessly/.test(h)) return 'Chessly';
+  return h || '?';
+}
+/** „403" bzw. „HTML"/„Captcha"/„Login" für die Pausier-Meldung. */
+function vdGrund(b) {
+  if (b && b.status && (b.status < 200 || b.status >= 300) && b.reason === 'http') return String(b.status);
+  const namen = { html: 'HTML', challenge: 'Captcha/Cloudflare', login: 'Login', json: 'JSON', format: 'Format', empty: '∅', content_type: 'Content-Type' };
+  return (b && (namen[b.reason] || b.reason)) || '?';
+}
+
 /** Restzeit kurz: „~1:27 h" bzw. „~12 min". */
 function vdKurz(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -60,7 +77,17 @@ function vdRender() {
   const q = (st && st.queue) || [], fertig = (st && st.done) || [], fehler = (st && st.errors) || [];
   const cur = st && st.current && st.current.item ? st.current : null;
   const aktiv = !!(cur || q.length || fehler.length || fertig.length);
-  if (!(vdAvailable || (vdNeedsGuest && vdBoxFuerTab)) || (!vdPage && !aktiv && !vdBoxFuerTab)) { VD_BOX.style.display = 'none'; return; }
+  // Seit v1.88.6 nur auf chessly.com/old.chessly.com/chessable.com; anderswo höchstens eine Zeile, solange im Hintergrund
+  // etwas läuft oder wartet.
+  if (!vdBoxFuerTab) {
+    VD_BOX.style.display = 'none';
+    const offen = (cur ? 1 : 0) + q.length;
+    VD_MINI.textContent = vdAvailable && offen ? t(st.running ? 'video.mini' : 'video.miniPaused', { count: offen }) : '';
+    vdZeig(VD_MINI, !!VD_MINI.textContent);
+    return;
+  }
+  vdZeig(VD_MINI, false);
+  if (!(vdAvailable || vdNeedsGuest)) { VD_BOX.style.display = 'none'; return; }
   VD_BOX.style.display = 'block';
   const chessable = vdPage && vdPage.site === 'chessable';
   VD_ONE.textContent = t(chessable ? 'video.btnChapter' : 'video.btnLesson');
@@ -69,8 +96,7 @@ function vdRender() {
   VD_ALL.title = t('video.saveAll');
   VD_ONE.disabled = !vdPage || !vdPage.onCourse || !vdPage.single || !!vdPage.busy;
   VD_ALL.disabled = !vdPage || !vdPage.onCourse || !!vdPage.busy;
-  let hint = vdPage ? (vdPage.onCourse ? (vdPage.message || '') : t('video.popup.notOnCourse'))
-    : (vdBoxFuerTab ? t('video.popup.reload') : t('video.popup.notOnCourse'));
+  let hint = vdPage ? (vdPage.onCourse ? (vdPage.message || '') : t('video.popup.notOnCourse')) : t('video.popup.reload');
   if (!vdAvailable && vdNeedsGuest && vdPage && vdPage.onCourse && !vdPage.message) hint = t('video.popup.guest');
   VD_HINT.textContent = hint;
   vdZeig(VD_HINT, !!hint);
@@ -90,18 +116,32 @@ function vdRender() {
     if (!st.running) prog += ' · ' + t('video.paused');
     VD_PROG.textContent = prog;
     VD_ETA.textContent = st.running && cur.phase === 'download' && cur.etaSec != null ? t('video.cardEta', { eta: vdKurz(cur.etaSec) }) : '';
+    // (i) hinter der Restzeit (v1.88.6, ersetzt die frühere Fußzeile): warum es so lange dauert — Tooltip, per Tastatur erreichbar.
+    VD_INFO.title = t('video.etaInfo');
+    VD_INFO.setAttribute('aria-label', VD_INFO.title);
+    vdZeig(VD_INFO, !!VD_ETA.textContent);
     vdZeig(VD_PAUSE, !!st.running);
   }
   VD_LIVE.textContent = aktiv ? t('video.live', { count: q.length, done: fertig.length }) : t('video.none');
   vdZeig(VD_MINE, !!vdMineUrl);
 
   const extra = [];
-  if (st && VD_STOPP[st.stopReason]) extra.push(t(VD_STOPP[st.stopReason]));
+  // Pausier-Schutz (v1.88.6): deutlich als Warnkasten, mit Anbieter und Status; bei 429 Fortsetzen erst ab Retry-After.
+  const gesperrt = !!(st && (st.stopReason === 'provider_blocked' || st.stopReason === 'provider_streak'));
+  const wartenBis = st && st.stopReason === 'provider_blocked' && st.block && st.block.resumeAfter && st.block.resumeAfter > Date.now() ? st.block.resumeAfter : null;
+  if (st && st.stopReason === 'provider_blocked') {
+    const b = st.block || {};
+    extra.push(t('video.err.provider_blocked', { provider: vdAnbieter(b.host), status: vdGrund(b) }));
+    if (wartenBis) extra.push(t('video.err.resumeAfter', { time: new Date(wartenBis).toLocaleTimeString(rcLang, { hour: '2-digit', minute: '2-digit' }) }));
+  } else if (st && st.stopReason === 'provider_streak') extra.push(t('video.err.provider_streak'));
+  else if (st && VD_STOPP[st.stopReason]) extra.push(t(VD_STOPP[st.stopReason]));
   const geteilt = fertig.filter((d) => d && d.claimed);
   if (geteilt.length) { const l = geteilt[geteilt.length - 1]; extra.push(t('video.claimed', { count: geteilt.length, title: l.title || l.vimeoId })); }
   if (fehler.length) { const l = fehler[fehler.length - 1]; extra.push(t('video.errors', { count: fehler.length, title: l.title || l.vimeoId, error: l.error })); }
   VD_EXTRA.textContent = extra.join('\n');
+  VD_EXTRA.className = gesperrt ? 'ci-alert' : 'small-note';
   vdZeig(VD_EXTRA, extra.length > 0);
+  VD_RESUME.disabled = !!wartenBis;
 
   vdZeig(VD_RESUME, !!(st && !st.running && (cur || q.length)));
   vdZeig(VD_CANCELALL, q.length > 0);
@@ -151,8 +191,9 @@ async function vdKlick(action) {
 VD_ONE.addEventListener('click', () => vdKlick('saveOne'));
 VD_ALL.addEventListener('click', () => vdKlick('saveAll'));
 VD_PAUSE.addEventListener('click', async () => { vdState = await vdWorker('pause'); vdRender(); });
-VD_CANCEL.addEventListener('click', async () => { vdState = await vdWorker('cancel'); vdRender(); });
-VD_CANCELALL.addEventListener('click', async () => { vdState = await vdWorker('cancelAll'); vdRender(); });
+// Abbrechen stoppt seit v1.88.6 auch ein noch laufendes Einlesen des Kurses auf der Seite („Ganzer Kurs" reiht schon beim Lesen ein).
+VD_CANCEL.addEventListener('click', async () => { vdToPage('stop'); vdState = await vdWorker('cancel'); vdRender(); });
+VD_CANCELALL.addEventListener('click', async () => { vdToPage('stop'); vdState = await vdWorker('cancelAll'); vdRender(); });
 VD_RETRY.addEventListener('click', async () => { await vdWorker('retry'); vdState = await vdWorker('state'); vdRender(); });
 VD_CLEAR.addEventListener('click', async () => { vdState = await vdWorker('clearList'); vdRender(); });
 VD_RESUME.addEventListener('click', async () => { vdState = await vdWorker('resume'); vdRender(); });

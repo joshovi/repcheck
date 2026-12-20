@@ -227,7 +227,8 @@ function welt(opts) {
     const u = new URL(url);
     if (u.host.endsWith('vimeo.com') || u.host.endsWith('vimeocdn.com')) {
       zaehler.vimeo.push(u.pathname);
-      if (u.pathname === '/video/1033725246/config') return resp(200, config);
+      if (o.vimeoFail) { const r = o.vimeoFail(u, resp, zaehler); if (r) return r; }
+      if (/^\/video\/(1033725246|2000000\d{3})\/config$/.test(u.pathname)) return resp(200, config);
       if (u.host === 'captions.vimeo.com') return resp(200, 'WEBVTT\n\n00:00.000 --> 00:01.000\nHallo\n');
       if (u.pathname.endsWith('/master.m3u8')) return resp(200, master);
       if (u.pathname.endsWith('/vid/media.m3u8')) return resp(200, media('v', vSeg));
@@ -247,6 +248,10 @@ function welt(opts) {
     if (p === '/api/extension/videos/claim' && o.lookup) {
       server.claim = JSON.parse(init.body);
       return o.claimStatus && o.claimStatus !== 200 ? resp(o.claimStatus, { message: 'nein' }) : resp(200, { state: 'done', videoId: 88 });
+    }
+    if (p === '/api/extension/videos/unexpected-response') {
+      (server.reports = server.reports || []).push(JSON.parse(init.body));
+      return o.reportStatus ? resp(o.reportStatus, '') : resp(200, { ok: true });
     }
     if (p === '/api/extension/videos/known') { const b = JSON.parse(init.body); return resp(200, { known: b.vimeoIds.filter((x) => server.known.has(x)) }); }
     if (p === '/api/extension/videos/uploads' && init.method === 'POST') {
@@ -285,14 +290,14 @@ function welt(opts) {
   const archiv = createVideoArchiv({
     Hls, Pacing, Queue, fetch,
     storeGet: async (k) => (store[k] == null ? undefined : JSON.parse(JSON.stringify(store[k]))),
-    storeSet: async (obj) => { Object.assign(store, JSON.parse(JSON.stringify(obj))); },
+    storeSet: async (obj) => { Object.assign(store, JSON.parse(JSON.stringify(obj))); if (o.onSave && obj.rcVideoArchiv) o.onSave(obj.rcVideoArchiv); },
     rookhubConfig: async () => ({ url: 'https://rookhub.test', token: 'rkh_test' }),
     dnrSet: async (ref) => { server.referer = ref; }, dnrClear: async () => { server.referer = null; },
     sleep: async (ms) => { uhr += ms; geschlafen += ms; await new Promise((r) => setImmediate(r)); },
     now: () => uhr,
   });
   const erwartet = { video: vSeg.reduce((a, b) => concat(a, b), new Uint8Array(0)), audio: aSeg.reduce((a, b) => concat(a, b), new Uint8Array(0)) };
-  return { archiv, server, store, zaehler, erwartet, geschlafen: () => geschlafen };
+  return { archiv, server, store, zaehler, erwartet, geschlafen: () => geschlafen, tick: (ms) => { uhr += ms; }, jetzt: () => uhr };
 }
 
 async function bisFertig(w) { for (let i = 0; i < 2000 && w.archiv.busy; i++) await new Promise((r) => setImmediate(r)); }
@@ -394,7 +399,7 @@ test('Manifest: eigener Eintrag, Recht und Hintergrund-Skripte, kein lokaler Son
   assert.strictEqual(m.version_name, undefined, 'kein version_name (-local) im Store-Build');
   assert.ok(m.permissions.includes('declarativeNetRequestWithHostAccess'));
   const e = m.content_scripts.find((c) => c.js.includes('video-archiv-page.js'));
-  assert.deepStrictEqual(e.js, ['lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'video-archiv-page.js']);
+  assert.deepStrictEqual(e.js, ['lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'lib/vimeo-hls.js', 'video-archiv-page.js']);
   assert.deepStrictEqual(m.background.scripts.slice(-1), ['background.js']);
   for (const f of ['lib/vimeo-hls.js', 'lib/video-pacing.js', 'lib/video-queue.js', 'video-archiv.js']) assert.ok(m.background.scripts.includes(f), f);
   const bg = fs.readFileSync(path.join(__dirname, '..', 'extension', 'background.js'), 'utf8');
@@ -605,4 +610,163 @@ test('Pause (v1.88.5): anhalten ohne Verwerfen, Fortsetzen lädt weiter', async 
   await w.archiv.handle({ action: 'resume' });
   await bisFertig(w);
   assert.strictEqual(w.store.rcVideoArchiv.done.length, 1);
+});
+
+// ---- Pausier-Schutz (v1.88.6): unerwartete Anbieter-Antworten → sofort anhalten, nicht wiederholen, an RookHub melden ----
+const ITEM2 = Object.assign({}, ITEM, { vimeoId: '2000000002', title: 'Zwei', lessonId: 'l2' });
+const ITEM3 = Object.assign({}, ITEM, { vimeoId: '2000000003', title: 'Drei', lessonId: 'l3' });
+const anfragenAn = (w, re) => w.zaehler.vimeo.filter((p) => re.test(p)).length;
+
+test('Pausier-Schutz: Erkennung (classifyResponse), Retry-After, bereinigter Antwortanfang', () => {
+  const c = (r) => Hls.classifyResponse(r);
+  for (const s of [401, 403, 429]) assert.deepStrictEqual(c({ status: s, kind: 'bytes' }), { reason: 'http', block: true, retry: false });
+  assert.deepStrictEqual(c({ status: 503, kind: 'json' }), { reason: 'http', block: false, retry: true });
+  for (const s of [404, 410]) assert.deepStrictEqual(c({ status: s, kind: 'm3u8' }), { reason: 'http', block: false, retry: false });
+  assert.strictEqual(c({ status: 200, kind: 'json', text: '<!DOCTYPE html><p>x</p>' }).reason, 'html');
+  assert.strictEqual(c({ status: 200, kind: 'm3u8', contentType: 'text/html', text: '<title>Just a moment...</title>' }).reason, 'challenge');
+  assert.strictEqual(c({ status: 403, kind: 'json', contentType: 'text/html', text: '<div class="cf-turnstile">' }).reason, 'challenge');
+  assert.strictEqual(c({ status: 200, kind: 'json', redirected: true, finalUrl: 'https://vimeo.com/log_in', text: '{}' }).reason, 'login');
+  assert.strictEqual(c({ status: 200, kind: 'json', redirected: true, finalUrl: 'https://vimeo.com/video/1', text: '{}' }), null, 'andere Umleitung ist in Ordnung');
+  assert.strictEqual(c({ status: 200, kind: 'json', redirected: true, finalUrl: 'https://vimeo.com/login?next=1', text: '{}' }).reason, 'login');
+  assert.strictEqual(c({ status: 200, kind: 'json', text: '' }).reason, 'empty');
+  assert.strictEqual(c({ status: 200, kind: 'json', text: '{kaputt' }).reason, 'json');
+  assert.strictEqual(c({ status: 200, kind: 'm3u8', text: 'hallo' }).reason, 'format');
+  assert.strictEqual(c({ status: 200, kind: 'bytes', byteLength: 0 }).reason, 'empty');
+  assert.strictEqual(c({ status: 200, kind: 'bytes', contentType: 'application/json', byteLength: 5 }).reason, 'content_type');
+  assert.strictEqual(c({ status: 200, kind: 'bytes', contentType: 'video/mp4', byteLength: 5 }), null);
+  assert.strictEqual(c({ status: 206, kind: 'm3u8', text: '#EXTM3U' }), null);
+  assert.strictEqual(Hls.retryAfterSec('120'), 120);
+  assert.strictEqual(Hls.retryAfterSec(new Date(1000 + 30000).toUTCString(), 1000), 30);
+  assert.strictEqual(Hls.retryAfterSec(null), null);
+  const s = Hls.cleanSnippet('x'.repeat(10) + ' https://a.vimeocdn.com/exp=1~acl=%2F~hmac=abc/s.mp4?token=geheim mail ich@example.org von 10.1.2.3 Set-Cookie: sid=abc; Bearer rkh_123');
+  assert.doesNotMatch(s, /geheim|hmac=abc|ich@example|10\.1\.2\.3|sid=abc|rkh_123/);
+  assert.ok(Hls.cleanSnippet('y'.repeat(5000)).length <= 2000);
+  assert.strictEqual(Hls.cleanUrl('https://v.vimeocdn.com/exp=1~acl=2~hmac=3/a.mp4?s=1'), 'https://v.vimeocdn.com/exp=…~acl=…~hmac=…/a.mp4');
+});
+
+test('Pausier-Schutz: 403 auf ein Segment → kein zweiter Anbieter-Abruf, alles angehalten, Stand bleibt, Meldung, Fortsetzen macht weiter', async () => {
+  let einmal = true;
+  const w = welt({ vimeoFail: (u, resp) => (einmal && /seg\/v-3\.mp4$/.test(u.pathname) ? ((einmal = false), resp(403, '<html>Forbidden</html>', { 'Content-Type': 'text/html' })) : null) });
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM, ITEM2], referer: 'https://chessly.com/' });
+  await bisFertig(w);
+  const st = w.store.rcVideoArchiv;
+  assert.strictEqual(st.running, false);
+  assert.strictEqual(st.stopReason, 'provider_blocked');
+  assert.deepStrictEqual([st.block.status, st.block.reason, st.block.host, st.block.resumeAfter], [403, 'http', 'vod.vimeocdn.com', null]);
+  assert.match(w.zaehler.vimeo[w.zaehler.vimeo.length - 1], /seg\/v-3\.mp4$/, 'nach dem 403 kein weiterer Abruf bei Vimeo');
+  assert.strictEqual(anfragenAn(w, /seg\/v-3\.mp4$/), 1);
+  assert.ok(st.current && st.current.uploadId, 'laufendes Video samt Upload behalten');
+  assert.strictEqual(st.queue.length, 1, 'Warteschlange behalten');
+  assert.strictEqual(st.errors.length, 0);
+  assert.strictEqual(w.server.reports.length, 1);
+  const rep = w.server.reports[0];
+  assert.deepStrictEqual([rep.source, rep.vimeoId, rep.status, rep.reason, rep.blocked, rep.host, rep.courseId], ['chessly', '1033725246', 403, 'http', true, 'vod.vimeocdn.com', 'c1']);
+  assert.doesNotMatch(rep.url, /\?/);
+  // Kein automatisches Wiederaufnehmen: state/wake und neues Einreihen starten nichts.
+  await w.archiv.handle({ action: 'state' });
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM3], referer: 'https://chessly.com/' });
+  await bisFertig(w);
+  assert.strictEqual(w.store.rcVideoArchiv.running, false);
+  assert.strictEqual(w.store.rcVideoArchiv.queue.length, 2);
+  const uploadVorher = w.store.rcVideoArchiv.current.uploadId;
+  await w.archiv.handle({ action: 'resume' });
+  await bisFertig(w);
+  const st2 = w.store.rcVideoArchiv;
+  assert.strictEqual(st2.done.length, 3);
+  assert.strictEqual(st2.block, null);
+  assert.strictEqual(w.server.uploads.size, 3, 'derselbe Upload fortgesetzt, kein zusätzlicher');
+  assert.strictEqual(w.server.uploads.get(uploadVorher).state, 'done');
+});
+
+test('Pausier-Schutz: 429 mit Retry-After → angehalten, Fortsetzen erst danach', async () => {
+  let n = 0;
+  const w = welt({ vimeoFail: (u, resp) => (/\/config$/.test(u.pathname) && n++ === 0 ? resp(429, 'slow down', { 'Retry-After': '120' }) : null) });
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });
+  await bisFertig(w);
+  let st = w.store.rcVideoArchiv;
+  assert.strictEqual(st.stopReason, 'provider_blocked');
+  assert.strictEqual(st.block.status, 429);
+  assert.strictEqual(st.block.resumeAfter, st.block.at + 120000);
+  assert.strictEqual(anfragenAn(w, /\/config$/), 1, 'kein zweiter Config-Abruf');
+  const r = await w.archiv.handle({ action: 'resume' });
+  assert.strictEqual(r.resumeRefused, true);
+  await bisFertig(w);
+  assert.strictEqual(anfragenAn(w, /\/config$/), 1);
+  w.tick(121000);
+  await w.archiv.handle({ action: 'resume' });
+  await bisFertig(w);
+  st = w.store.rcVideoArchiv;
+  assert.strictEqual(st.done.length, 1);
+});
+
+test('Pausier-Schutz: HTML/Cloudflare statt Playlist bzw. Login-Umleitung → sofort angehalten, kein zweiter Abruf', async () => {
+  for (const [fall, antwort, grund] of [
+    ['challenge', (resp) => resp(200, '<!DOCTYPE html><title>Just a moment...</title>', { 'Content-Type': 'text/html' }), 'challenge'],
+    ['login', (resp) => Object.assign(resp(200, '{}'), { redirected: true, url: 'https://vimeo.com/login' }), 'login'],
+  ]) {
+    const w = welt({ vimeoFail: (u, resp) => (fall === 'login' ? /\/config$/ : /master\.m3u8$/).test(u.pathname) ? antwort(resp) : null });
+    await w.archiv.handle({ action: 'enqueue', items: [ITEM, ITEM2], referer: 'https://chessly.com/' });
+    await bisFertig(w);
+    const st = w.store.rcVideoArchiv;
+    assert.strictEqual(st.stopReason, 'provider_blocked', fall);
+    assert.strictEqual(st.block.reason, grund, fall);
+    assert.strictEqual(anfragenAn(w, fall === 'login' ? /\/config$/ : /master\.m3u8$/), 1, fall);
+    assert.strictEqual(w.zaehler.seg, 0, fall);
+    assert.strictEqual(st.queue.length, 1, fall);
+  }
+});
+
+test('Pausier-Schutz: 5xx → genau eine Wiederholung; bleibt es kaputt, scheitert das Video ohne weitere Versuche', async () => {
+  let n = 0;
+  const w1 = welt({ vimeoFail: (u, resp) => (/\/config$/.test(u.pathname) && n++ === 0 ? resp(503, '') : null) });
+  await w1.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });
+  await bisFertig(w1);
+  assert.strictEqual(w1.store.rcVideoArchiv.done.length, 1);
+  assert.strictEqual(anfragenAn(w1, /\/config$/), 2);
+  const w2 = welt({ vimeoFail: (u, resp) => (/\/config$/.test(u.pathname) ? resp(502, '') : null) });
+  await w2.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });
+  await bisFertig(w2);
+  const st = w2.store.rcVideoArchiv;
+  assert.strictEqual(anfragenAn(w2, /\/config$/), 2, 'höchstens eine Wiederholung');
+  assert.strictEqual(st.errors.length, 1);
+  assert.match(st.errors[0].error, /HTTP 502/);
+  assert.strictEqual(st.failStreak, 1);
+});
+
+test('Pausier-Schutz: 404/leer bei zwei Videos hintereinander → angehalten (provider_streak), je Video+Art nur eine Meldung, alte RookHub (404) schadet nicht', async () => {
+  const w = welt({ reportStatus: 404, vimeoFail: (u, resp) => (/\/config$/.test(u.pathname) ? (/2000000002/.test(u.pathname) ? resp(200, '') : resp(404, 'not found')) : null) });
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM, ITEM2, ITEM3], referer: 'https://chessly.com/' });
+  await bisFertig(w);
+  let st = w.store.rcVideoArchiv;
+  assert.strictEqual(st.running, false);
+  assert.strictEqual(st.stopReason, 'provider_streak');
+  assert.strictEqual(st.errors.length, 2);
+  assert.strictEqual(st.queue.length, 1, 'drittes Video wartet');
+  assert.strictEqual(anfragenAn(w, /\/config$/), 2, 'je Video ein Abruf, keine Wiederholung');
+  assert.deepStrictEqual(w.server.reports.map((r) => [r.vimeoId, r.reason, r.status]), [['1033725246', 'http', 404], ['2000000002', 'empty', 200]]);
+  // Fehlgeschlagene erneut: gleiche Fehler werden nicht noch einmal gemeldet.
+  await w.archiv.handle({ action: 'retry' });
+  await bisFertig(w);
+  st = w.store.rcVideoArchiv;
+  assert.strictEqual(w.server.reports.length, 2);
+});
+
+test('Lauf (v1.88.6): enqueue während eines laufenden Videos — Fortschritts-Saves überschreiben die Warteschlange nicht', async () => {
+  const beobachtet = [];
+  let zaehlen = false;
+  const w = welt({ onSave: (s) => { if (zaehlen && s.current && s.current.item.vimeoId === ITEM.vimeoId) beobachtet.push(s.queue.length); } });
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });
+  for (let i = 0; i < 2000 && !(w.store.rcVideoArchiv.current && w.store.rcVideoArchiv.current.phase === 'download'); i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(w.store.rcVideoArchiv.current.phase, 'download');
+  const viele = Array.from({ length: 28 }, (_, i) => Object.assign({}, ITEM, { vimeoId: String(2000000100 + i), title: 'V' + i, lessonId: 'x' + i }));
+  const r = await w.archiv.handle({ action: 'enqueue', items: viele, referer: 'https://chessly.com/' });
+  assert.strictEqual(r.added, 28);
+  zaehlen = true;
+  for (let i = 0; i < 20000 && w.archiv.busy; i++) await new Promise((res) => setImmediate(res));
+  await bisFertig(w);
+  assert.ok(beobachtet.length >= 2, 'Fortschritt des ersten Videos wurde gespeichert (' + beobachtet.length + ')');
+  assert.ok(beobachtet.every((n) => n === 28), 'Warteschlange während des ersten Videos: ' + beobachtet.join(','));
+  const st = w.store.rcVideoArchiv;
+  assert.strictEqual(st.queue.length, 0);
+  assert.strictEqual(st.done.length, 29, 'alle abgearbeitet');
 });
