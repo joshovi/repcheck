@@ -4,6 +4,7 @@
   "[\"on\",\"a\",\"click\"]",
   "[\"on\",\"a\",\"click\"]",
   "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
   "[\"on\",\"auto-use-ext\",\"change\"]",
   "[\"on\",\"ban-risk-show\",\"change\"]",
   "[\"on\",\"button\",\"click\"]",
@@ -559,8 +560,9 @@
     "Još nema repertoara za provjeru",
     "RepCheck uspoređuje tvoje partije s repertoarom otvaranja na RookHubu. Ovako ga dobivaš:",
     "UL",
-    "Još nisi povezan s RookHubom: poveži se u postavkama ili započni s anonimnim gostujućim profilom.",
-    "Stvori gostujući profil"
+    "Još nisi povezan s RookHubom: poveži račun ili započni s anonimnim gostujućim profilom.",
+    "Stvori gostujući profil",
+    "Poveži RookHub račun ↗"
    ]
   },
   "repertoires": {

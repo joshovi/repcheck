@@ -37,7 +37,7 @@ function aufbau({ moves = ['e4', 'c5'], cfg = { url: 'https://rookhub.example/',
     getGameMoves: () => moves,
     lastGameMovesKey: '',
     loadRookhubConfig: async () => cfg,
-    rookhubProxy: async (req) => { ruf.proxy.push(req); return antwort; },
+    rookhubProxy: async (req) => { ruf.proxy.push(req); return typeof antwort === 'function' ? antwort(req) : antwort; },
     self: { RepCheckRookhub: Rookhub },
     chrome: { storage: { local: { get: (k, cb) => cb({}), set: (o, cb) => cb && cb(), remove: (k, cb) => cb && cb() } } },
     showNoRepertoireCard: () => { ruf.karte++; },
@@ -122,6 +122,21 @@ for (const [name, body] of [
     assert.strictEqual(ruf.timer.length, 0);
   });
 }
+
+test('nach dem Leerzustand fragt die nächste Prüfung neu (kein Client-Cache): Repertoire umgeschaltet → Karte weg', async () => {
+  // v1.88.0: auf repertoires.html umgeschaltet (Server verwirft seinen Cache beim PUT) — dieselbe Partie erneut prüfen.
+  let markiert = false;
+  const { api, ruf } = aufbau({ antwort: () => (markiert
+    ? { status: 200, ok: true, body: { deviation: -1, gaps: [], inRepertoire: [0, 1], repertoireFileCount: 1 } }
+    : { status: 200, ok: true, body: { code: 'no_repertoire', repertoireFileCount: 0 } }) });
+  await api.runCheck();
+  assert.strictEqual(ruf.karte, 1);
+  markiert = true;
+  await api.runCheck();   // gleiche Züge
+  assert.strictEqual(ruf.proxy.length, 2, 'zweite Prüfung kam aus einem Cache');
+  assert.strictEqual(ruf.karteWeg, 1, 'Karte blieb stehen');
+  assert.strictEqual(ruf.markiert.length, 1);
+});
 
 test('kein markiertes Repertoire, aber lokales Set: Rückfall aufs lokale Set, keine Karte', async () => {
   const { api, ruf } = aufbau({ antwort: { status: 200, ok: true, body: { code: 'no_repertoire', repertoireFileCount: 0 } }, lokal: new Set(['x']) });

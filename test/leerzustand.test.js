@@ -242,7 +242,7 @@ test('Popup-Leerzustand mit Konto: vorhandene Repertoires (all=true) mit Schalte
 });
 
 // ─── Karte auf chess.com/lichess ───────────────────────────────────────────
-test('Karte am ♟-Knopf: bleibend, schließbar, Knopf bittet den Worker um das Popup', () => {
+test('Karte am ♟-Knopf: bleibend, schließbar, Knopf bittet den Worker um die Seite repertoires.html (kein openPopup)', () => {
   const fn = finde('  const NOREP_CARD_ID =', '  function removeFloatingControls() {');
   const els = new Map();
   const gesendet = [];
@@ -263,48 +263,196 @@ test('Karte am ♟-Knopf: bleibend, schließbar, Knopf bittet den Worker um das 
   assert.ok(card, 'keine Karte');
   assert.strictEqual(wrap.kinder[0], card);
   const knoepfe = card.kinder.flatMap((k) => [k, ...(k.kinder || [])]).filter((k) => k.tagName === 'BUTTON');
+  // Bewusst KEINE Schalter im DOM der Seite (Seiten-Skripte könnten sie bedienen): nur „öffnen" und „×".
+  assert.deepStrictEqual(knoepfe.map((k) => k.textContent).sort(), ['card.noRep.open', '×'].sort());
+  assert.ok(!card.kinder.some((k) => k.tagName === 'INPUT'), 'Schalter auf der Seite');
   const auf = knoepfe.find((k) => k.textContent === 'card.noRep.open');
   auf.listeners.click();
-  assert.deepStrictEqual(gesendet, [{ type: 'rc-open-popup' }]);
+  assert.deepStrictEqual(gesendet, [{ type: 'rc-open-repertoires' }]);
   api.showNoRepertoireCard();   // zweimal → trotzdem nur eine
   assert.strictEqual([...els.keys()].filter((k) => k === 'repcheck-norep-card').length, 1);
   knoepfe.find((k) => k.textContent === '×').listeners.click();
   assert.ok(!els.has('repcheck-norep-card'), 'nicht schließbar');
 });
 
-// ─── Worker: rc-open-popup ────────────────────────────────────────────────
-function ladeWorker({ openPopup } = {}) {
+test('kein action.openPopup mehr: weder Karte noch Worker (Firefox/ältere Chrome landeten auf der Willkommensseite)', () => {
+  for (const f of ['content/floating.js', 'content.js', 'background.js']) {
+    assert.doesNotMatch(lies(f), /openPopup\s*\(/, f);
+    assert.doesNotMatch(lies(f), /rc-open-popup/, f);
+  }
+});
+
+// ─── Worker: rc-open-repertoires ─────────────────────────────────────────
+function ladeWorker({ offen = [], musterGeht = true } = {}) {
   const listener = [];
-  const tabs = [];
+  const ruf = { create: [], update: [], fenster: [], query: [], openPopup: 0 };
   const noop = { addListener() {} };
   const chrome = {
     runtime: { id: 'probe', onMessage: { addListener: (f) => listener.push(f) }, onInstalled: noop, onStartup: noop,
       getURL: (p) => 'chrome-extension://probe/' + p, getManifest: () => ({ version: '9.9.9' }), setUninstallURL: () => {} },
     storage: { local: { get: (k, cb) => cb({}), set: (o, cb) => cb && cb(), remove: (k, cb) => cb && cb() }, onChanged: noop },
-    tabs: { onUpdated: noop, onRemoved: noop, create: (o) => tabs.push(o.url) },
-    action: openPopup ? { openPopup, setBadgeText() {}, setBadgeBackgroundColor() {} } : { setBadgeText() {}, setBadgeBackgroundColor() {} },
+    tabs: { onUpdated: noop, onRemoved: noop,
+      create: async (o) => { ruf.create.push(o.url); return { id: 99 }; },
+      update: async (id, o) => { ruf.update.push([id, o]); return { id }; },
+      query: async (q) => {
+        ruf.query.push(q);
+        if (q && q.url) return musterGeht ? offen.filter((x) => x.url.startsWith(q.url.replace(/\*$/, ''))) : [];
+        return offen;
+      } },
+    windows: { update: async (id, o) => { ruf.fenster.push([id, o]); } },
+    // openPopup gibt es (Chrome ≥ 127) — er darf trotzdem NICHT benutzt werden.
+    action: { openPopup: async () => { ruf.openPopup++; }, setBadgeText() {}, setBadgeBackgroundColor() {} },
   };
   const ctx = vm.createContext({ chrome, console, URL, setTimeout, clearTimeout, setInterval, clearInterval, navigator: { userAgent: 'Chrome' },
     fetch: async () => ({ ok: false, status: 404, text: async () => '' }), crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000000' } });
   vm.runInContext(lies('background.js'), ctx);
-  const senden = (msg) => new Promise((resolve) => {
+  const senden = (msg, sender = { id: 'probe' }) => new Promise((resolve) => {
     let fertig = false;
-    for (const f of listener) { const r = f(msg, { id: 'probe' }, (a) => { fertig = true; resolve(JSON.parse(JSON.stringify(a))); }); if (r === true || fertig) return; }
+    for (const f of listener) { const r = f(msg, sender, (a) => { fertig = true; resolve(JSON.parse(JSON.stringify(a))); }); if (r === true || fertig) return; }
     resolve(undefined);
   });
-  return { senden, tabs };
+  return { senden, ruf };
 }
 
-test('Worker: rc-open-popup öffnet das Popup, sonst die Willkommensseite (#usage)', async () => {
-  let offen = 0;
-  const mit = ladeWorker({ openPopup: async () => { offen++; } });
-  assert.deepStrictEqual(await mit.senden({ type: 'rc-open-popup' }), { ok: true, popup: true });
-  assert.strictEqual(offen, 1);
-  assert.deepStrictEqual(mit.tabs, []);
-  const ohneGeste = ladeWorker({ openPopup: async () => { throw new Error('requires user gesture'); } });
-  assert.deepStrictEqual(await ohneGeste.senden({ type: 'rc-open-popup' }), { ok: true, popup: false });
-  assert.deepStrictEqual(ohneGeste.tabs, ['chrome-extension://probe/welcome.html#usage']);
-  const alt = ladeWorker({});
-  await alt.senden({ type: 'rc-open-popup' });
-  assert.deepStrictEqual(alt.tabs, ['chrome-extension://probe/welcome.html#usage']);
+const SEITE = 'chrome-extension://probe/repertoires.html';
+
+test('Worker: rc-open-repertoires öffnet repertoires.html per tabs.create (in jedem Browser gleich)', async () => {
+  const w = ladeWorker();
+  assert.deepStrictEqual(await w.senden({ type: 'rc-open-repertoires' }), { ok: true, reused: false });
+  assert.deepStrictEqual(w.ruf.create, [SEITE]);
+  assert.strictEqual(w.ruf.openPopup, 0, 'openPopup benutzt');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.ruf.query[0])), { url: SEITE + '*' });
+  // Fremder Absender: nichts.
+  const f = ladeWorker();
+  assert.strictEqual(await f.senden({ type: 'rc-open-repertoires' }, { id: 'fremd' }), undefined);
+  assert.deepStrictEqual(f.ruf.create, []);
+  // Die alte Nachricht gibt es nicht mehr.
+  const alt = ladeWorker();
+  assert.strictEqual(await alt.senden({ type: 'rc-open-popup' }), undefined);
+  assert.deepStrictEqual(alt.ruf.create, []);
+});
+
+test('Worker: ein offener Tab der Seite wird wiederverwendet (aktiv + Fenster fokussiert), kein zweiter', async () => {
+  const w = ladeWorker({ offen: [{ id: 3, windowId: 1, url: 'https://lichess.org/abc' }, { id: 5, windowId: 2, url: SEITE + '#x' }] });
+  assert.deepStrictEqual(await w.senden({ type: 'rc-open-repertoires' }), { ok: true, reused: true });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.ruf.update)), [[5, { active: true }]]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.ruf.fenster)), [[2, { focused: true }]]);
+  assert.deepStrictEqual(w.ruf.create, []);
+  // Liefert die Abfrage mit Muster nichts (Browser ohne Muster für eigene Seiten), sucht der Worker in allen Tabs.
+  const r = ladeWorker({ offen: [{ id: 5, windowId: 2, url: SEITE }], musterGeht: false });
+  assert.deepStrictEqual(await r.senden({ type: 'rc-open-repertoires' }), { ok: true, reused: true });
+  assert.deepStrictEqual(r.ruf.create, []);
+});
+
+// ─── Seite repertoires.html (geteilter Leerzustand) ──────────────────────────
+function seite(storage, antwort) {
+  const { chrome, gesendet } = fakeChrome(storage, antwort);
+  const onChanged = [];
+  chrome.storage.onChanged = { addListener: (f) => onChanged.push(f) };
+  chrome.runtime.getURL = (p) => 'chrome-extension://probe/' + p;
+  chrome.runtime.getManifest = () => ({ version: '9.9.9' });
+  chrome.tabs = { create: (o) => gesendet.push({ tab: o.url }) };
+  const els = new Map();
+  const el = (id, tag) => {
+    const e = { id, tagName: tag || 'DIV', style: {}, kinder: [], textContent: '', className: '', checked: false, disabled: false, listeners: {},
+      value: '', href: '',
+      replaceChildren(...k) { e.kinder = k; }, append(...k) { e.kinder.push(...k); }, appendChild(k) { e.kinder.push(k); return k; },
+      addEventListener(typ, fn) { e.listeners[typ] = fn; }, querySelector: () => null, scrollIntoView() {}, getAttribute: () => null };
+    return e;
+  };
+  const holen = (id) => { if (!els.has(id)) els.set(id, el(id)); return els.get(id); };
+  const ctx = {
+    document: { getElementById: holen, createElement: (tag) => el('', tag.toUpperCase()), querySelectorAll: () => [], documentElement: {},
+      addEventListener() {}, visibilityState: 'visible', title: '' },
+    chrome, navigator: { languages: ['de'] }, console, URL, Intl, Promise, Object, Array, JSON, String, Number, Math, Date, Error, Map, Set,
+    RegExp, setTimeout, clearTimeout, crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000000', subtle: undefined },
+  };
+  ctx.self = ctx;
+  vm.createContext(ctx);
+  const skripte = [...lies('repertoires.html').matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+  for (const datei of skripte) vm.runInContext(lies(datei), ctx, { filename: datei });
+  const alle = (e, out = []) => { out.push(e); for (const k of e.kinder || []) if (k && typeof k === 'object') alle(k, out); return out; };
+  const tick = async (n = 4) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+  return { ctx, holen, gesendet, alle, tick, storage, onChanged };
+}
+
+test('repertoires.html lädt die GETEILTEN Popup-Dateien (kein zweites Exemplar) und liegt im Paket', () => {
+  const skripte = [...lies('repertoires.html').matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+  assert.deepStrictEqual(skripte, ['lib/i18n.js', 'lib/rookhub-client.js', 'repertoires.js', 'popup-guest-consent.js', 'popup-repertoires.js']);
+  const popup = [...lies('popup.html').matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+  for (const s of ['popup-guest-consent.js', 'popup-repertoires.js']) assert.ok(popup.includes(s), 'Popup lädt ' + s + ' nicht');
+  const gast = lies('repertoires.js');
+  for (const muster of [/\/use-for-extension/, /setUseForExtension\(/, /function askGuestConsent/, /function paintRepEmpty/, /createGuest\(/, /ensureImportConfig/]) {
+    assert.doesNotMatch(gast, muster, 'Logik-Kopie in repertoires.js: ' + muster);
+  }
+  // web-ext-Paket: nichts davon ausgeschlossen.
+  const ignore = require('../extension/web-ext-config.cjs').ignoreFiles;
+  for (const f of ['repertoires.html', 'repertoires.js', 'popup-guest-consent.js']) {
+    assert.ok(!ignore.some((m) => m === f || (m.startsWith('**/*') && f.endsWith(m.slice(4)))), f + ' ausgeschlossen');
+  }
+});
+
+test('Seite mit Konto: Leerzustand mit Wegen + Liste aller Repertoires; Schalter sendet PUT, Liste bleibt, Kopf „aktiv"', async () => {
+  let markiert = false;
+  const s = seite({ rookhubConfig: { url: 'https://rookhub.example', token: 'rkh_x' } }, (m) => {
+    if (m.method === 'PUT') { markiert = JSON.parse(m.body).useForExtension; return { ok: true, status: 200, body: { id: 5, useForExtension: markiert } }; }
+    if (/repertoires\?all=true/.test(m.url)) return { ok: true, status: 200, body: [{ id: 5, name: 'Sizilianisch', useForExtension: markiert }] };
+    return { ok: true, status: 204, body: null };
+  });
+  await s.tick();
+  const box = s.holen('rep-empty');
+  assert.strictEqual(box.style.display, 'block');
+  const texte = () => s.alle(box).map((e) => e.textContent);
+  assert.ok(texte().includes(s.ctx.t('emptyRep.title')), 'Titel fehlt');
+  assert.ok(texte().some((x) => x === 'Chessable') && texte().includes('Chessly'), 'Kurs-Wege fehlen');
+  assert.ok(texte().includes(s.ctx.t('emptyRep.pgn')), 'PGN-Weg (Konto) fehlt');
+  assert.ok(texte().includes(s.ctx.t('emptyRep.local')), 'lokaler Weg fehlt');
+  assert.ok(texte().includes('Sizilianisch'));
+  assert.match(s.holen('rep-page-state').textContent, /rookhub\.example/);
+  assert.strictEqual(s.holen('auto-use-ext').checked, true, 'Einstellung fehlt');
+  const schalter = s.alle(box).find((e) => e.type === 'checkbox');
+  schalter.checked = true;
+  await schalter.listeners.change();
+  await s.tick(6);
+  const put = s.gesendet.find((m) => m.method === 'PUT');
+  assert.strictEqual(put.url, 'https://rookhub.example/api/extension/repertoires/5/use-for-extension');
+  assert.deepStrictEqual(JSON.parse(put.body), { useForExtension: true });
+  // Anders als im Popup bleibt die Liste stehen, der Kopf sagt jetzt, dass die Prüfung läuft.
+  assert.strictEqual(box.style.display, 'block');
+  assert.ok(texte().includes(s.ctx.t('emptyRep.titleActive')), 'Kopf nicht umgestellt');
+  assert.strictEqual(s.alle(box).find((e) => e.type === 'checkbox').checked, true);
+});
+
+test('Seite ohne Konto und Gast: Gastprofil NUR nach Zustimmung (Ablehnen legt nichts an), Verbinden öffnet #connect', async () => {
+  for (const ja of [false, true]) {
+    const s = seite({}, (m) => (/\/api\/extension\/guest$/.test(m.url) ? { ok: true, status: 200, body: { token: 'rkh_g', tokenId: 3, username: 'g' } }
+      : { ok: true, status: 200, body: [] }));
+    await s.tick();
+    const box = s.holen('rep-empty');
+    assert.match(s.holen('rep-page-state').textContent, new RegExp(s.ctx.t('popup.conn.notConnected')));
+    const knopf = s.alle(box).find((e) => e.id === 'rep-guest-create');
+    assert.ok(knopf, 'Gastprofil-Knopf fehlt');
+    const lauf = knopf.listeners.click();
+    await s.tick();
+    // Noch nichts gesendet: erst fragt die Einmal-Zustimmung.
+    assert.ok(!s.gesendet.some((m) => m.url && /\/guest$/.test(m.url)), 'Gast ohne Zustimmung angelegt');
+    const frage = s.holen('guest-consent');
+    assert.strictEqual(frage.style.display, 'block');
+    const zeile = frage.kinder[frage.kinder.length - 1];
+    const [nein, erlauben] = zeile.kinder;
+    (ja ? erlauben : nein).listeners.click();
+    await lauf;
+    await s.tick(6);
+    const angelegt = s.gesendet.some((m) => m.url && /\/api\/extension\/guest$/.test(m.url));
+    assert.strictEqual(angelegt, ja);
+    assert.strictEqual(!!s.storage.rookhubGuest, ja);
+    assert.strictEqual(s.storage.rcGuestConsent, ja ? 'granted' : undefined);
+    if (!ja) assert.ok(s.alle(box).some((e) => e.textContent === s.ctx.t('emptyRep.denied')));
+    else assert.strictEqual(s.holen('rep-page-state').textContent, s.ctx.t('popup.guest.status'));
+    if (!ja) {
+      const verbinden = s.alle(box).find((e) => e.id === 'rep-connect');
+      verbinden.listeners.click({ preventDefault() {} });
+      assert.ok(s.gesendet.some((m) => m.tab === 'chrome-extension://probe/welcome.html#connect'));
+    }
+  }
 });

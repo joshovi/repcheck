@@ -185,8 +185,10 @@
 
   // ─── Leerzustand der Prüfung (v1.85.0) ──────────────────────────────
   // RookHub kennt für dieses Konto/diesen Gast kein für die Prüfung markiertes Repertoire: statt 3 s ✗ eine kleine,
-  // bleibende Karte über den Knöpfen — derselbe Hinweis wie im Popup, ein Knopf öffnet das Popup (Worker: action.openPopup,
-  // wo das geht; sonst die Willkommensseite bei #usage). Schließbar; bleibt weg, bis die nächste Prüfung wieder leer ist.
+  // bleibende Karte über den Knöpfen — derselbe Hinweis wie im Popup. Ihr Knopf bittet den Worker, die Seite
+  // repertoires.html der Erweiterung zu öffnen (seit v1.88.0 in allen Browsern gleich, kein action.openPopup mehr). Bewusst
+  // KEINE Schalter hier im DOM der Seite: Seiten-Skripte könnten sie bedienen. Schließbar; bleibt weg, bis die nächste
+  // Prüfung wieder leer ist.
   const NOREP_CARD_ID = 'repcheck-norep-card';
   function hideNoRepertoireCard() {
     document.getElementById(NOREP_CARD_ID)?.remove();
@@ -217,7 +219,7 @@
     auf.className = 'rc-norep-open';
     auf.textContent = t('card.noRep.open');
     auf.addEventListener('click', () => {
-      try { chrome.runtime.sendMessage({ type: 'rc-open-popup' }, () => { void chrome.runtime.lastError; }); }
+      try { chrome.runtime.sendMessage({ type: 'rc-open-repertoires' }, () => { void chrome.runtime.lastError; }); }
       catch (e) { /* Erweiterung neu geladen: Seite neu laden */ }
     });
     card.append(kopf, text, auf);

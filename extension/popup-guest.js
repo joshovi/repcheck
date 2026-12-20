@@ -1,8 +1,9 @@
 // Popup: Gastprofil (v1.80.0) — Kurse holen ohne RookHub-Konto. Drei Aufgaben:
-//   1. Einmal-Zustimmung vor dem ersten „Kurs holen"/„Mitschnitt importieren" ohne Verbindung (askGuestConsent, Box
-//      #guest-consent): der Kursinhalt geht an den RookHub-Server (Host wird genannt), dafür wird ein anonymes
-//      Gastprofil angelegt. ensureImportAccess() ruft das vor jeder Import-Aktion (alle vier Plattformen); die
-//      eigentliche Logik (Zustimmung merken, POST /api/extension/guest, rookhubGuest) liegt in lib/rookhub-client.js.
+//   1. Einmal-Zustimmung vor dem ersten „Kurs holen"/„Mitschnitt importieren" ohne Verbindung: der Kursinhalt geht an
+//      den RookHub-Server (Host wird genannt), dafür wird ein anonymes Gastprofil angelegt. ensureImportAccess() ruft
+//      das vor jeder Import-Aktion (alle vier Plattformen); die Frage selbst (askGuestConsent, Box #guest-consent) steht
+//      seit v1.88.0 in popup-guest-consent.js (geteilt mit der Seite repertoires.html); die eigentliche Logik
+//      (Zustimmung merken, POST /api/extension/guest, rookhubGuest) liegt in lib/rookhub-client.js.
 //   2. Übernahme ins Konto (tryGuestMerge): nach „Token von Hand speichern", nach der Ein-Klick-Verbindung (falls der
 //      Worker es nicht schon geschafft hat) und bei jedem Öffnen, solange ein Gast derselben Instanz übrig ist.
 //   3. „Als Linien herunterladen" / „Als Baum herunterladen" (downloadCoursePgn, zwei Knöpfe je Kurs-Box, v1.80.1):
@@ -12,7 +13,6 @@
 // Klassisches Skript im globalen Scope des Popups (popup.html lädt es nach popup-connection.js); beim Laden nur Zugriff
 // auf Früheres, die Neubeschriftung hängt in repaintHooks (popup.js).
 
-const GUEST_CONSENT_BOX = document.getElementById('guest-consent');
 const IMPORT_NOTE = document.getElementById('import-note');
 
 let importNotePaint = null;   // { key, params, error } — für den Sprachwechsel gemerkt
@@ -26,52 +26,7 @@ function paintImportNote() {
   IMPORT_NOTE.className = importNotePaint.error ? 'status error' : 'status loaded';
   IMPORT_NOTE.style.display = 'block';
 }
-
-// Offene Zustimmungs-Frage: { host, resolve } — beim Sprachwechsel neu beschriftet.
-let guestAsk = null;
-function paintGuestConsent() {
-  if (!guestAsk) { GUEST_CONSENT_BOX.style.display = 'none'; GUEST_CONSENT_BOX.replaceChildren(); return; }
-  // mode 'profile' (v1.85.0): „Gastprofil anlegen" aus dem Leerzustand — gleiche Zustimmung, allgemeiner Text.
-  const profil = guestAsk.mode === 'profile';
-  const titel = document.createElement('b');
-  titel.textContent = t(profil ? 'guest.consentProfile.title' : 'guest.consent.title');
-  const text = document.createElement('div');
-  text.textContent = t(profil ? 'guest.consentProfile.body' : 'guest.consent.body', { host: guestAsk.host });
-  const hinweis = document.createElement('div');
-  hinweis.className = 'ci-alert-detail';
-  hinweis.textContent = t('guest.consent.hint');
-  const zeile = document.createElement('div');
-  zeile.className = 'ci-alert-row';
-  const nein = document.createElement('button');
-  nein.type = 'button';
-  nein.textContent = t('guest.consent.deny');
-  nein.addEventListener('click', () => answerGuestConsent(false));
-  const ja = document.createElement('button');
-  ja.type = 'button';
-  ja.textContent = t(profil ? 'guest.consentProfile.allow' : 'guest.consent.allow');
-  ja.addEventListener('click', () => answerGuestConsent(true));
-  zeile.append(nein, ja);
-  GUEST_CONSENT_BOX.replaceChildren(titel, text, hinweis, zeile);
-  GUEST_CONSENT_BOX.style.display = 'block';
-}
-repaintHooks.push(() => { paintImportNote(); paintGuestConsent(); });
-
-function answerGuestConsent(ok) {
-  const offen = guestAsk;
-  guestAsk = null;
-  paintGuestConsent();
-  if (offen) offen.resolve(!!ok);
-}
-
-// Fragt im Popup nach; liefert true/false. Eine zweite Frage, während eine offen ist, beantwortet die erste mit „nein".
-function askGuestConsent(host, mode) {
-  if (guestAsk) answerGuestConsent(false);
-  return new Promise((resolve) => {
-    guestAsk = { host, resolve, mode: mode || null };
-    paintGuestConsent();
-    try { GUEST_CONSENT_BOX.scrollIntoView({ block: 'nearest' }); } catch (e) { /* Kür */ }
-  });
-}
+repaintHooks.push(paintImportNote);
 
 // Vor jeder Import-Aktion: verbunden → sofort true; Gast vorhanden → true; sonst einmal fragen und still einen Gast
 // anlegen. false = Abbruch (abgelehnt oder Gast ließ sich nicht anlegen), die Meldung steht dann in #import-note.

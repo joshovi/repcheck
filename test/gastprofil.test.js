@@ -352,6 +352,8 @@ function popupGuest(storage, antwort) {
   });
   ctx.self = ctx;
   ctx.RepCheckRookhub = Rookhub;
+  // Seit v1.88.0 steht die Zustimmungs-Box in popup-guest-consent.js (geteilt mit repertoires.html), geladen davor.
+  vm.runInContext(lies('extension/popup-guest-consent.js'), ctx);
   vm.runInContext(lies('extension/popup-guest.js'), ctx);
   const knoepfe = () => {
     const zeile = el('guest-consent').kinder.at(-1);

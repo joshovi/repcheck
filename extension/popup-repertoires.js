@@ -1,5 +1,13 @@
-// Popup: Leerzustand der Repertoire-Prüfung + Einstellung „Neue Repertoires automatisch für die Prüfung verwenden"
+// Leerzustand der Repertoire-Prüfung + Einstellung „Neue Repertoires automatisch für die Prüfung verwenden"
 // (v1.85.0, braucht RookHub ≥ 1.179.0; ältere Server: Liste nur der markierten, PUT 404 → „RookHub zu alt").
+// GETEILT (v1.88.0): dieselbe Datei läuft im Popup (popup.html) UND auf der Seite repertoires.html, die die Karte auf
+// chess.com/lichess über den Worker öffnet (Firefox und ältere Chrome können das Popup nicht ohne Klick aufs Symbol
+// öffnen). Der Gastgeber gibt vor (klassische Skripte, EIN globaler Scope, vor dieser Datei geladen):
+//   t(key, params), repaintHooks, repEmptyState + repStateHooks (setRepEmpty), refreshStatus(), refreshConnState(),
+//   readRookhubConfigFromStorage(), askGuestConsent(host, mode) (popup-guest-consent.js), optional openRepConnect()
+//   („Mit RookHub-Konto verbinden"), und die Elemente #rep-empty, #auto-use-ext.
+// Popup: refreshStatus setzt den Leerzustand nur, solange nichts markiert ist (danach verschwindet die Box). Seite:
+// refreshStatus setzt ihn immer — die Liste bleibt stehen, der Titel sagt dann, dass die Prüfung läuft.
 //   1. #rep-empty: hat das Konto bzw. der Gast kein für die Prüfung markiertes Eröffnungs-Repertoire (refreshStatus in
 //      popup.js → setRepEmpty), steht hier „Noch kein Repertoire für die Prüfung" mit den Wegen: Kurs holen (Chessable,
 //      chess.com-Kurse, chessiverse, Chessly), PGN in RookHub hochladen (nur mit Konto) oder lokal (Ordner/PGN), und die
@@ -44,11 +52,14 @@ function paintRepEmpty() {
   if (!st) { REP_EMPTY.style.display = 'none'; REP_EMPTY.replaceChildren(); return; }
   const cfg = st.cfg;
   const teile = [];
+  // Seite repertoires.html: ist schon ein Repertoire markiert, sagt der Kopf das (die Karte verschwindet beim nächsten
+  // Prüfen); die Wege bleiben darunter stehen.
+  const aktiv = !!(cfg && repAll && repAll.some((r) => r.useForExtension));
   const titel = document.createElement('b');
-  titel.textContent = t('emptyRep.title');
+  titel.textContent = t(aktiv ? 'emptyRep.titleActive' : 'emptyRep.title');
   teile.push(titel);
   const text = document.createElement('div');
-  text.textContent = t('emptyRep.body');
+  text.textContent = t(aktiv ? 'emptyRep.bodyActive' : 'emptyRep.body');
   teile.push(text);
 
   const ul = document.createElement('ul');
@@ -80,6 +91,16 @@ function paintRepEmpty() {
     knopf.disabled = repBusy;
     knopf.addEventListener('click', createGuestFromEmpty);
     teile.push(hinweis, knopf);
+    // „Verbinden": der Gastgeber entscheidet wie (Popup: Einstellungen aufklappen, Seite: Willkommensseite #connect).
+    if (typeof openRepConnect === 'function') {
+      const verbinden = document.createElement('a');
+      verbinden.href = '#';
+      verbinden.id = 'rep-connect';
+      verbinden.className = 'conn-hint';
+      verbinden.textContent = t('emptyRep.connect');
+      verbinden.addEventListener('click', (e) => { if (e && e.preventDefault) e.preventDefault(); openRepConnect(); });
+      teile.push(verbinden);
+    }
   } else if (repAll && repAll.length) {
     const eigene = document.createElement('div');
     eigene.className = 'rep-own';
@@ -116,6 +137,12 @@ function paintRepEmpty() {
 }
 
 // Neuer Leerzustand: für einen Token/Gast die vorhandenen Repertoires einmal holen (je Token gemerkt).
+// Liste beim nächsten Zustand neu holen (Seite: nach Verbinden/Gast/Rückkehr in den Tab).
+function reloadRepList() {
+  repAllFor = null;
+  onRepState();
+}
+
 async function onRepState() {
   const st = repEmptyState;
   if (!st || !st.cfg) { repAll = null; repAllFor = null; paintRepEmpty(); return; }
@@ -145,8 +172,10 @@ async function toggleUseForExtension(rep, on) {
   }
   repBusy = false;
   paintRepEmpty();
-  // Ein Repertoire ist jetzt markiert: Status neu laden (Liste statt Leerzustand).
-  if (!repNote && rep.useForExtension) { repAllFor = null; refreshStatus(); }
+  // Umgeschaltet: Status neu laden (Popup: Liste statt Leerzustand, Seite: Kopf „Prüfung aktiv"). Einen Cache im Client
+  // gibt es dafür nicht: der Server verwirft seinen Positions-Cache beim PUT, und die Seite auf chess.com/lichess fragt
+  // nach einem Leerzustand bei der nächsten Prüfung neu (content.js setzt lastGameMovesKey zurück).
+  if (!repNote) { repAllFor = null; refreshStatus(); }
 }
 
 // Weder Token noch Gast: Gast NUR nach der Einmal-Zustimmung anlegen (dieselbe wie vor „Kurs holen").

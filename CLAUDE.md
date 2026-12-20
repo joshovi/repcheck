@@ -91,7 +91,7 @@ ganze Welt gemeint (Konsument + seine Teil-Dateien). Regeln:
   über das Objekt `S` — nie über eine Kopie. In der chessable-Welt hängt der Besitzer Getter/Setter in seinem `init` an
   `S` (z. B. `crawling` gehört `course-import.js`), in `content.js` definiert `content.js` selbst die Getter/Setter
   für seinen Zustand. Ein neuer geteilter Wert = ein neues Feld an `S`, beim Besitzer.
-- **Popup**: klassische Skripte in EINEM Scope (`popup.js`, `popup-connection.js`, `popup-guest.js`, `popup-repertoires.js`, `popup-settings.js`,
+- **Popup**: klassische Skripte in EINEM Scope (`popup.js`, `popup-connection.js`, `popup-guest-consent.js`, `popup-guest.js`, `popup-repertoires.js`, `popup-settings.js`,
   `popup-share.js`, `popup-import.js`); spätere Skripte hängen ihre Neubeschriftung in `repaintHooks` ein, weil ein
   Sprachwechsel-Rückruf aus `popup.js` vor ihnen feuern kann.
 - **Tests**: `test/welten-laden.test.js` lädt jede Welt wie das Manifest in eine vm und vergleicht alle Wirkungen
@@ -390,7 +390,8 @@ Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (al
   fällt auf den Gast zurück) und Sharebar (`postShareLine` über `sendAuthed`). Download (`fetchCoursePgn`) wie bisher.
   **401 eines Gasts** außerhalb der Import-Clients: `sendAuthed` verwirft ihn und legt EINMAL neu an — nur mit gemerkter
   Zustimmung (`ensureImportConfig` mit `recreate` prüft `rcGuestConsent`), sonst bleibt der 401.
-- **Zustimmung**: nur das Popup fragt (`ensureImportAccess` in popup-guest.js → `ensureImportConfig(chrome, { t, ask })`),
+- **Zustimmung**: nur das Popup fragt — und seit v1.88.0 die Seite `repertoires.html` (Extension-Origin, „Gastprofil anlegen“), beide über
+  `askGuestConsent` aus popup-guest-consent.js (`ensureImportAccess` in popup-guest.js → `ensureImportConfig(chrome, { t, ask })`),
   VOR `crawl`/`importCaptured`/`fetch` an das Content-Script. `rcGuestConsent: 'granted'` wird gemerkt, eine Ablehnung
   nicht (nächster Versuch fragt wieder) und bricht mit `guest.err.denied` in `#import-note` ab (die Status-Zeilen der
   Boxen überschreibt der 1,5-s-Poll). Content-Scripts legen NIE von sich aus einen Gast an (ohne `ask` → `notConnected`),
@@ -478,10 +479,27 @@ verbanden, die Prüfung fand nichts (✗ für 3 s), nach ~5 min waren sie weg.
   `ensureImportConfig` mit `ask: askGuestConsent(host, 'profile')` (Texte `guest.consentProfile.*`).
 - **Seite** (chess.com/lichess): `runCheck` zeigt im Leerzustand ohne lokales Set `showNoRepertoireCard()` (floating.js) — kleine
   bleibende, schließbare Karte über den Knöpfen (Styles in content/styles.js, hell/dunkel wie die Knöpfe). Ihr Knopf schickt
-  `{type:'rc-open-popup'}`; der Worker versucht `chrome.action.openPopup()` (Chrome ≥ 127), sonst (Firefox ohne Geste,
-  ältere Chrome) Willkommensseite `#usage`. Kein Netz/Token-Fehler/sonstiges bleibt beim ✗-Tooltip.
+  `{type:'rc-open-repertoires'}` (seit v1.88.0; bis v1.87.x `rc-open-popup` mit `chrome.action.openPopup()` und Rückfall auf die
+  Willkommensseite in Firefox/älterem Chrome — vom User so nicht gewollt, entfernt). Kein Netz/Token-Fehler/sonstiges bleibt beim
+  ✗-Tooltip. Bewusst KEINE Schalter in der Karte (Seiten-DOM: Seiten-Skripte könnten sie bedienen).
+- **Seite `repertoires.html`** (v1.88.0, Vorgabe des Users 20.12.2026): der Worker öffnet sie auf `rc-open-repertoires` in ALLEN
+  Browsern gleich per `tabs.create` (Extension-Origin; Absender-Prüfung wie beim Fetch-Proxy); ein offener Tab der Seite wird
+  wiederverwendet (`tabs.query({url: <Seite>*})`, Rückfall: alle Tabs nach der eigenen Adresse; dann `tabs.update` active +
+  `windows.update` focused). Inhalt = der Leerzustand des Popups, **Code geteilt**: `popup-repertoires.js` (Wege, Liste
+  `?all=true` mit Schalter, „Gastprofil anlegen", Einstellung `#auto-use-ext`) und `popup-guest-consent.js` (Einmal-Zustimmung,
+  aus popup-guest.js herausgelöst) laufen in Popup UND Seite. `repertoires.js` ist nur Gastgeber: `t`, `repaintHooks`,
+  `repEmptyState`/`repStateHooks`, `refreshStatus` (setzt den Leerzustand IMMER — die Liste bleibt nach dem Umschalten stehen,
+  Kopf `emptyRep.titleActive`), `refreshConnState` (leer), `readRookhubConfigFromStorage` (= `readImportConfig`, als const, weil
+  Anker-Tests den Funktionsnamen in popup.js eindeutig suchen), `openRepConnect` (Willkommensseite `#connect`; im Popup klappt es
+  die Verbinden-Einstellungen auf), Sprache, Statuszeile; Neuladen bei `rookhubConfig`/`rookhubGuest`-Änderung und wenn der Tab
+  wieder sichtbar wird (`reloadRepList`). Kein Client-Cache hält den Leerzustand: der Server verwirft den Positions-Cache beim PUT,
+  `runCheck` setzt nach `no_repertoire` `lastGameMovesKey` zurück — die nächste Prüfung fragt neu, die Karte verschwindet bei
+  Erfolg (`hideNoRepertoireCard`). Paket: web-ext nimmt alles unter `extension/` außer `ignoreFiles`; eine Extension-Seite braucht
+  keinen Manifest-Eintrag (nicht in `web_accessible_resources` — nur der Worker öffnet sie).
 - Tests: `test/leerzustand.test.js` (Einstellung, useForExtension in allen Wegen, Gast-Fallback, Leerzustand Popup + Karte,
-  PUT, Worker), `test/check-feedback.test.js`, `test/rookhub-client.test.js`; Goldens welten/popup neu geschrieben.
+  PUT, Worker; seit v1.88.0: kein `openPopup`, Worker öffnet/reuse't den Tab, Seite rendert den Leerzustand, Schalter → PUT,
+  Gast nur mit Zustimmung, geteilte Dateien statt Kopie, Paket), `test/check-feedback.test.js` (nach Leerzustand fragt die nächste
+  Prüfung neu), `test/rookhub-client.test.js`; Goldens welten/popup neu geschrieben.
 
 ## Videos sichern (v1.87.0, braucht RookHub ≥ 1.178.0)
 
@@ -973,7 +991,9 @@ extension/
 ├── popup-settings.js   # Popup: Chessable-Button-Einstellungen + „Erste Schritte" (S1-019, v1.68.13 aus popup.js ausgelagert). Die Popup-Skripte sind klassische Skripte in EINEM globalen Scope, popup.html lädt sie in fester Reihenfolge (Libs → popup.js → popup-connection.js → popup-settings.js → popup-share.js → popup-import.js); ein Skript darf beim Laden nur auf Früheres zugreifen, und kein Rückruf eines früheren Skripts auf ein späteres (ein Storage-Rückruf kann zwischen zwei <script>-Tags feuern). test/popup-laden.test.js lädt sie so in eine vm und prüft auch, dass kein Name doppelt deklariert ist. Seit Z39 auch die Kurs-holen-Pause
 ├── popup-connection.js # Popup: RookHub-Verbindung (1-Klick-Verbinden, Token von Hand, Trennen mit Widerruf) — Z39
 ├── popup-guest.js      # Popup: Gastprofil (v1.80.0) — Einmal-Zustimmung, Übernahme ins Konto, Download als Linien/Baum (#import-note)
-├── popup-repertoires.js # Popup: Leerzustand der Prüfung (#rep-empty, Repertoire-Schalter, „Gastprofil anlegen") + Einstellung rcAutoUseForExtension (v1.85.0)
+├── popup-guest-consent.js # Popup + repertoires.html: Einmal-Zustimmung zum Gastprofil (#guest-consent, askGuestConsent) — v1.88.0 aus popup-guest.js gelöst
+├── popup-repertoires.js # Popup + repertoires.html (GETEILT): Leerzustand der Prüfung (#rep-empty, Repertoire-Schalter, „Gastprofil anlegen") + Einstellung rcAutoUseForExtension (v1.85.0)
+├── repertoires.html / .js # Seite der Erweiterung (v1.88.0): öffnet die Karte „kein Repertoire" über den Worker; repertoires.js = nur Gastgeber der geteilten Popup-Dateien
 ├── popup-share.js      # Popup: Sharebar (Link zur aktuellen Line) — Z39
 ├── chessiverse-activity.js # Content-Script (isoliert) auf chessiverse.com: „Kurs holen“ → POST /api/extension/course-import (v1.76.0, siehe Abschnitt „chessiverse.com“)
 ├── popup-chessiverse.js # Popup: „Kurs nach RookHub holen“ auf chessiverse.com

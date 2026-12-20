@@ -29,6 +29,16 @@ function paintConnState() {
 }
 repaintHooks.push(paintConnState);
 
+// „Mit RookHub-Konto verbinden" aus dem Leerzustand (popup-repertoires.js, v1.88.0): Einstellungen und den
+// Verbinden-Abschnitt aufklappen.
+function openRepConnect() {
+  showSettings(true);
+  if (CONN_DETAILS) {
+    CONN_DETAILS.open = true;
+    try { CONN_DETAILS.scrollIntoView({ block: 'nearest' }); } catch (e) { /* Kür */ }
+  }
+}
+
 // Tippfehler-tolerant: fehlendes Schema ergänzen, Slash am Ende weg. `null` = unbrauchbar.
 // Klartext-HTTP nur für localhost — sonst ginge der Token unverschlüsselt raus (wie background.js).
 function normalizeRookhubUrl(raw) {

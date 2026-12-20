@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RepCheck – Repertoires für die Prüfung</title>
+<!-- Seite der Erweiterung (v1.88.0): die Karte „Noch kein Repertoire für die Prüfung" auf chess.com/lichess öffnet sie über
+     den Worker (rc-open-repertoires). Inhalt = Leerzustand des Popups, Code geteilt: popup-repertoires.js (Wege, Liste mit
+     Schalter, Gastprofil, Einstellung) und popup-guest-consent.js (Einmal-Zustimmung); repertoires.js ist nur der
+     Gastgeber (Sprache, Status, Verbinden). -->
+<style>
+  :root { color-scheme: light dark; --bg: #f4f6f9; --card: #fff; --text: #1f2933; --muted: #62707f; --line: #e1e6ec; --accent: #2a8c4a; --accent-hover: #36a85a; --link: #1976d2; --warn-bg: #fff8e1; --warn-text: #5d4200; --warn-line: #e0a800; --err: #b71c1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #16191d; --card: #20242a; --text: #e6e9ed; --muted: #9aa5b1; --line: #323841; --accent: #3aa35c; --accent-hover: #48b86b; --link: #64b0f5; --warn-bg: #2d2817; --warn-text: #f3e2b3; --warn-line: #c99a1a; --err: #ef8a8a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 16px 48px; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+  header img { width: 48px; height: 48px; }
+  h1 { font-size: 24px; margin: 0; flex: 1; }
+  .lang { font-size: 13px; color: var(--muted); }
+  .lang select { font-size: 13px; margin-left: 4px; }
+  .intro { color: var(--muted); margin: 0 0 8px; }
+  .state { font-size: 14px; color: var(--muted); margin: 0 0 20px; min-height: 1.4em; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin-bottom: 16px; }
+  a { color: var(--link); }
+  button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 500; }
+  button.primary:hover { background: var(--accent-hover); }
+  button:disabled { opacity: .6; cursor: default; }
+  .heading { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); margin-bottom: 6px; }
+  .conn-hint { display: block; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  a.conn-hint { color: var(--link); }
+  #rep-empty b { display: block; font-size: 18px; margin-bottom: 6px; }
+  #rep-empty ul { padding-left: 20px; margin: 8px 0 12px; }
+  #rep-empty li { padding: 3px 0; }
+  #rep-empty .rep-links a { margin-right: 12px; white-space: nowrap; }
+  #rep-empty .rep-own { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  #rep-empty .rep-own label { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  #rep-empty .rep-own label:last-child { border-bottom: none; }
+  #rep-empty .rep-own input { accent-color: var(--accent); width: 16px; height: 16px; vertical-align: -3px; }
+  #rep-empty .rep-note { font-size: 13px; color: var(--err); margin-top: 8px; }
+  #rep-guest-create { margin-top: 10px; }
+  .ci-alert { padding: 14px 16px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-text); border-left: 4px solid var(--warn-line); margin-bottom: 16px; }
+  .ci-alert b { display: block; margin-bottom: 4px; }
+  .ci-alert div { margin-bottom: 8px; }
+  .ci-alert .ci-alert-detail { font-size: 13px; opacity: .85; }
+  .ci-alert .ci-alert-row { display: flex; gap: 10px; justify-content: flex-end; margin: 0; }
+  #check-settings label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  #check-settings input { margin-top: 4px; accent-color: var(--accent); width: 16px; height: 16px; flex: 0 0 auto; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="icons/icon128.png" alt="">
+  <h1 data-i18n="repPage.title">RepCheck – Repertoires für die Prüfung</h1>
+  <label class="lang"><span data-i18n="lang.label">Sprache</span>
+    <select id="lang-select">
+      <!-- Leerer Wert = automatisch nach Browsersprache; die Sprachnamen bleiben in ihrer eigenen Sprache. -->
+      <option value=""></option>
+      <option value="en">English</option>
+      <option value="de">Deutsch</option>
+      <option value="hr">Hrvatski</option>
+    </select>
+  </label>
+</header>
+<p class="intro" data-i18n="repPage.intro">Wähle, mit welchen Repertoires RepCheck deine Partien auf chess.com und lichess prüft.</p>
+<div id="rep-page-state" class="state"></div>
+<div id="guest-consent" class="ci-alert" style="display:none;"></div>
+<section id="rep-empty" class="card" style="display:none;"></section>
+<section id="check-settings" class="card">
+  <div class="heading" data-i18n="settings.check.heading">Repertoire-Prüfung</div>
+  <label><input type="checkbox" id="auto-use-ext" checked> <span data-i18n="settings.autoUse">Neue Repertoires automatisch für die Prüfung verwenden</span></label>
+  <div class="conn-hint" data-i18n="settings.autoUseHint">Gilt für Kurse, die RepCheck in RookHub als neues Eröffnungsrepertoire anlegt.</div>
+</section>
+</main>
+<script src="lib/i18n.js"></script>
+<script src="lib/rookhub-client.js"></script>
+<script src="repertoires.js"></script>
+<script src="popup-guest-consent.js"></script>
+<script src="popup-repertoires.js"></script>
+</body>
+</html>

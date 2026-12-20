@@ -590,23 +590,49 @@ try {
 } catch (e) { /* ohne Speicher-Ereignisse bleibt die zuletzt gesetzte Adresse */ }
 updateUninstallUrl();   // bei jedem Start des Workers
 
-// Leerzustand der Prüfung (v1.85.0): die Karte auf chess.com/lichess öffnet das Popup — chrome.action.openPopup, wo der
-// Browser das ohne Klick auf das Symbol erlaubt (Chrome ≥ 127); sonst (Firefox ohne Nutzergeste, ältere Chrome) die
-// Willkommensseite bei #usage, die die Kurs-Wege erklärt. Absender-Prüfung wie beim Fetch-Proxy.
-async function openPopupOrWelcome() {
+// Leerzustand der Prüfung (v1.85.0, seit v1.88.0 ohne Popup): die Karte auf chess.com/lichess öffnet in ALLEN Browsern
+// gleich die Seite repertoires.html der Erweiterung (Extension-Origin; derselbe Leerzustand wie im Popup, Code geteilt
+// über popup-repertoires.js). Bis v1.87.x versuchte der Worker chrome.action.openPopup — Firefox und ältere Chrome können
+// das ohne Klick aufs Symbol nicht, dort landete man auf der Willkommensseite. Ein schon offener Tab dieser Seite wird
+// wiederverwendet (nach vorn geholt, Fenster fokussiert) statt einen zweiten zu öffnen. Absender-Prüfung wie beim
+// Fetch-Proxy. Die Seite selbst schaltet nichts im DOM von chess.com/lichess (Sicherheitsregel: Seiten-Skripte könnten
+// Schalter dort bedienen).
+const REPERTOIRES_PAGE = 'repertoires.html';
+async function findRepertoiresTab(url) {
   try {
-    if (chrome.action && typeof chrome.action.openPopup === 'function') {
-      await chrome.action.openPopup();
-      return true;
-    }
-  } catch (e) { /* kein Popup ohne Geste → Willkommensseite */ }
-  openWelcome('usage');
-  return false;
+    const tabs = await chrome.tabs.query({ url: url + '*' });
+    const tab = (tabs || []).find((x) => x && x.id != null);
+    if (tab) return tab;
+  } catch (e) { /* Muster nicht unterstützt → Rückfall */ }
+  // Rückfall: alle Tabs nach der eigenen Adresse durchsuchen (die URL eigener Seiten sieht die Erweiterung auch ohne
+  // Berechtigung „tabs").
+  try {
+    const alle = await chrome.tabs.query({});
+    const tab = (alle || []).find((x) => x && x.id != null && typeof x.url === 'string' && x.url.indexOf(url) === 0);
+    if (tab) return tab;
+  } catch (e) { /* kein Tab-Zugriff */ }
+  return null;
+}
+async function openRepertoiresPage() {
+  const url = chrome.runtime.getURL(REPERTOIRES_PAGE);
+  const tab = await findRepertoiresTab(url);
+  if (tab) {
+    try {
+      await chrome.tabs.update(tab.id, { active: true });
+      if (tab.windowId != null && chrome.windows && typeof chrome.windows.update === 'function') {
+        await chrome.windows.update(tab.windowId, { focused: true });
+      }
+      return { reused: true };
+    } catch (e) { /* Tab inzwischen zu → neu öffnen */ }
+  }
+  await chrome.tabs.create({ url });
+  return { reused: false };
 }
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!msg || msg.type !== 'rc-open-popup') return false;
+  if (!msg || msg.type !== 'rc-open-repertoires') return false;
   if (!sender || sender.id !== chrome.runtime.id) return false;
-  openPopupOrWelcome().then((popup) => sendResponse({ ok: true, popup }));
+  openRepertoiresPage().then((r) => sendResponse({ ok: true, reused: r.reused }),
+    (e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
   return true;
 });
 
