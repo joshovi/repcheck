@@ -62,6 +62,11 @@ function ladeWorker(storage, server) {
   return { ctx, abrufe };
 }
 
+// Seit v1.86.0 meldet der Worker nach dem Verbinden die anonyme Installations-Kennung (POST /api/extension/install,
+// best effort) — die Token-Abläufe unten betrachten sie getrennt.
+const istInstall = (a) => /\/api\/extension\/install$/.test(a.url);
+const ohneInstall = (abrufe) => abrufe.filter((a) => !istInstall(a));
+
 const angelegt = (id, raw) => ({ status: 200, body: { id, name: 'RepCheck (Chrome)', prefix: raw.slice(0, 12), scope: 'extension', rawToken: raw } });
 const laufenderVorgang = () => ({ url: URL_RH, tabId: 5, createdTab: false, activated: false, state: 'waiting', startedAt: Date.now() });
 
@@ -70,7 +75,11 @@ test('Verbinden: Token läuft nach 365 Tagen ab, Id wird mit gespeichert, ohne V
   const w = ladeWorker(storage, (url, init) => (init.method === 'POST' ? angelegt(42, 'rkh_NEUNEUNEU_rest') : { status: 500 }));
   const st = await w.ctx.pairAttemptOnce();
   assert.strictEqual(st.state, 'done');
-  assert.strictEqual(w.abrufe.length, 1);
+  assert.strictEqual(ohneInstall(w.abrufe).length, 1);
+  const install = w.abrufe.filter(istInstall);
+  assert.strictEqual(install.length, 1, 'install einmal gemeldet');
+  assert.strictEqual(install[0].headers.Authorization, 'Bearer rkh_NEUNEUNEU_rest');
+  assert.deepStrictEqual(Object.keys(JSON.parse(install[0].body)).sort(), ['browser', 'installId', 'version']);
   const body = JSON.parse(w.abrufe[0].body);
   assert.deepStrictEqual([body.scope, body.expiresInDays], ['extension', 365]);
   assert.deepStrictEqual(storage.rookhubConfig, { url: URL_RH, token: 'rkh_NEUNEUNEU_rest', tokenId: 42 });
@@ -81,7 +90,7 @@ test('erneut verbinden: der alte Token DIESER Instanz wird mit dem Anmelde-JWT w
   const w = ladeWorker(storage, (url, init) => (init.method === 'POST' ? angelegt(43, 'rkh_NEUNEUNEU_rest') : { status: 204 }));
   const st = await w.ctx.pairAttemptOnce();
   assert.strictEqual(st.state, 'done');
-  assert.deepStrictEqual(w.abrufe.map((a) => a.method + ' ' + a.url),
+  assert.deepStrictEqual(ohneInstall(w.abrufe).map((a) => a.method + ' ' + a.url),
     ['POST ' + URL_RH + '/api/profile/tokens', 'DELETE ' + URL_RH + '/api/profile/tokens/7']);
   assert.strictEqual(w.abrufe[1].headers.Authorization, 'Bearer ' + JWT);
   // Beim Widerruf steht schon der neue Token in der Config: stirbt der Worker dazwischen, bleibt nie ein
@@ -104,7 +113,7 @@ test('Verbindung von vor v1.68.11 (ohne Id): der Vorgänger wird über Präfix u
   });
   await w.ctx.pairAttemptOnce();
   // Zwei Kandidaten (id 3 „RepCheck", id 4 von Hand) -> nur der von der Ein-Klick-Verbindung angelegte zählt.
-  assert.deepStrictEqual(w.abrufe.map((a) => a.method + ' ' + a.url.replace(URL_RH, '')),
+  assert.deepStrictEqual(ohneInstall(w.abrufe).map((a) => a.method + ' ' + a.url.replace(URL_RH, '')),
     ['POST /api/profile/tokens', 'GET /api/profile/tokens', 'DELETE /api/profile/tokens/3']);
 
   // Ohne eindeutigen Treffer wird nichts widerrufen.

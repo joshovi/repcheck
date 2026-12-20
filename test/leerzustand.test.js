@@ -176,6 +176,7 @@ function popupRep(storage, antwort) {
     document: { getElementById: holen, createElement: (tag) => el('', tag.toUpperCase()) },
     chrome, t, self: { RepCheckRookhub: Rookhub }, repEmptyState: null, repStateHooks: [], repaintHooks: [],
     refreshStatus: () => { ruf.status++; }, refreshConnState: () => { ruf.conn++; },
+    readRookhubConfigFromStorage: async () => null,
     askGuestConsent: async (host, mode) => { ruf.fragen.push([host, mode]); return true; },
     String, Promise, Object, Array, JSON,
   };

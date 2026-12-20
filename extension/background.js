@@ -355,6 +355,8 @@ async function pairAttemptOnce() {
     if (alt) await revokeOldToken(st.url, jwt, alt);
     // Gast-Importe ins Konto (best effort; scheitert es, holt das Popup es beim nächsten Öffnen nach).
     const guestMerge = await mergeGuestAfterPair(st.url, neu.token);
+    // Anonyme Installations-Kennung dem Konto zuordnen (v1.86.0, best effort).
+    await reportInstallAfterPair(st.url, neu.token, neu.id);
     setBadge('✓', '#2a8c4a');
     // ERST 'done' festschreiben, DANN den Tab schließen: sonst meldet der onRemoved-Horcher
     // den selbst ausgelösten Tab-Schluss als „abgebrochen" und überschreibt den Erfolg.
@@ -479,7 +481,108 @@ async function applyInstallDetails(details) {
   return plan;
 }
 
-chrome.runtime.onInstalled.addListener((details) => { applyInstallDetails(details); });
+chrome.runtime.onInstalled.addListener((details) => {
+  applyInstallDetails(details);
+  // Kennung beim Install anlegen (bzw. nach einem Update, falls sie fehlt) und die Abschiedsseite setzen.
+  updateUninstallUrl();
+});
+
+// ─── Abschiedsseite + anonyme Installations-Kennung (v1.86.0, RookHub ≥ 1.179.0) ─────────────────────────────
+//
+// `rcInstallId`: zufällige UUID je Installation (extension-privat, KEIN Token, keine Konto-Id). setUninstallURL zeigt
+// nach dem Deinstallieren die öffentliche RookHub-Seite /repcheck/bye mit Version, Browser, Sprache und dieser Kennung
+// (Grund dort freiwillig). Ziel ist die Origin der eingetragenen RookHub-Adresse, sonst die Standard-Instanz. Gesetzt
+// beim Start des Workers, nach Install/Update und wenn sich rookhubConfig oder rcLang ändern. Dieselbe Kennung geht bei
+// Gast-Anlage (lib/rookhub-client.js createGuest) und nach dem Verbinden (POST /api/extension/install) an RookHub, damit
+// RookHub eine Deinstallation einem Konto zuordnen kann. Kopie der Lib-Helfer (ensureInstallId, browserKey) — die Lib
+// wird im Worker nicht geladen; test/abschied.test.js hält beide gleich.
+const INSTALL_ID_KEY = 'rcInstallId';
+const INSTALL_REPORTED_KEY = 'rcInstallReported';
+const INSTALL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UNINSTALL_URL_MAX = 1023;
+const BYE_LANGS = ['en', 'de', 'hr'];
+
+function newInstallId() {
+  const c = typeof crypto !== 'undefined' ? crypto : null;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  const b = c && c.getRandomValues ? c.getRandomValues(new Uint8Array(16)) : Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+}
+async function ensureInstallId() {
+  const cur = await storeGet(INSTALL_ID_KEY);
+  if (typeof cur === 'string' && INSTALL_ID_RE.test(cur)) return cur;
+  const id = newInstallId();
+  await storeSet({ [INSTALL_ID_KEY]: id });
+  return id;
+}
+function browserKey(ua) {
+  const s = String(ua || '');
+  return /Firefox/i.test(s) ? 'firefox' : /Edg\//i.test(s) ? 'edge' : /Chrome/i.test(s) ? 'chrome' : 'other';
+}
+// Oberflächensprache wie überall: ausdrückliche Wahl (rcLang), sonst die erste passende Browsersprache, sonst en.
+function byeLang(stored, langs) {
+  if (BYE_LANGS.indexOf(stored) >= 0) return stored;
+  for (const l of (langs || [])) { const k = String(l || '').slice(0, 2).toLowerCase(); if (BYE_LANGS.indexOf(k) >= 0) return k; }
+  return 'en';
+}
+function extVersion() {
+  try { return chrome.runtime.getManifest().version || '?'; } catch (e) { return '?'; }
+}
+// Rein, damit testbar. Nur Origin + vier Parameter; nie Token, Token-Id oder Konto-Daten.
+function byeUrl(cfgUrl, version, browser, lang, installId) {
+  let base = DEFAULT_BYE_ORIGIN;
+  try { if (cfgUrl) { const u = new URL(cfgUrl); if (u.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(u.hostname)) base = u.origin; } } catch (e) { /* Standard */ }
+  const q = (b) => b + '/repcheck/bye?v=' + encodeURIComponent(String(version || '?').slice(0, 32)) + '&b=' + encodeURIComponent(browser)
+    + '&l=' + encodeURIComponent(lang) + '&i=' + encodeURIComponent(installId || '');
+  let url = q(base);
+  if (url.length > UNINSTALL_URL_MAX) url = q(DEFAULT_BYE_ORIGIN);
+  return url.length > UNINSTALL_URL_MAX ? '' : url;
+}
+const DEFAULT_BYE_ORIGIN = 'https://rookhub.oberschmid.homes';
+
+async function updateUninstallUrl() {
+  try {
+    if (!chrome.runtime || typeof chrome.runtime.setUninstallURL !== 'function') return null;
+    const installId = await ensureInstallId();
+    const cfg = (await storeGet('rookhubConfig')) || {};
+    const lang = byeLang(await storeGet('rcLang'), typeof navigator !== 'undefined' ? (navigator.languages || [navigator.language]) : []);
+    const url = byeUrl(cfg.url, extVersion(), browserKey(typeof navigator !== 'undefined' ? navigator.userAgent : ''), lang, installId);
+    const r = chrome.runtime.setUninstallURL(url);
+    if (r && typeof r.catch === 'function') r.catch(() => {});
+    return url;
+  } catch (e) { return null; }
+}
+
+// Nach der Ein-Klick-Verbindung: POST /api/extension/install mit dem NEUEN Token (best effort, 404 still; gemerkt wie im
+// Popup je Instanz + Token-Id + Version, damit das Popup es nicht noch einmal schickt).
+async function reportInstallAfterPair(baseUrl, token, tokenId) {
+  try {
+    const version = extVersion();
+    const key = new URL(baseUrl).origin + '|id' + tokenId + '|' + version;
+    if (tokenId == null || (await storeGet(INSTALL_REPORTED_KEY)) === key) return null;
+    const installId = await ensureInstallId();
+    const resp = await fetch(String(baseUrl).replace(/\/$/, '') + '/api/extension/install', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify({ installId, version, browser: browserKey(typeof navigator !== 'undefined' ? navigator.userAgent : '') }),
+    });
+    if (resp.ok || resp.status === 404) await storeSet({ [INSTALL_REPORTED_KEY]: key });
+    return resp.status;
+  } catch (e) { return null; }
+}
+
+try {
+  if (chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area === 'local' && ch && (ch.rookhubConfig || ch.rcLang)) updateUninstallUrl();
+    });
+  }
+} catch (e) { /* ohne Speicher-Ereignisse bleibt die zuletzt gesetzte Adresse */ }
+updateUninstallUrl();   // bei jedem Start des Workers
 
 // Leerzustand der Prüfung (v1.85.0): die Karte auf chess.com/lichess öffnet das Popup — chrome.action.openPopup, wo der
 // Browser das ohne Klick auf das Symbol erlaubt (Chrome ≥ 127); sonst (Firefox ohne Nutzergeste, ältere Chrome) die

@@ -198,14 +198,75 @@
 
   function trOf(t) { return typeof t === 'function' ? t : (k) => k; }
 
-  // POST /api/extension/guest (ohne Authorization) → rookhubGuest speichern.
+  // ─── Anonyme Installations-Kennung (v1.86.0, RookHub ≥ 1.179.0) ─────────────────────────────────────────
+  // Zufällige UUID je Installation (`rcInstallId`, extension-privat; KEIN Token, keine Konto-Id). Sie steht in der
+  // Abschiedsseiten-Adresse (background.js setUninstallURL) und geht bei Gast-Anlage (POST guest) und nach dem Verbinden
+  // (POST install) an RookHub — damit lässt sich eine Deinstallation einem Konto/Gast zuordnen. Erzeugt beim Install
+  // (Worker) bzw. hier, falls sie fehlt. background.js hat eine eigene Kopie (lädt die Lib nicht); test hält beide gleich.
+  const INSTALL_ID_KEY = 'rcInstallId';
+  const INSTALL_REPORTED_KEY = 'rcInstallReported';
+  const INSTALL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function newInstallId() {
+    const c = root.crypto || (typeof crypto !== 'undefined' ? crypto : null);
+    if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+    const b = c && c.getRandomValues ? c.getRandomValues(new Uint8Array(16)) : Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+  async function ensureInstallId(chromeApi) {
+    const cur = (await storageGet(chromeApi, [INSTALL_ID_KEY]))[INSTALL_ID_KEY];
+    if (typeof cur === 'string' && INSTALL_ID_RE.test(cur)) return cur;
+    const id = newInstallId();
+    await storageSet(chromeApi, { [INSTALL_ID_KEY]: id });
+    return id;
+  }
+  // Browser für Abschiedsseite und install-Meldung: chrome | firefox | edge | other.
+  function browserKey(ua) {
+    const s = String(ua || '');
+    return /Firefox/i.test(s) ? 'firefox' : /Edg\//i.test(s) ? 'edge' : /Chrome/i.test(s) ? 'chrome' : 'other';
+  }
+  function extVersion(chromeApi) {
+    try { return apiOf(chromeApi).runtime.getManifest().version || '?'; } catch (e) { return '?'; }
+  }
+  // Merker „schon gemeldet": Instanz + Token (Id, sonst ein kurzer Hash, nie der Token selbst) + Version.
+  async function installReportKey(cfg, version) {
+    let wer = cfg.tokenId != null ? 'id' + cfg.tokenId : null;
+    if (!wer) { const h = await sha256Hex(String(cfg.token || '')); wer = 'h' + (h ? h.slice(0, 16) : String(cfg.token || '').length); }
+    return (originOf(cfg.url) || baseUrl(cfg.url)) + '|' + wer + '|' + version;
+  }
+  // POST /api/extension/install { installId, version, browser } mit Token oder Gast — best effort, je Token+Version EINMAL
+  // (nach Erfolg oder 404 = ältere RookHub gemerkt; Netz-/Serverfehler → beim nächsten Öffnen erneut). Wirft nie.
+  async function reportInstallOnce(chromeApi, cfg, t) {
+    try {
+      if (!cfg || !cfg.url || !cfg.token) return null;
+      const version = extVersion(chromeApi);
+      const key = await installReportKey(cfg, version);
+      if ((await storageGet(chromeApi, [INSTALL_REPORTED_KEY]))[INSTALL_REPORTED_KEY] === key) return { skipped: true };
+      const installId = await ensureInstallId(chromeApi);
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      const resp = await sendAuthed(chromeApi, cfg, '/api/extension/install', { body: { installId, version, browser: browserKey(ua) } }, t);
+      if (resp && (resp.ok || resp.status === 404)) {
+        await storageSet(chromeApi, { [INSTALL_REPORTED_KEY]: await installReportKey(cfg, version) });
+        return { ok: !!resp.ok, status: resp.status };
+      }
+      return { error: (resp && resp.status) || 'no response' };
+    } catch (e) {
+      return { error: String((e && e.message) || e) };
+    }
+  }
+
+  // POST /api/extension/guest (ohne Authorization) → rookhubGuest speichern. Seit v1.86.0 mit der anonymen
+  // Installations-Kennung (RookHub ≥ 1.179.0; ältere ignorieren das Feld).
   async function createGuest(chromeApi, url, t) {
     const base = baseUrl(url);
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const installId = await ensureInstallId(chromeApi);
     const msg = {
       type: 'rookhub-fetch', url: base + '/api/extension/guest', method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ client: clientLabel(ua) }), expect: 'json',
+      body: JSON.stringify({ client: clientLabel(ua), installId }), expect: 'json',
     };
     const resp = await sendVia(chromeApi, msg, t);
     if (resp && resp.status === 404) throw tooOldError(t);
@@ -658,7 +719,8 @@
     isNoReceiver, sendWithWake, WAKE_RETRY_MS, isTransient, sendRetrying, TRANSIENT_RETRY_MS,
     COURSE_PART_BYTES, COURSE_MAX_PARTS, utf8Length, splitCoursePgn, sha256Hex, courseImport, PART_RETRY_MS,
     AUTO_USE_KEY, readAutoUseForExtension, withUseForExtension, sendAuthed, isNoRepertoire, fetchRepertoires,
-    setUseForExtension,
+    setUseForExtension, INSTALL_ID_KEY, INSTALL_REPORTED_KEY, newInstallId, ensureInstallId, browserKey, reportInstallOnce,
+    installReportKey,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckRookhub = api;

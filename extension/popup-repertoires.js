@@ -8,6 +8,7 @@
 //      (ensureImportConfig mit ask, Box #guest-consent aus popup-guest.js).
 //   2. #auto-use-ext: chrome.storage.local `rcAutoUseForExtension` (fehlt = true); die Import-Wege lesen ihn beim Senden
 //      (lib/rookhub-client.js withUseForExtension).
+//   3. (v1.86.0) beim Öffnen mit Token/Gast einmal POST /api/extension/install (anonyme Installations-Kennung).
 // Klassisches Skript im globalen Scope des Popups (popup.html lädt es nach popup-guest.js); beim Laden nur Zugriff auf
 // Früheres, Neubeschriftung über repaintHooks, Zustandswechsel über repStateHooks (popup.js).
 
@@ -183,3 +184,11 @@ if (chrome.storage && chrome.storage.local) {
 AUTO_USE_BOX.addEventListener('change', () => {
   try { chrome.storage.local.set({ [self.RepCheckRookhub.AUTO_USE_KEY]: !!AUTO_USE_BOX.checked }); } catch (e) { /* Kür */ }
 });
+
+// ─── Anonyme Installations-Kennung (v1.86.0) ───
+// Beim Öffnen mit Token oder Gast: POST /api/extension/install { installId, version, browser } — best effort, je Token und
+// Version nur EINMAL (lib/rookhub-client.js reportInstallOnce; 404 einer älteren RookHub wird still gemerkt).
+(async () => {
+  const cfg = await readRookhubConfigFromStorage();
+  if (cfg) self.RepCheckRookhub.reportInstallOnce(chrome, cfg, t);
+})();

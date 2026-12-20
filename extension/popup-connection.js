@@ -104,6 +104,8 @@ document.getElementById('conn-save').addEventListener('click', async () => {
     refreshStatus();
     // Gast-Importe derselben Instanz ins Konto übernehmen (popup-guest.js; bleibt bei Netzfehler für später liegen).
     if (typeof tryGuestMerge === 'function') tryGuestMerge();
+    // Anonyme Installations-Kennung dem Konto zuordnen (v1.86.0, best effort, einmal je Token+Version).
+    if (self.RepCheckRookhub && self.RepCheckRookhub.reportInstallOnce) self.RepCheckRookhub.reportInstallOnce(chrome, { url, token }, t);
   } catch (e) {
     await restoreRookhubConfig(previous);
     const msg = (e && e.message) ? e.message : String(e);

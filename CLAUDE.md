@@ -434,6 +434,26 @@ Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (al
   Ausweg `chrome.downloads.download({ url: blobUrl, filename })` mit Permission `downloads` — dann PRIVACY nachziehen.
 - Tests: `test/gastprofil.test.js`.
 
+## Abschiedsseite + anonyme Installations-Kennung (v1.86.0, braucht RookHub ≥ 1.179.0)
+
+Wunsch 20.12.2026: wissen, warum neue Nutzer nach wenigen Minuten gehen.
+- `rcInstallId` (chrome.storage.local): zufällige UUID v4 (`crypto.randomUUID`, sonst getRandomValues), angelegt im Worker bei
+  jedem Start/Install/Update, falls sie fehlt; Lib `ensureInstallId` erzeugt sie ebenso. KEIN Token, keine Konto-Id.
+- **Abschiedsseite**: `updateUninstallUrl()` in background.js → `chrome.runtime.setUninstallURL(byeUrl(...))` =
+  `<Origin von rookhubConfig.url, sonst https://rookhub.oberschmid.homes>/repcheck/bye?v=<manifest>&b=<chrome|firefox|edge|other>&l=<en|de|hr>&i=<installId>`.
+  Sprache: `rcLang`, sonst erste passende `navigator.languages`, sonst en. Nur HTTPS (bzw. localhost) als Basis; > 1023 Zeichen →
+  Standard-Instanz. Neu gesetzt beim Worker-Start, nach onInstalled und bei `storage.onChanged` von `rookhubConfig`/`rcLang`.
+- **Zuordnung**: `installId` im Rumpf von `POST guest` (Lib `createGuest`); `POST /api/extension/install {installId, version, browser}`
+  mit Token oder Gast — im Worker nach der Ein-Klick-Verbindung (`reportInstallAfterPair`, eigenes fetch mit dem neuen Token),
+  im Popup nach „Token speichern" (popup-connection.js) und beim Öffnen mit Token/Gast (popup-repertoires.js) über
+  Lib `reportInstallOnce`. Merker `rcInstallReported` = `<origin>|id<tokenId>|<version>` (ohne Token-Id: `h`+16 Hex des
+  SHA-256 des Tokens — nie der Token); Erfolg und 404 (ältere RookHub) werden gemerkt, sonstige Fehler beim nächsten Öffnen erneut.
+- background.js trägt eine Kopie von `newInstallId`/`ensureInstallId`/`browserKey` (Worker lädt die Lib nicht);
+  `test/abschied.test.js` prüft Gleichheit der Schlüssel und der Browser-Erkennung.
+- Store-Dashboards: anonyme Kennung + Abschiedsseite in den Datenschutzangaben (CWS) bzw. bei AMO nennen.
+- Tests: `test/abschied.test.js` (Kennung stabil, URL, Sprache, keine Token-Daten, Längengrenze, Reaktion auf Speicheränderungen,
+  installId im Gast-Rumpf, install einmal je Token+Version), `test/token-lifecycle.test.js` (install nach dem Verbinden).
+
 ## Leerzustand der Prüfung + „Gäste dürfen alles" + Einstellung (v1.85.0, braucht RookHub ≥ 1.179.0)
 
 Anlass 20.12.2026: 27 externe Konten hatten RepCheck verbunden, nur 5 ein Repertoire mit `UseForExtension`. Neue Nutzer
