@@ -161,6 +161,7 @@ test('Die Import-Pfade bauen den Aufruf nicht mehr von Hand', () => {
 test('Standard-Instanz: überall dieselbe Adresse wie in der Lib (sonst lehnt der Worker die token-losen Linien ab)', () => {
   const fundstellen = {
     'extension/background.js': /const DEFAULT_ROOKHUB_ORIGIN = '([^']+)'/,
+    'extension/video-archiv.js': /const DEFAULT_URL = '([^']+)'/,
     'extension/popup-connection.js': /const ROOKHUB_DEFAULT_URL = '([^']+)'/,
     'extension/welcome.js': /const ROOKHUB_DEFAULT_URL = '([^']+)'/,
     'extension/chessable-activity/capture-harvest.js': /const DEFAULT_ROOKHUB_URL = '([^']+)'/,

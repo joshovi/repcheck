@@ -494,10 +494,13 @@ RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
   reine Helfer `lib/vimeo-hls.js`, `lib/video-pacing.js` (Bremse 1:1 zur Spielzeit, 15 s Vorlauf), `lib/video-queue.js`,
   `lib/video-sources.js`, `lib/video-status.js`. Tests `test/video-archiv.test.js`, `test/video-archiv-page.test.js`.
 - **Nur mit Fähigkeit**: Leiste, Popup-Abschnitt und Automatik nur, wenn `{type:'rc-video', action:'available'}` `true`
-  liefert — echter Token in `rookhubConfig` (kein Gast) UND `POST /api/extension/videos/known` mit leerer Liste antwortet
+  liefert — Token in `rookhubConfig` ODER (seit v1.87.1) Gast derselben Instanz (`rookhubGuest`, Auflösung im Worker wie
+  `readImportConfig`, eigene Kopie der Standard-Adresse in video-archiv.js) UND `POST /api/extension/videos/known` mit leerer Liste antwortet
   2xx. 404/405 (RookHub zu alt), 503 `videos_not_configured`, 401 → aus (30 min gemerkt), Netz → aus (2 min), ja → 6 h;
   Speicher `rcVideoAvailable` = `{ who: url|Token-Ende, available, reason, until }`. Die Leiste fragt neu bei Änderung
-  von `rookhubConfig`. Kein Versions-Endpunkt nötig, RookHub bleibt unverändert.
+  von `rookhubConfig`/`rookhubGuest`. Kein Versions-Endpunkt nötig. Weder Token noch Gast → Popup zeigt den Abschnitt auf
+  Kursseiten mit Hinweis `video.popup.guest`; der Klick holt über `ensureImportAccess` die Einmal-Zustimmung und legt den Gast an
+  (Content-Scripts legen nie einen an). Umzug der Gast-Videos ins Konto macht der Server bei `guest/merge`.
 - **Schon auf RookHub → sofort übernehmen** (Wunsch 20.12.: wie bei Repertoires): vor dem Download `GET videos/lookup`;
   `mine` → überspringen, `available` → erstes Teil der Video-Spur laden, SHA-256 → `POST videos/claim` (Metadaten wie beim
   Upload + `proof { firstSegmentSha256, firstSegmentBytes, durationSec }`), sonst/bei jedem Fehler normaler Download. Serverseite

@@ -433,12 +433,18 @@ test('Verfügbar: 200 auf videos/known (leere Liste) → an, gemerkt, nach Ablau
   assert.strictEqual(w.aufrufe.length, 3);
 });
 
+test('Gastprofil (v1.87.1): Fähigkeit und Upload laufen mit dem Gast-Token', async () => {
+  const g = probeWelt({ status: 200, body: { known: [] } }, { url: 'https://rookhub.test', token: 'rkh_gast12345678', guest: true });
+  assert.deepStrictEqual(await g.archiv.handle({ action: 'available' }), { available: true, reason: 'ok' });
+  assert.strictEqual(g.aufrufe.length, 1);
+});
+
 test('Nicht verfügbar: ohne Verbindung, älteres RookHub (404), ohne Speicherort (503), Token ungültig, Netz', async () => {
   const ohne = probeWelt({ status: 200 }, null);
   assert.deepStrictEqual(await ohne.archiv.handle({ action: 'available' }), { available: false, reason: 'not_connected' });
   assert.strictEqual(ohne.aufrufe.length, 0);
-  const gast = probeWelt({ status: 200 }, { url: 'https://rookhub.test' });
-  assert.strictEqual((await gast.archiv.handle({ action: 'available' })).available, false, 'nur mit echtem Token');
+  const leer = probeWelt({ status: 200 }, { url: 'https://rookhub.test' });
+  assert.strictEqual((await leer.archiv.handle({ action: 'available' })).reason, 'not_connected', 'Adresse ohne Token/Gast');
   assert.strictEqual((await probeWelt({ status: 404 }).archiv.handle({ action: 'available' })).reason, 'too_old');
   assert.strictEqual((await probeWelt({ status: 503, body: { code: 'videos_not_configured' } }).archiv.handle({ action: 'available' })).reason, 'not_configured');
   assert.strictEqual((await probeWelt({ status: 401 }).archiv.handle({ action: 'available' })).reason, 'auth');
@@ -505,4 +511,31 @@ test('Teilen: mine → nichts laden; nicht vorhanden bzw. älteres RookHub (404)
   await bisFertig(alt);
   assert.strictEqual(alt.store.rcVideoArchiv.errors.length, 0);
   assert.strictEqual(alt.store.rcVideoArchiv.done.length, 1);
+});
+
+test('Hintergrund-Verdrahtung: echter Token vor Gast, Gast nur für dieselbe Instanz', async () => {
+  const { install } = require('../extension/video-archiv.js');
+  async function frage(store) {
+    const aufrufe = [];
+    let horcher = null;
+    const altFetch = globalThis.fetch, altChrome = globalThis.chrome;
+    globalThis.fetch = async (url, init) => { aufrufe.push({ url, auth: init.headers.Authorization }); return { ok: true, status: 200, headers: { get: () => null }, text: async () => '{"known":[]}' }; };
+    globalThis.chrome = {
+      runtime: { id: 'x', onMessage: { addListener: (fn) => { horcher = fn; } }, onStartup: { addListener() {} }, getPlatformInfo() {} },
+      storage: { local: { get: (k, cb) => cb({ [k]: store[k] }), set: (o, cb) => { Object.assign(store, o); if (cb) cb(); } } },
+    };
+    try {
+      install();
+      const r = await new Promise((res) => horcher({ type: 'rc-video', action: 'available' }, { id: 'x' }, res));
+      return { r, aufrufe };
+    } finally { globalThis.fetch = altFetch; globalThis.chrome = altChrome; }
+  }
+  const gast = { url: 'https://rookhub.oberschmid.homes', token: 'rkh_gast' };
+  let x = await frage({ rookhubGuest: gast });
+  assert.strictEqual(x.r.available, true);
+  assert.deepStrictEqual(x.aufrufe.map((a) => [a.url, a.auth]), [['https://rookhub.oberschmid.homes/api/extension/videos/known', 'Bearer rkh_gast']]);
+  x = await frage({ rookhubConfig: { url: 'https://andere.test', token: 'rkh_echt' }, rookhubGuest: gast });
+  assert.strictEqual(x.aufrufe[0].auth, 'Bearer rkh_echt');
+  x = await frage({ rookhubConfig: { url: 'https://andere.test' }, rookhubGuest: gast });
+  assert.deepStrictEqual(x.r, { available: false, reason: 'not_connected' }, 'Gast einer anderen Instanz zählt nicht');
 });

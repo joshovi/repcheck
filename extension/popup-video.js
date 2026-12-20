@@ -16,12 +16,13 @@ const VD_RESUME = document.getElementById('vd-resume');
 const VD_AUTO = document.getElementById('vd-auto');
 const VD_KEY = 'rcVideoArchiv';
 const VD_AUTO_KEY = 'rcVideoAuto';   // wie RepCheckVideoQueue.AUTO_KEY: nur true = an, fehlt = aus (Opt-in)
-let vdAvailable = false;              // verbundene RookHub-Instanz hat die Video-Endpunkte (Hintergrund: action 'available')
+let vdAvailable = false;              // verbundene RookHub-Instanz (Konto oder Gast) hat die Video-Endpunkte (Hintergrund: action 'available')
+let vdNeedsGuest = false;             // weder Token noch Gast: Box auf Kursseiten trotzdem zeigen, Klick legt nach Zustimmung einen Gast an (v1.87.1)
 let vdTabId = null, vdPage = null, vdState = null, vdBoxFuerTab = false;
 
-function vdWorker(action) {
+function vdWorker(action, extra) {
   return new Promise((resolve) => {
-    try { chrome.runtime.sendMessage({ type: 'rc-video', action }, (r) => { void chrome.runtime.lastError; resolve(r || null); }); }
+    try { chrome.runtime.sendMessage(Object.assign({ type: 'rc-video', action }, extra || {}), (r) => { void chrome.runtime.lastError; resolve(r || null); }); }
     catch (e) { resolve(null); }
   });
 }
@@ -37,7 +38,7 @@ function vdToPage(action) {
 function vdRender() {
   const st = vdState;
   const aktiv = !!(st && (st.current || (st.queue && st.queue.length) || (st.errors && st.errors.length) || (st.done && st.done.length)));
-  if (!vdAvailable || (!vdPage && !aktiv && !vdBoxFuerTab)) { VD_BOX.style.display = 'none'; return; }
+  if (!(vdAvailable || (vdNeedsGuest && vdBoxFuerTab)) || (!vdPage && !aktiv && !vdBoxFuerTab)) { VD_BOX.style.display = 'none'; return; }
   VD_BOX.style.display = 'block';
   VD_ONE.textContent = t(vdPage && vdPage.site === 'chessable' ? 'video.saveChapter' : 'video.saveOne');
   VD_ALL.textContent = t('video.saveAll');
@@ -45,6 +46,7 @@ function vdRender() {
   VD_ALL.disabled = !vdPage || !vdPage.onCourse || !!vdPage.busy;
   VD_HINT.textContent = vdPage ? (vdPage.onCourse ? (vdPage.message || '') : t('video.popup.notOnCourse'))
     : (vdBoxFuerTab ? t('video.popup.reload') : t('video.popup.notOnCourse'));
+  if (!vdAvailable && vdNeedsGuest && vdPage && vdPage.onCourse && !vdPage.message) VD_HINT.textContent = t('video.popup.guest');
   VD_STATUS.textContent = self.RepCheckVideoText ? self.RepCheckVideoText(st, t) : '';
   VD_CANCEL.textContent = t('video.cancel');
   VD_CANCELALL.textContent = t('video.cancelAll');
@@ -62,7 +64,8 @@ repaintHooks.push(() => vdRender());
 async function vdInit() {
   const av = await vdWorker('available');
   vdAvailable = !!(av && av.available);
-  if (!vdAvailable) { vdRender(); return; }
+  vdNeedsGuest = !vdAvailable && !!av && av.reason === 'not_connected';
+  if (!vdAvailable && !vdNeedsGuest) { vdRender(); return; }
   try {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     const tab = tabs && tabs[0];
@@ -76,8 +79,23 @@ async function vdInit() {
   vdRender();
 }
 
-VD_ONE.addEventListener('click', async () => { await vdToPage('saveOne'); setTimeout(async () => { vdPage = await vdToPage('info'); vdRender(); }, 800); });
-VD_ALL.addEventListener('click', async () => { await vdToPage('saveAll'); setTimeout(async () => { vdPage = await vdToPage('info'); vdRender(); }, 800); });
+// Ohne Konto und ohne Gast: dieselbe Einmal-Zustimmung wie bei „Kurs holen" (ensureImportAccess, popup-guest.js), dann
+// die Fähigkeit neu abfragen; erst wenn die Instanz die Video-Endpunkte hat, geht der Klick an die Seite.
+async function vdKlick(action) {
+  if (!vdAvailable) {
+    if (!vdNeedsGuest) return;
+    if (!(await ensureImportAccess())) return;
+    const av = await vdWorker('available', { force: true });
+    vdAvailable = !!(av && av.available);
+    vdNeedsGuest = false;
+    if (!vdAvailable) { vdRender(); VD_HINT.textContent = t('video.popup.unavailable'); return; }
+  }
+  await vdToPage(action);
+  setTimeout(async () => { vdPage = await vdToPage('info'); vdRender(); }, 800);
+}
+
+VD_ONE.addEventListener('click', () => vdKlick('saveOne'));
+VD_ALL.addEventListener('click', () => vdKlick('saveAll'));
 VD_CANCEL.addEventListener('click', async () => { vdState = await vdWorker('cancel'); vdRender(); });
 VD_CANCELALL.addEventListener('click', async () => { vdState = await vdWorker('cancelAll'); vdRender(); });
 VD_RETRY.addEventListener('click', async () => { await vdWorker('retry'); vdState = await vdWorker('state'); vdRender(); });
@@ -90,5 +108,5 @@ try {
     if (area === 'local' && ch[VD_KEY]) { vdState = ch[VD_KEY].newValue; vdRender(); }
   });
 } catch (e) { /* ohne Live-Stand */ }
-setInterval(async () => { if (vdAvailable && vdTabId != null) { const p = await vdToPage('info'); if (p) { vdPage = p; vdRender(); } } }, 2000);
+setInterval(async () => { if ((vdAvailable || vdNeedsGuest) && vdTabId != null) { const p = await vdToPage('info'); if (p) { vdPage = p; vdRender(); } } }, 2000);
 vdInit();

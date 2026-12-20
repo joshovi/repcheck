@@ -24,6 +24,7 @@
   const POLL_MS = 3000;
   const POLL_MAX_MS = 30 * 60 * 1000;
   const VIMEO_DOMAINS = ['vimeo.com', 'vimeocdn.com', 'akamaized.net'];
+  const DEFAULT_URL = 'https://rookhub.oberschmid.homes';   // Standard-Instanz wie lib/rookhub-client.js (test/rookhub-client.test.js)
   // Fähigkeits-Abfrage (v1.87.0): hat die verbundene RookHub-Instanz die Video-Endpunkte (ab 1.178.0) und einen Speicherort?
   // Ergebnis je Instanz+Token gemerkt, damit nicht jeder Seitenaufruf fragt.
   const AVAIL_KEY = 'rcVideoAvailable';
@@ -507,7 +508,17 @@
       fetch: (u, i) => fetch(u, i),
       storeGet: get,
       storeSet: (obj) => new Promise((resolve) => { try { chrome.storage.local.set(obj, resolve); } catch (e) { resolve(); } }),
-      rookhubConfig: () => get('rookhubConfig'),
+      // Echter Token, sonst das Gastprofil (v1.87.1) — wie readImportConfig in lib/rookhub-client.js: nur wenn der Gast zur
+      // aktuellen Ziel-Instanz gehört (rookhubConfig.url, sonst Standard-Adresse). Angelegt wird ein Gast nur im Popup.
+      rookhubConfig: async () => {
+        const cfg = await get('rookhubConfig');
+        if (cfg && cfg.url && cfg.token) return cfg;
+        const guest = await get('rookhubGuest');
+        const ziel = (cfg && cfg.url) || DEFAULT_URL;
+        const origin = (u) => { try { return new URL(String(u)).origin; } catch (e) { return null; } };
+        if (guest && guest.token && guest.url && origin(guest.url) && origin(guest.url) === origin(ziel)) return { url: guest.url, token: guest.token, guest: true };
+        return null;
+      },
       dnrSet: async (referer) => {
         if (!dnr || !dnr.updateSessionRules) return;
         let origin = null;

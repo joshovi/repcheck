@@ -291,8 +291,9 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || msg.type !== 'rc-video-page') return false;
     if (msg.action === 'info') { sendResponse({ available: verfuegbar, onCourse: aufKursseite(), single: hatEinzelnes(), busy: suchen, site, message: meldung, ok: meldungOk }); return false; }
-    if (msg.action === 'saveOne') { sammeln(false); sendResponse({ ok: true }); return false; }
-    if (msg.action === 'saveAll') { sammeln(true); sendResponse({ ok: true }); return false; }
+    // Vom Popup nach einer frisch angelegten Gast-Verbindung: Fähigkeit erst neu fragen, dann sammeln.
+    if (msg.action === 'saveOne') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(false)); sendResponse({ ok: true }); return false; }
+    if (msg.action === 'saveAll') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(true)); sendResponse({ ok: true }); return false; }
     if (msg.action === 'show') { versteckt = false; render(); sendResponse({ ok: true }); return false; }
     return false;
   });
@@ -303,7 +304,7 @@
     render();
   }
   try {
-    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && (ch.rookhubConfig || ch.rcVideoAvailable)) pruefen(); });
+    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && (ch.rookhubConfig || ch.rookhubGuest || ch.rcVideoAvailable)) pruefen(); });
   } catch (e) { /* ohne Nachführen */ }
   pruefen();
 })();

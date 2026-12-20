@@ -10,11 +10,14 @@ Fehlerliste „Vimeo HTTP 403", ist das die Ursache — dann Chrome benutzen.
 
 ## Benutzen
 
-- Voraussetzung: mit einem RookHub-Konto verbunden (echter Token; das Gastprofil reicht nicht) und die Instanz hat die
+- Voraussetzung: mit einem RookHub-Konto verbunden ODER (seit 1.87.1) ein Gastprofil derselben Instanz (`rookhubGuest`,
+  wie `readImportConfig`; Umzug ins Konto macht der Server beim Verbinden) und die Instanz hat die
   Video-Endpunkte (RookHub ≥ 1.178.0, Speicherort eingerichtet). Der Hintergrund fragt das über `POST videos/known` mit
   leerer Liste ab (`{type:'rc-video', action:'available'}`) und merkt sich die Antwort in `chrome.storage.local`
   `rcVideoAvailable` (je Instanz+Token; vorhanden 6 h, fehlt — 404/405, 503 `videos_not_configured`, 401 — 30 min,
-  Netzfehler 2 min). Sonst gibt es weder Leiste noch Popup-Abschnitt, und die Automatik ruht.
+  Netzfehler 2 min). Sonst gibt es weder Leiste noch Popup-Abschnitt, und die Automatik ruht. Ausnahme: weder Token noch Gast
+  (`reason: not_connected`) → das Popup zeigt den Abschnitt auf Kursseiten; der Klick ruft `ensureImportAccess` (dieselbe
+  Einmal-Zustimmung wie „Kurs holen"), fragt die Fähigkeit mit `force` neu und schickt erst dann `saveOne`/`saveAll` an die Seite.
 - Auf einer Kursseite erscheint unten rechts die Leiste **🎬 Videos sichern**:
   - **Video sichern** (chessly: die geöffnete Lektion/Study) bzw. **Kapitelvideo sichern** (chessable: das Kapitel aus der
     Adresse `/course/<bid>/<lid>`),
