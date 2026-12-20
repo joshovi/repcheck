@@ -2,7 +2,8 @@
 // sichern" auf chessly.com (2.0), old.chessly.com und chessable.com. Sucht die Vimeo-Ids samt Metadaten (Kurs, Kapitel,
 // Lektion, bei Chessable die Varianten-Zeiten als Marken) über dieselben lesenden Abrufe, die die Seite selbst macht, und
 // gibt sie an den Hintergrund ({type:'rc-video', action:'enqueue'}), der lädt und an RookHub schickt (video-archiv.js).
-// Zeigt unten rechts eine kleine Leiste mit beiden Knöpfen und dem Fortschritt. Eigener content_scripts-Eintrag NACH den
+// Keine eigene Oberfläche auf der Seite (seit v1.88.5): die Knöpfe sitzen im Popup, das per {type:'rc-video-page'}
+// 'info'/'saveOne'/'saveAll' hierher schickt; auf der Chessable-Kursübersicht nur die Markierung „🎬 ✓". Eigener content_scripts-Eintrag NACH den
 // übrigen Welten der Seite (nutzt deren self.RepCheckI18n, auf Chessable self.RepCheckChessableToken/RepCheckActivity).
 // Nur GET bei Chessly/Chessable, gedrosselt; nie /progress/…, kein Klick auf der Seite.
 (function () {
@@ -34,7 +35,7 @@
   } catch (e) { /* en */ }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  let suchen = false, meldung = '', meldungOk = true, versteckt = false, lastState = null;
+  let suchen = false, meldung = '', meldungOk = true, lastState = null;
   // Leiste nur, wenn die verbundene RookHub-Instanz die Video-Endpunkte hat (Hintergrund fragt
   // POST videos/known mit leerer Liste und merkt sich das Ergebnis, v1.87.0). Ohne Verbindung oder bei älterem RookHub: nichts.
   let verfuegbar = false;
@@ -195,45 +196,11 @@
 
   function setMeldung(text, ok) { meldung = text; meldungOk = ok; render(); }
 
-  function fortschritt(st) {
-    const RVA = self.RepCheckVideoText;
-    return RVA ? RVA(st, t) : '';
-  }
-
+  // Die schwebende Leiste unten rechts ist seit v1.88.5 entfallen (Wunsch des Users 20.12.2026): Knöpfe, Fortschritt und
+  // Warteschlange gibt es nur noch im Popup (popup-video.js). render() räumt nur eine Leiste weg, die eine ältere Version
+  // in einem offenen Tab hinterlassen hat.
   function render() {
-    try {
-      const zeigen = verfuegbar && aufKursseite() && !versteckt;
-      let box = document.getElementById(BOX_ID);
-      if (!zeigen) { if (box) box.remove(); return; }
-      if (!box) {
-        box = document.createElement('div');
-        box.id = BOX_ID;
-        box.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483645;width:270px;padding:8px 10px;background:#fff;color:#2c3e50;'
-          + 'border:1px solid #c9d3dd;border-radius:8px;font:12px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25);';
-        document.body.appendChild(box);
-      }
-      const kopf = document.createElement('div');
-      kopf.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:6px;';
-      const titel = document.createElement('span'); titel.textContent = t('video.heading');
-      const zu = document.createElement('button'); zu.type = 'button'; zu.textContent = '×'; zu.title = t('video.hide');
-      zu.style.cssText = 'border:0;background:none;font-size:16px;cursor:pointer;color:#7a8a9a;';
-      zu.addEventListener('click', () => { versteckt = true; render(); });
-      kopf.append(titel, zu);
-      const knopf = (text, fn, an) => {
-        const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.disabled = !an;
-        b.style.cssText = 'display:block;width:100%;margin:0 0 5px 0;padding:5px;border:1px solid #2a6db0;border-radius:5px;'
-          + 'background:' + (an ? '#2a6db0' : '#9bb4cc') + ';color:#fff;cursor:' + (an ? 'pointer' : 'default') + ';font:inherit;';
-        b.addEventListener('click', fn);
-        return b;
-      };
-      const einzeln = knopf(t(site === 'chessable' ? 'video.saveChapter' : 'video.saveOne'), () => sammeln(false), !suchen && hatEinzelnes());
-      const alle = knopf(t('video.saveAll'), () => sammeln(true), !suchen);
-      const info = document.createElement('div'); info.style.cssText = 'margin-top:4px;white-space:pre-line;';
-      info.textContent = fortschritt(lastState);
-      const msg = document.createElement('div'); msg.style.cssText = 'margin-top:4px;color:' + (meldungOk ? '#2a8c4a' : '#b03a2e') + ';';
-      msg.textContent = meldung;
-      box.replaceChildren(kopf, einzeln, alle, info, msg);
-    } catch (e) { /* nie die Seite stören */ }
+    try { const box = document.getElementById(BOX_ID); if (box) box.remove(); } catch (e) { /* egal */ }
   }
 
   try {
@@ -276,7 +243,7 @@
     } catch (e) { /* nie die Seite stören */ }
   }
 
-  // SPA-Navigation: Leiste ein-/ausblenden, Knöpfe nachführen.
+  // SPA-Navigation: Meldung des letzten Klicks zurücksetzen, Markierungen nachführen.
   let pfad = location.pathname;
   setInterval(() => {
     if (site === 'chessable') {
@@ -295,7 +262,6 @@
     // Vom Popup nach einer frisch angelegten Gast-Verbindung: Fähigkeit erst neu fragen, dann sammeln.
     if (msg.action === 'saveOne') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(false)); sendResponse({ ok: true }); return false; }
     if (msg.action === 'saveAll') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(true)); sendResponse({ ok: true }); return false; }
-    if (msg.action === 'show') { versteckt = false; render(); sendResponse({ ok: true }); return false; }
     return false;
   });
 

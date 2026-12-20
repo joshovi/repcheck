@@ -594,3 +594,15 @@ test('Hintergrund-Verdrahtung: echter Token vor Gast, Gast nur für dieselbe Ins
   x = await frage({ rookhubConfig: { url: 'https://andere.test' }, rookhubGuest: gast });
   assert.deepStrictEqual(x.r, { available: false, reason: 'not_connected' }, 'Gast einer anderen Instanz zählt nicht');
 });
+
+test('Pause (v1.88.5): anhalten ohne Verwerfen, Fortsetzen lädt weiter', async () => {
+  const w = welt();
+  w.store.rcVideoArchiv = { running: true, queue: [ITEM], current: null, done: [], errors: [] };
+  const p = await w.archiv.handle({ action: 'pause' });
+  assert.strictEqual(p.running, false);
+  assert.strictEqual(p.stopReason, 'paused');
+  assert.strictEqual(p.queue.length, 1, 'nichts verworfen');
+  await w.archiv.handle({ action: 'resume' });
+  await bisFertig(w);
+  assert.strictEqual(w.store.rcVideoArchiv.done.length, 1);
+});

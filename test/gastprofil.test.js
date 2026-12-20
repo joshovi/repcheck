@@ -416,14 +416,14 @@ test('Popup: downloadCoursePgn holt das gewünschte Format und speichert unter p
 
 test('i18n: Gast-Zustand im Popup (de) wie gewünscht', () => {
   const I = require('../extension/lib/i18n.js');
-  assert.strictEqual(I.rcTranslate('de', 'popup.guest.status'), 'Gast – mit Konto verbinden, um zu behalten/teilen');
+  assert.strictEqual(I.rcTranslate('de', 'popup.guest.status'), 'Gastprofil · ohne Konto');
   assert.strictEqual(I.rcTranslate('de', 'download.none'), 'Noch nichts importiert – erst Kurs holen.');
-  assert.strictEqual(I.rcTranslate('en', 'download.lines'), '⬇ Download as lines');
-  assert.strictEqual(I.rcTranslate('en', 'download.tree'), '⬇ Download as tree');
-  assert.strictEqual(I.rcTranslate('de', 'download.lines'), '⬇ Als Linien herunterladen');
-  assert.strictEqual(I.rcTranslate('de', 'download.tree'), '⬇ Als Baum herunterladen');
-  assert.strictEqual(I.rcTranslate('hr', 'download.lines'), '⬇ Preuzmi kao linije');
-  assert.strictEqual(I.rcTranslate('hr', 'download.tree'), '⬇ Preuzmi kao stablo');
+  assert.strictEqual(I.rcTranslate('en', 'download.lines'), '⬇ As lines');
+  assert.strictEqual(I.rcTranslate('en', 'download.tree'), '⬇ As tree');
+  assert.strictEqual(I.rcTranslate('de', 'download.lines'), '⬇ Als Linien');
+  assert.strictEqual(I.rcTranslate('de', 'download.tree'), '⬇ Als Baum');
+  assert.strictEqual(I.rcTranslate('hr', 'download.lines'), '⬇ Kao linije');
+  assert.strictEqual(I.rcTranslate('hr', 'download.tree'), '⬇ Kao stablo');
 });
 
 test('404 ohne code not_imported (RookHub zu alt): Download, Gast anlegen und Übernahme melden err.rookhubTooOld', async () => {

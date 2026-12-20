@@ -1,13 +1,7 @@
 {
  "wirkung": [
-  "[\"on\",\"a\",\"click\"]",
-  "[\"on\",\"a\",\"click\"]",
-  "[\"on\",\"a\",\"click\"]",
-  "[\"on\",\"a\",\"click\"]",
-  "[\"on\",\"a\",\"click\"]",
   "[\"on\",\"auto-use-ext\",\"change\"]",
   "[\"on\",\"ban-risk-show\",\"change\"]",
-  "[\"on\",\"button\",\"click\"]",
   "[\"on\",\"button\",\"click\"]",
   "[\"on\",\"button\",\"click\"]",
   "[\"on\",\"button\",\"click\"]",
@@ -32,6 +26,8 @@
   "[\"on\",\"copy-share\",\"click\"]",
   "[\"on\",\"crawl-max\",\"change\"]",
   "[\"on\",\"crawl-min\",\"change\"]",
+  "[\"on\",\"div\",\"click\"]",
+  "[\"on\",\"div\",\"click\"]",
   "[\"on\",\"lang-select\",\"change\"]",
   "[\"on\",\"notice-choose\",\"click\"]",
   "[\"on\",\"notice-ok\",\"click\"]",
@@ -45,11 +41,15 @@
   "[\"on\",\"open-settings\",\"click\"]",
   "[\"on\",\"open-welcome\",\"click\"]",
   "[\"on\",\"run-check\",\"click\"]",
+  "[\"on\",\"start-connect\",\"click\"]",
+  "[\"on\",\"start-guest\",\"click\"]",
   "[\"on\",\"vd-all\",\"click\"]",
   "[\"on\",\"vd-cancel\",\"click\"]",
   "[\"on\",\"vd-cancelall\",\"click\"]",
   "[\"on\",\"vd-clear\",\"click\"]",
+  "[\"on\",\"vd-mine\",\"click\"]",
   "[\"on\",\"vd-one\",\"click\"]",
+  "[\"on\",\"vd-pause\",\"click\"]",
   "[\"on\",\"vd-resume\",\"click\"]",
   "[\"on\",\"vd-retry\",\"click\"]",
   "[\"runtime.sendMessage\",\"rc-video\",null,null]",
@@ -63,6 +63,8 @@
   "[\"storage.get\",\"crawlDelay\"]",
   "[\"storage.get\",\"rcBanRiskAck\"]",
   "[\"storage.get\",\"rcCrawlAlert\"]",
+  "[\"storage.get\",\"rcRepOpen\"]",
+  "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
@@ -241,8 +243,7 @@
   "repertoires": {
    "display": "block",
    "kinder": [
-    "Repertoire (1)",
-    "UL"
+    "DIV"
    ]
   },
   "run-check": {},
@@ -250,19 +251,37 @@
   "share-state": {},
   "share-url": {},
   "sharebar": {},
+  "start-card": {
+   "display": "none"
+  },
+  "start-connect": {},
+  "start-guest": {},
   "status": {
-   "textContent": "RookHub verbunden · 1 Repertoire",
    "className": "status loaded"
   },
+  "status-side": {
+   "textContent": "Chessable-Token ✓"
+  },
+  "status-text": {
+   "textContent": "RookHub verbunden · 1 Repertoire"
+  },
   "vd-all": {},
+  "vd-bar-fill": {},
   "vd-cancel": {},
   "vd-cancelall": {},
+  "vd-card": {},
   "vd-clear": {},
+  "vd-eta": {},
+  "vd-extra": {},
   "vd-hint": {},
+  "vd-live": {},
+  "vd-mine": {},
   "vd-one": {},
+  "vd-pause": {},
+  "vd-prog": {},
   "vd-resume": {},
   "vd-retry": {},
-  "vd-status": {},
+  "vd-title": {},
   "video-box": {
    "display": "none"
   }
@@ -418,8 +437,7 @@
   "repertoires": {
    "display": "block",
    "kinder": [
-    "Repertoar (1)",
-    "UL"
+    "DIV"
    ]
   },
   "run-check": {},
@@ -427,19 +445,37 @@
   "share-state": {},
   "share-url": {},
   "sharebar": {},
+  "start-card": {
+   "display": "none"
+  },
+  "start-connect": {},
+  "start-guest": {},
   "status": {
-   "textContent": "RookHub povezan · 1 repertoar",
    "className": "status loaded"
   },
+  "status-side": {
+   "textContent": "Chessable token ✓"
+  },
+  "status-text": {
+   "textContent": "RookHub povezan · 1 repertoar"
+  },
   "vd-all": {},
+  "vd-bar-fill": {},
   "vd-cancel": {},
   "vd-cancelall": {},
+  "vd-card": {},
   "vd-clear": {},
+  "vd-eta": {},
+  "vd-extra": {},
   "vd-hint": {},
+  "vd-live": {},
+  "vd-mine": {},
   "vd-one": {},
+  "vd-pause": {},
+  "vd-prog": {},
   "vd-resume": {},
   "vd-retry": {},
-  "vd-status": {},
+  "vd-title": {},
   "video-box": {
    "display": "none"
   }
@@ -601,21 +637,12 @@
   "open-settings": {},
   "open-welcome": {},
   "rep-empty": {
-   "display": "block",
-   "kinder": [
-    "Još nema repertoara za provjeru",
-    "RepCheck uspoređuje tvoje partije s repertoarom otvaranja na RookHubu. Ovako ga dobivaš:",
-    "UL",
-    "Još nisi povezan s RookHubom: poveži račun ili započni s anonimnim gostujućim profilom.",
-    "Stvori gostujući profil",
-    "Poveži RookHub račun ↗"
-   ]
+   "display": "none"
   },
   "repertoires": {
    "display": "none",
    "kinder": [
-    "Repertoar (1)",
-    "UL"
+    "DIV"
    ]
   },
   "run-check": {},
@@ -623,19 +650,37 @@
   "share-state": {},
   "share-url": {},
   "sharebar": {},
+  "start-card": {
+   "display": "block"
+  },
+  "start-connect": {},
+  "start-guest": {},
   "status": {
-   "textContent": "Još nije učitan nijedan repertoar",
-   "className": "status empty"
+   "className": "status muted"
+  },
+  "status-side": {
+   "textContent": "Chessable token ✓"
+  },
+  "status-text": {
+   "textContent": "Još nije postavljeno"
   },
   "vd-all": {},
+  "vd-bar-fill": {},
   "vd-cancel": {},
   "vd-cancelall": {},
+  "vd-card": {},
   "vd-clear": {},
+  "vd-eta": {},
+  "vd-extra": {},
   "vd-hint": {},
+  "vd-live": {},
+  "vd-mine": {},
   "vd-one": {},
+  "vd-pause": {},
+  "vd-prog": {},
   "vd-resume": {},
   "vd-retry": {},
-  "vd-status": {},
+  "vd-title": {},
   "video-box": {
    "display": "none"
   }

@@ -25,6 +25,8 @@ Fehlerliste „Vimeo HTTP 403", ist das die Ursache — dann Chrome benutzen.
 - Dieselben Knöpfe und der Fortschritt stehen im Popup (Abschnitt „Videos sichern"): laufendes Video mit Prozent, gesendeten
   MB, Auflösung und Restzeit, Warteschlange mit geschätzter Gesamtzeit, Fehler, **Video abbrechen**, **Alle abbrechen**,
   **Fehlgeschlagene erneut**, **Liste leeren**, **Fortsetzen**.
+- **Nur im Popup** (seit v1.88.5): die schwebende Leiste unten rechts auf den Kursseiten ist entfallen; Knöpfe „Dieses
+  Kapitel“/„Diese Lektion“ und „Ganzer Kurs“, Fortschrittskarte mit Pause/Abbrechen und Warteschlange stehen im Popup.
 - **Kein automatisches Sichern** (seit v1.88.4, Wunsch des Users 20.12.2026): der Schalter „Videos beim Anschauen automatisch
   sichern" (`rcVideoAuto`, v1.87.0–1.88.3) ist entfernt, die Leiste hört nicht mehr auf den Vimeo-Player. Grund: die beim
   Anschauen geladenen Teile lassen sich nicht wiederverwenden — die Erweiterung lädt das Video ohnehin selbst noch einmal.

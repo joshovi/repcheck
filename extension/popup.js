@@ -10,6 +10,9 @@
 // Ein Skript greift beim Laden nur auf Frueheres zu.
 
 const STATUS_EL = document.getElementById('status');
+const STATUS_TEXT = document.getElementById('status-text');
+const STATUS_SIDE = document.getElementById('status-side');
+const START_CARD = document.getElementById('start-card');
 const ERROR_EL = document.getElementById('error-hint');
 const REP_EL = document.getElementById('repertoires');
 
@@ -57,6 +60,7 @@ function repaintAll() {
   paintStatus();
   renderRepertoireList(repItems);
   paintChessableState();
+  paintStatusSide();
   for (const neu of repaintHooks) neu();
 }
 
@@ -134,6 +138,24 @@ function setRepEmpty(state) {
 
 // Zuletzt gezeigte Liste — für das Neubeschriften nach einem Sprachwechsel.
 let repItems = null;
+// Repertoire-Liste (v1.88.5, Popup-Umbau): standardmäßig eingeklappt („▸ Repertoires · N" + Hinweis „K doppelt"),
+// aufgeklappt gleiche Titel zusammengefasst (auch „Titel (2)") mit „×n", ohne Dateizahl; Zustand in rcRepOpen.
+// Nichts wird gelöscht — der Link führt zur Repertoire-Seite von RookHub.
+let repOpen = false, repBaseUrl = null;
+if (chrome.storage && chrome.storage.local) {
+  chrome.storage.local.get('rcRepOpen', (r) => { repOpen = !!(r && r.rcRepOpen); renderRepertoireList(repItems); });
+}
+function repGroups(items) {
+  const groups = new Map();
+  for (const it of items || []) {
+    const name = String((it && it.name) || '').replace(/\s*\(\d+\)\s*$/, '').trim();
+    const key = name.toLowerCase();
+    const g = groups.get(key);
+    if (g) g.count++;
+    else groups.set(key, { name, count: 1 });
+  }
+  return [...groups.values()];
+}
 
 function renderRepertoireList(items) {
   repItems = (items && items.length) ? items : null;
@@ -141,24 +163,53 @@ function renderRepertoireList(items) {
     REP_EL.style.display = 'none';
     return;
   }
-  const heading = document.createElement('div');
-  heading.className = 'heading';
-  heading.textContent = t('popup.rep.heading', { count: items.length });
-  const ul = document.createElement('ul');
-  for (const it of items) {
-    const li = document.createElement('li');
-    const name = document.createElement('span');
-    name.textContent = it.name || t('popup.rep.unnamed');
-    const count = document.createElement('span');
-    count.className = 'count';
-    if (typeof it.fileCount === 'number') {
-      count.textContent = t('popup.rep.files', { count: it.fileCount });
-    }
-    li.appendChild(name);
-    li.appendChild(count);
-    ul.appendChild(li);
+  const groups = repGroups(items);
+  const dupes = items.length - groups.length;
+  const head = document.createElement('div');
+  head.className = 'rep-head';
+  const label = document.createElement('span');
+  label.textContent = (repOpen ? '▾ ' : '▸ ') + t('popup.rep.title') + ' · ' + items.length;
+  head.appendChild(label);
+  if (dupes > 0) {
+    const pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.textContent = t('popup.rep.dupes', { count: dupes });
+    head.appendChild(pill);
   }
-  REP_EL.replaceChildren(heading, ul);
+  head.addEventListener('click', () => {
+    repOpen = !repOpen;
+    try { chrome.storage.local.set({ rcRepOpen: repOpen }); } catch (e) { /* nur für dieses Öffnen */ }
+    renderRepertoireList(repItems);
+  });
+  const teile = [head];
+  if (repOpen) {
+    const ul = document.createElement('ul');
+    for (const g of groups) {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'rep-name';
+      name.textContent = g.name || t('popup.rep.unnamed');
+      name.title = name.textContent;
+      li.appendChild(name);
+      if (g.count > 1) {
+        const count = document.createElement('span');
+        count.className = 'count';
+        count.textContent = '×' + g.count;
+        li.appendChild(count);
+      }
+      ul.appendChild(li);
+    }
+    teile.push(ul);
+    if (dupes > 0 && repBaseUrl) {
+      const a = document.createElement('a');
+      a.href = '#';
+      a.className = 'conn-hint';
+      a.textContent = t('popup.rep.merge');
+      a.addEventListener('click', (e) => { e.preventDefault(); chrome.tabs.create({ url: repBaseUrl + '/repertoire' }); });
+      teile.push(a);
+    }
+  }
+  REP_EL.replaceChildren(...teile);
   REP_EL.style.display = 'block';
 }
 
@@ -191,16 +242,45 @@ function setStatus(cls, key, params) {
 }
 function paintStatus() {
   STATUS_EL.className = statusPaint.cls;
-  STATUS_EL.textContent = t(statusPaint.key, statusPaint.params);
+  STATUS_TEXT.textContent = t(statusPaint.key, statusPaint.params);
 }
+
+// Rechte Seite der Statuszeile (v1.88.5): Gast → „Konto verbinden", verbunden → „Chessable-Token ✓" (nur wenn erfasst).
+// Ohne Konto und Gast (erster Start) zeigt das Popup stattdessen die Karte „Loslegen – ohne Konto" (#start-card).
+let statusMode = 'loading', chessableTokenDa = false;
+function paintStatusSide() {
+  STATUS_SIDE.replaceChildren();
+  if (statusMode === 'guest') {
+    const a = document.createElement('a');
+    a.href = '#';
+    a.textContent = t('popup.guest.connect');
+    a.addEventListener('click', (e) => { e.preventDefault(); if (typeof openRepConnect === 'function') openRepConnect(); });
+    STATUS_SIDE.appendChild(a);
+  } else if (statusMode === 'conn' && chessableTokenDa) {
+    STATUS_SIDE.textContent = t('popup.chessable.ok');
+  }
+  START_CARD.style.display = statusMode === 'none' ? 'block' : 'none';
+  for (const n of document.querySelectorAll('.guest-note')) n.style.display = statusMode === 'guest' ? 'block' : 'none';
+}
+function setStatusMode(mode) { statusMode = mode; paintStatusSide(); }
+
+document.getElementById('start-guest').addEventListener('click', async () => {
+  if (typeof ensureImportAccess !== 'function') return;
+  if (!(await ensureImportAccess())) return;
+  await refreshStatus();
+  if (typeof vdInit === 'function') vdInit();
+});
+document.getElementById('start-connect').addEventListener('click', () => { if (typeof openRepConnect === 'function') openRepConnect(); });
 
 async function refreshStatus() {
   const config = await readRookhubConfigFromStorage();
 
+  repBaseUrl = config && config.url ? String(config.url).replace(/\/+$/, '') : null;
   if (config && config.url && config.token) {
+    setStatusMode(config.guest ? 'guest' : 'conn');
     // Gastprofil (v1.80.0): die Statuszeile lädt zum Verbinden ein (bleibt so, Wunsch des Users); die Repertoire-Liste
     // und der Leerzustand gelten seit v1.85.0 für Gäste genauso.
-    if (config.guest) setStatus('status empty', 'popup.guest.status');
+    if (config.guest) setStatus('status guest', 'popup.guest.status');
     else setStatus('status', 'popup.rookhub.loading');
     try {
       const items = await fetchRookhubRepertoires(config);
@@ -220,9 +300,11 @@ async function refreshStatus() {
     return;
   }
 
-  setStatus('status empty', 'popup.none');
+  // Erster Start ohne Konto und ohne Gast (v1.88.5): graue Zeile + Karte „Loslegen – ohne Konto", kein Repertoire-Block.
+  setStatus('status muted', 'popup.notSetUp');
+  setStatusMode('none');
   renderRepertoireList(null);   // nach „Trennen" keine Liste des alten Kontos stehen lassen
-  setRepEmpty({ cfg: null });
+  setRepEmpty(null);
 }
 
 refreshStatus();
@@ -248,6 +330,8 @@ function refreshChessableToken() {
   if (!chrome.storage || !chrome.storage.local) return;
   chrome.storage.local.get('chessableToken', (res) => {
     const entry = res && res.chessableToken;
+    chessableTokenDa = !!(entry && entry.token);
+    paintStatusSide();
     if (!entry || !entry.token) {
       CHESSABLE_BOX.style.display = 'none';
       return;

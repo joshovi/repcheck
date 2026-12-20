@@ -110,7 +110,7 @@ test('alle Popup-Skripte laden ohne Fehler — auch wenn Rückrufe zwischen zwei
     const u = await ladePopup(storage);
     assert.deepStrictEqual(u.fehler.map((e) => String(e && e.stack || e)), [], JSON.stringify(storage));
     // Das Popup hat wirklich gezeichnet (Statuszeile, Checkboxen aus dem Speicher).
-    assert.ok(u.elemente.status.textContent, 'Statuszeile leer');
+    assert.ok(u.elemente['status-text'].textContent, 'Statuszeile leer');
     if (storage.chessableButtons) assert.strictEqual(u.elemente['cb-pool'].checked, true);
   }
 });
@@ -126,15 +126,25 @@ test('kein Name ist in zwei Popup-Skripten deklariert', () => {
   assert.ok(wo.size > 50, 'Deklarationen nicht gefunden — Muster kaputt?');
 });
 
-test('toter IndexedDB-Pfad ist weg: das Popup öffnet keine IndexedDB, ohne Verbindung steht „kein Repertoire"', async () => {
+test('toter IndexedDB-Pfad ist weg: das Popup öffnet keine IndexedDB, ohne Verbindung steht „noch nicht eingerichtet"', async () => {
   // Die IndexedDB RepertoireCheckerDB gehört dem Seiten-Origin (content.js); im Popup-Origin war sie immer leer.
   // Bis v1.68.12 öffnete refreshStatus sie trotzdem (readRookhubStore) und legte dabei eine leere DB an, der
   // Zweig „Lokal: … geladen" war unerreichbar.
   const u = await ladePopup({});
   assert.strictEqual(u.idb.geoeffnet, 0, 'Popup öffnet eine IndexedDB');
-  assert.strictEqual(u.elemente.status.textContent, u.ctx.RepCheckI18n.translate('de', 'popup.none'));
+  assert.strictEqual(u.elemente['status-text'].textContent, u.ctx.RepCheckI18n.translate('de', 'popup.notSetUp'));
+  assert.strictEqual(u.elemente['start-card'].style.display, 'block', 'erster Start: Karte „Loslegen – ohne Konto"');
   for (const datei of POPUP_SKRIPTE) assert.doesNotMatch(lies(datei), /indexedDB\.|readRookhubStore\(|'popup\.local\.loaded'/, datei);
   for (const [lang, tabelle] of Object.entries(u.ctx.RepCheckI18n.MESSAGES)) {
     assert.ok(!('popup.local.loaded' in tabelle), lang + ': popup.local.loaded ist verwaist');
   }
+});
+
+test('Repertoires (v1.88.5): gleiche Titel zusammengefasst, „Titel (2)" zählt mit, Zahl der Doppelten', () => {
+  const quelle = lies('popup.js');
+  const m = /function repGroups\(items\) \{[\s\S]*?\n\}/.exec(quelle);
+  assert.ok(m, 'repGroups nicht gefunden');
+  const repGroups = new Function(m[0] + '; return repGroups;')();
+  const g = repGroups([{ name: 'Gustafsson Part 1' }, { name: 'Gustafsson Part 1 (2)' }, { name: 'gustafsson part 1 (3)' }, { name: 'Caro-Kann' }]);
+  assert.deepStrictEqual(g.map((x) => [x.name, x.count]), [['Gustafsson Part 1', 3], ['Caro-Kann', 1]]);
 });

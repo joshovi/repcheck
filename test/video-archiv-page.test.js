@@ -167,3 +167,10 @@ test('Kein automatisches Sichern mehr (v1.88.4): Abspielen reiht nichts ein, auc
   const quelle = fs.readFileSync(path.join(EXT, 'video-archiv-page.js'), 'utf8');
   assert.ok(!/postMessage|rcVideoAuto\b.*get|createAutoGate/.test(quelle.replace(/\/\/[^\n]*/g, '')), 'kein Player-Abo, keine Einstellung');
 });
+
+test('Keine schwebende Leiste mehr (v1.88.5): die Seite zeichnet nichts, Knöpfe nur im Popup', () => {
+  const quelle = fs.readFileSync(path.join(EXT, 'video-archiv-page.js'), 'utf8').replace(/\/\/[^\n]*/g, '');
+  assert.ok(!/position:fixed/.test(quelle), 'keine fixierte Leiste');
+  assert.ok(!/body\.appendChild/.test(quelle), 'nichts an den Seitenkörper gehängt');
+  assert.ok(/'info'/.test(quelle) && /'saveOne'/.test(quelle) && /'saveAll'/.test(quelle), 'Popup-Nachrichten bleiben');
+});

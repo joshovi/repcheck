@@ -537,6 +537,16 @@ RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
   `.progressVisuals` der `a.levelBox`, Tooltip `video.savedBadge`): `GET /api/extension/videos/course?source=&courseId=`
   (RookHub ≥ 1.185.0, älter → nichts) über den Hintergrund (`action: 'course'`), je Kurs höchstens jede Minute bzw. nach
   einem fertigen Video. Chessly-Lektionslisten noch nicht (DOM der Listen nicht vermessen).
+- **v1.88.5 (Popup-Umbau, Entwurf des Users 20.12.2026)**: die schwebende Leiste auf den Kursseiten ist entfallen,
+  `video-archiv-page.js` sucht nur noch auf Zuruf des Popups (`rc-video-page` info/saveOne/saveAll) und markiert die
+  Chessable-Kursübersicht. Popup: Karte fürs laufende Video (Balken, „11 % · 176 MB · 1080p“, Restzeit, Pause/Abbrechen),
+  Live-Zeile „Warteschlange: N · gesichert: M“, „Meine Videos ↗“ (`/my-videos`, nur mit Konto). Neue Worker-Aktion
+  `pause` (behält laufendes Video samt Upload-Kennung, `stopReason: 'paused'`, weiter mit `resume`).
+  Sonst im Popup: ⚙ oben rechts, Chessable-Token nur noch als „Chessable-Token ✓“ in der Statuszeile (Kopieren in den
+  Einstellungen), Prüfen als großer Knopf, Repertoires eingeklappt (`rcRepOpen`, „K doppelt“, gleiche Titel inkl.
+  „Titel (2)“ als „×n“, Link zur RookHub-Repertoire-Seite, nichts wird gelöscht), Import-Ziel als Segment-Umschalter,
+  Erster Start ohne Konto/Gast: Karte „Loslegen – ohne Konto“ (`#start-card`, Gast-Zustimmung über `ensureImportAccess`),
+  Gast: blaue Zeile „Gastprofil · ohne Konto“ + „Konto verbinden“, Hinweis `.guest-note` in den Import-Boxen.
 - **Rechte**: neu `declarativeNetRequestWithHostAccess` (Sitzungsregel Id 9417 nur für `tabIds: [-1]` und
   vimeo.com/vimeocdn.com/akamaized.net, setzt Referer/Origin der Kursseite, nach dem Lauf entfernt). Keine neuen
   `host_permissions` (`https://*/*` deckt Vimeo), keine neuen `content_scripts.matches`.
@@ -1018,7 +1028,7 @@ extension/
 ├── chessly2-capture.js  # Content-Script (MAIN, document_start): Zugang, Kursliste, Struktur, Züge, Kommentare der Seite mitlesen
 ├── popup-chessly.js     # Popup: Chessly-Kurs holen (old.chessly.com und chessly.com), „Alle Kurse holen“ (nur chessly.com), Stopp, Mitschnitt, Hinweis
 ├── video-archiv.js     # Hintergrund: „Videos sichern“ — Warteschlange, Vimeo-HLS gebremst laden, Upload an RookHub, Referer-Regel, Fähigkeits-Abfrage (v1.87.0)
-├── video-archiv-page.js # Content-Script (isoliert) auf chessly/old.chessly/chessable: Leiste „Video sichern“/„Alle Videos“ (nur per Klick), „🎬 ✓“ auf der Chessable-Kursübersicht
+├── video-archiv-page.js # Content-Script (isoliert) auf chessly/old.chessly/chessable: sucht die Videos auf Zuruf des Popups (keine eigene Leiste mehr), „🎬 ✓“ auf der Chessable-Kursübersicht
 ├── popup-video.js      # Popup: Abschnitt „Videos sichern“ (nur bei vorhandener Fähigkeit)
 ├── popup-import.js     # Popup: RookHub-Import auf chessable.com (Kurs holen, Bannrisiko-Box, Mitschnitt, Fortschritt), pollt rc-import — Z39
 ├── popup.html / .js    # Toolbar-Button: Repertoire-Status (nur RookHub: die IndexedDB des Seiten-Origins ist im Popup leer, der tote Lese-Pfad ist seit v1.68.13 weg) + „Chessable-Token kopieren" + Sharebar + RookHub-Import (Browser) auf chessable.com [Ziel/Crawl/Mitschnitt/Live/Fortschritt, pollt chessable-activity.js per rc-import; Extension-only] + Chessable-Button-Einstellungen [chrome.storage.local `chessableButtons`, pro Button ein-/ausblendbar]. „Einstellungen"-Knopf klappt seit v1.55.0 IMMER die Popup-Einstellungen auf (`#settings-box`): RookHub-Verbindung [1-Klick-Verbinden + Rückfall „Token von Hand"] + Chessable-Buttons + Kurs-holen-Pause [`crawlDelay`, nur nach oben] + auf chess.com/lichess zusätzlich „Ordner / PGN auf der Seite…" → In-Page-Panel (openSettings)

@@ -42,7 +42,7 @@
     const now = env.now || (() => Date.now());
     let busy = false;
     let again = false;           // run() kam, während ein Lauf noch endete → danach erneut prüfen (v1.88.3)
-    let cancel = null;           // 'current' | 'all' | null
+    let cancel = null;           // 'current' | 'all' | 'pause' | null
     let lastSave = 0;
 
     async function load() {
@@ -386,6 +386,15 @@
             trim(st.done);
           } catch (e) {
             const code = e && e.code;
+            if (code === 'cancelled' && cancel === 'pause') {
+              // Pause (v1.88.5): laufendes Video samt Upload-Kennung behalten, „Fortsetzen" lädt dort weiter.
+              const latest = await load();
+              latest.current = st.current; latest.done = st.done; latest.errors = st.errors;
+              latest.running = false; latest.stopReason = 'paused';
+              await save(latest);
+              cancel = null;
+              break;
+            }
             if (code === 'cancelled') {
               if (st.current.uploadId) await rookhub('DELETE', uploadPath(st.current.uploadId)).catch(() => null);
             } else {
@@ -493,6 +502,12 @@
           if (st.current.uploadId) await rookhub('DELETE', uploadPath(st.current.uploadId)).catch(() => null);
           st.current = null; await save(st);
         }
+        return load();
+      }
+      if (a === 'pause') {   // v1.88.5: anhalten, nichts verwerfen (Fortsetzen = resume)
+        const st = await load();
+        if (st.current || st.queue.length) { st.running = false; st.stopReason = 'paused'; await save(st); }
+        if (busy && st.current) cancel = 'pause';
         return load();
       }
       if (a === 'retry') {

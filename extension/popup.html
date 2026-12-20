@@ -4,9 +4,17 @@
 <meta charset="UTF-8">
 <title>RepCheck — Opening Repertoire Deviation Checker</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; margin: 12px; min-width: 280px; color: #222; }
-  h1 { font-size: 14px; margin: 0 0 8px 0; }
-  .status { padding: 8px; border-radius: 4px; background: #f0f0f0; margin-bottom: 10px; }
+  /* Breite fest (v1.88.5): Chrome passt das Popup an den Inhalt an, Firefox' Überlaufmenü ist schmaler — 340 px passen in beide. */
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; margin: 12px; width: 340px; color: #222; }
+  h1 { font-size: 15px; margin: 0; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .gear { border: none; background: transparent; font-size: 18px; line-height: 1; padding: 0 2px; color: #57606a; cursor: pointer; }
+  .gear:hover { color: #222; }
+  .status { padding: 8px; border-radius: 4px; background: #f0f0f0; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .status .status-side { white-space: nowrap; font-size: 12px; }
+  .status a { color: inherit; text-decoration: underline; }
+  .status.muted { background: #f0f2f4; color: #57606a; }
+  .status.guest { background: #e8f0fe; color: #1a4fa0; }
   .status.loaded { background: #e8f5e9; color: #1b5e20; }
   .status.empty { background: #fff3e0; color: #e65100; }
   .status.error { background: #ffebee; color: #b71c1c; }
@@ -25,6 +33,29 @@
   .repertoires li .count { color: #7a8a9a; font-size: 11px; }
   .repertoires .heading { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #7a8a9a; margin-bottom: 4px; }
   .hint { color: #666; font-size: 11px; margin-top: 8px; }
+  button.big { width: 100%; font-size: 15px; padding: 9px 12px; margin-bottom: 10px; }
+  .rep-head { display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 13px; user-select: none; }
+  .pill { font-size: 11px; background: #fff4e5; color: #9a5b00; border-radius: 10px; padding: 1px 7px; white-space: nowrap; }
+  .repertoires li .rep-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #repertoires ul { margin-top: 6px; }
+  .start-card .start-text { font-size: 12px; color: #2c3e50; margin: 4px 0 8px 0; }
+  .start-card button { margin-bottom: 6px; }
+  .small-note { font-size: 11px; color: #8c959f; }
+  .guest-note { font-size: 11px; color: #1a4fa0; margin-bottom: 6px; }
+  .seg { display: flex; border: 1px solid #ccc; border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
+  .seg label { flex: 1; text-align: center; padding: 5px; cursor: pointer; font-size: 12px; font-weight: normal; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(input:checked) { background: #2a8c4a; color: #fff; }
+  .course-name { font-size: 12px; font-weight: 600; color: #2c3e50; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #video-box { max-height: none; overflow: visible; }
+  .vd-card { border: 1px solid #d0d7de; border-radius: 6px; padding: 8px; margin-bottom: 6px; background: #fff; }
+  .vd-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vd-bar { height: 6px; background: #eaeef2; border-radius: 3px; margin: 5px 0; overflow: hidden; }
+  .vd-bar > div { height: 6px; background: #2a8c4a; border-radius: 3px; }
+  .vd-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: #57606a; }
+  .vd-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+  .linkbtn { border: none; background: none; padding: 0; color: #1976d2; cursor: pointer; font-size: 12px; }
+  .linkbtn:hover { text-decoration: underline; }
   a { color: #1976d2; text-decoration: none; }
   a:hover { text-decoration: underline; }
   .row { display: flex; gap: 6px; margin-bottom: 6px; }
@@ -63,7 +94,10 @@
 </style>
 </head>
 <body>
-<h1>♟ RepCheck</h1>
+<div class="top">
+  <h1>♟ RepCheck</h1>
+  <button id="open-settings" class="gear" type="button" data-i18n-title="popup.settings" title="Einstellungen">⚙</button>
+</div>
 <div id="onboarding" class="repertoires" style="display:none;">
   <div class="onb-head">
     <span class="heading" data-i18n="popup.onb.heading">Erste Schritte</span>
@@ -90,51 +124,51 @@
   </div>
   <span id="share-state" style="font-size:11px;color:#7a8a9a;display:block;margin-top:4px;"></span>
 </div>
-<div id="status" class="status" data-i18n="popup.status.loading">Lade Status…</div>
+<div id="status" class="status"><span id="status-text" data-i18n="popup.status.loading">Lade Status…</span><span id="status-side" class="status-side"></span></div>
+<div id="start-card" class="repertoires start-card" style="display:none;max-height:none;">
+  <div class="heading" data-i18n="start.heading">Loslegen – ohne Konto</div>
+  <div class="start-text" data-i18n="start.text">RepCheck legt ein anonymes Gastprofil auf RookHub an. Damit gehen Prüfen, Kurs holen und Videos sichern sofort. Ein Konto kannst du später verbinden, alles zieht mit um.</div>
+  <button id="start-guest" class="primary" style="width:100%;" type="button" data-i18n="start.guest">Ohne Konto loslegen</button>
+  <button id="start-connect" class="secondary" style="width:100%;" type="button" data-i18n="start.connect">Mit RookHub-Konto verbinden</button>
+  <div class="small-note" data-i18n="start.note">Gefragt wird einmal; ohne Zustimmung wird nichts gesendet.</div>
+</div>
+<div id="guest-consent" class="ci-alert" style="display:none;"></div>
+<button id="run-check" class="primary big" data-i18n="popup.check">Prüfen</button>
 <div id="repertoires" class="repertoires" style="display:none;"></div>
 <div id="rep-empty" class="repertoires notice" style="display:none;"></div>
-<div id="guest-consent" class="ci-alert" style="display:none;"></div>
 <div id="import-note" class="status" style="display:none;"></div>
-<div class="row">
-  <button id="run-check" class="primary" data-i18n="popup.check">Prüfen</button>
-  <button id="open-settings" class="secondary" data-i18n="popup.settings">Einstellungen</button>
-</div>
-<div id="chessable-box" class="repertoires" style="display:none;">
-  <div class="heading" data-i18n="popup.chessable.heading">Chessable-Token</div>
-  <div class="row" style="margin:4px 0 0 0;align-items:center;">
-    <button id="copy-chessable" class="secondary" disabled data-i18n="popup.chessable.copy">Token kopieren</button>
-    <span id="chessable-state" style="font-size:11px;color:#7a8a9a;"></span>
-  </div>
-</div>
 <div id="chessiverse-import" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="cvImport.heading">RookHub-Import (chessiverse)</div>
-  <div id="cv-course" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
+  <div id="cv-course" class="course-name"></div>
+  <div class="guest-note" style="display:none;" data-i18n="import.guestNote">Liegt in deinem Gastprofil auf RookHub. Beim Verbinden mit einem Konto zieht alles mit um.</div>
   <div style="font-size:11px;color:#7a8a9a;margin-bottom:6px;" data-i18n="cvImport.target">Landet als Eröffnungsrepertoire in RookHub; erneutes Holen ersetzt es.</div>
   <button id="cv-fetch" class="primary" style="width:100%;margin-bottom:6px;" data-i18n="cvImport.fetch">⚡ Kurs nach RookHub holen</button>
   <div class="row" style="margin:0 0 6px 0;">
-    <button id="cv-dl-lines" class="secondary" disabled data-i18n="download.lines">⬇ Als Linien herunterladen</button>
-    <button id="cv-dl-tree" class="secondary" disabled data-i18n="download.tree">⬇ Als Baum herunterladen</button>
+    <button id="cv-dl-lines" class="secondary" disabled data-i18n="download.lines">⬇ Als Linien</button>
+    <button id="cv-dl-tree" class="secondary" disabled data-i18n="download.tree">⬇ Als Baum</button>
   </div>
   <div id="cv-status" style="font-size:11px;color:#2a8c4a;min-height:1.1em;"></div>
 </div>
 <div id="chesscom-course-import" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="ccImport.heading">RookHub-Import (chess.com-Kurs)</div>
-  <div id="cc-course" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
+  <div id="cc-course" class="course-name"></div>
+  <div class="guest-note" style="display:none;" data-i18n="import.guestNote">Liegt in deinem Gastprofil auf RookHub. Beim Verbinden mit einem Konto zieht alles mit um.</div>
   <div style="font-size:11px;color:#7a8a9a;margin-bottom:6px;" data-i18n="ccImport.target">Landet als Eröffnungsrepertoire in RookHub (eine Partie je Variante); erneutes Holen holt nur fehlende Varianten.</div>
   <div id="cc-alert" class="ci-alert" style="display:none;"></div>
   <button id="cc-crawl" class="primary" style="width:100%;margin-bottom:6px;" data-i18n="ccImport.crawl">⚡ Kurs nach RookHub holen</button>
   <div id="cc-warn" class="ci-alert" style="display:none;"></div>
   <button id="cc-importcap" class="secondary" style="width:100%;margin-bottom:6px;display:none;"></button>
   <div class="row" style="margin:0 0 6px 0;">
-    <button id="cc-dl-lines" class="secondary" disabled data-i18n="download.lines">⬇ Als Linien herunterladen</button>
-    <button id="cc-dl-tree" class="secondary" disabled data-i18n="download.tree">⬇ Als Baum herunterladen</button>
+    <button id="cc-dl-lines" class="secondary" disabled data-i18n="download.lines">⬇ Als Linien</button>
+    <button id="cc-dl-tree" class="secondary" disabled data-i18n="download.tree">⬇ Als Baum</button>
   </div>
   <div id="cc-progress" style="font-size:12px;color:#2c3e50;margin-bottom:4px;"></div>
   <div id="cc-status" style="font-size:11px;color:#2a8c4a;min-height:1.1em;"></div>
 </div>
 <div id="chessly-import" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="clImport.heading">RookHub-Import (Chessly)</div>
-  <div id="cl-course" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
+  <div id="cl-course" class="course-name"></div>
+  <div class="guest-note" style="display:none;" data-i18n="import.guestNote">Liegt in deinem Gastprofil auf RookHub. Beim Verbinden mit einem Konto zieht alles mit um.</div>
   <div style="font-size:11px;color:#7a8a9a;margin-bottom:6px;" data-i18n="clImport.target">Landet als Repertoire in RookHub (eine Partie je Linie, Musterpartien als eigenes Kapitel); erneutes Holen holt nur fehlende Lektionen.</div>
   <div id="cl-alert" class="ci-alert" style="display:none;"></div>
   <button id="cl-crawl" class="primary" style="width:100%;margin-bottom:6px;" data-i18n="clImport.crawl">⚡ Kurs nach RookHub holen</button>
@@ -142,8 +176,8 @@
   <div id="cl-warn" class="ci-alert" style="display:none;"></div>
   <button id="cl-importcap" class="secondary" style="width:100%;margin-bottom:6px;display:none;"></button>
   <div class="row" style="margin:0 0 6px 0;">
-    <button id="cl-dl-lines" class="secondary" disabled data-i18n="download.lines">⬇ Als Linien herunterladen</button>
-    <button id="cl-dl-tree" class="secondary" disabled data-i18n="download.tree">⬇ Als Baum herunterladen</button>
+    <button id="cl-dl-lines" class="secondary" disabled data-i18n="download.lines">⬇ Als Linien</button>
+    <button id="cl-dl-tree" class="secondary" disabled data-i18n="download.tree">⬇ Als Baum</button>
   </div>
   <div id="cl-progress" style="font-size:12px;color:#2c3e50;margin-bottom:4px;"></div>
   <div id="cl-status" style="font-size:11px;color:#2a8c4a;min-height:1.1em;"></div>
@@ -151,25 +185,36 @@
 <div id="video-box" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="video.heading">🎬 Videos sichern</div>
   <div id="vd-hint" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
-  <button id="vd-one" class="primary" style="width:100%;margin-bottom:6px;" data-i18n="video.saveOne">Video sichern</button>
-  <button id="vd-all" class="secondary" style="width:100%;margin-bottom:6px;" data-i18n="video.saveAll">Alle Videos des Kurses sichern</button>
-  <div id="vd-status" style="font-size:12px;color:#2c3e50;margin-bottom:6px;white-space:pre-line;"></div>
-  <div class="row" style="margin:0 0 4px 0;">
-    <button id="vd-cancel" class="secondary" data-i18n="video.cancel">Video abbrechen</button>
-    <button id="vd-cancelall" class="secondary" data-i18n="video.cancelAll">Alle abbrechen</button>
+  <div class="row" style="margin:0 0 6px 0;">
+    <button id="vd-one" class="primary" type="button" data-i18n="video.btnChapter">Dieses Kapitel</button>
+    <button id="vd-all" class="secondary" type="button" data-i18n="video.btnCourse">Ganzer Kurs</button>
   </div>
-  <div class="row" style="margin:0 0 4px 0;">
-    <button id="vd-retry" class="secondary" data-i18n="video.retry">Fehlgeschlagene erneut</button>
-    <button id="vd-clear" class="secondary" data-i18n="video.clearList">Liste leeren</button>
-    <button id="vd-resume" class="secondary" style="display:none;" data-i18n="video.resume">Fortsetzen</button>
+  <div id="vd-card" class="vd-card" style="display:none;">
+    <div id="vd-title" class="vd-title"></div>
+    <div class="vd-bar"><div id="vd-bar-fill" style="width:0%;"></div></div>
+    <div class="vd-line"><span id="vd-prog"></span><span id="vd-eta"></span></div>
+    <div class="vd-tools">
+      <button id="vd-pause" class="linkbtn" type="button" data-i18n="video.pause">Pause</button>
+      <button id="vd-cancel" class="linkbtn" type="button" data-i18n="video.abort">Abbrechen</button>
+    </div>
   </div>
+  <div class="vd-line"><span id="vd-live"></span><a href="#" id="vd-mine" style="display:none;" data-i18n="video.myVideos">Meine Videos ↗</a></div>
+  <div id="vd-extra" class="small-note" style="white-space:pre-line;margin-top:4px;"></div>
+  <div class="vd-tools">
+    <button id="vd-resume" class="linkbtn" type="button" style="display:none;" data-i18n="video.resume">Fortsetzen</button>
+    <button id="vd-cancelall" class="linkbtn" type="button" style="display:none;" data-i18n="video.cancelAll">Alle abbrechen</button>
+    <button id="vd-retry" class="linkbtn" type="button" style="display:none;" data-i18n="video.retry">Fehlgeschlagene erneut</button>
+    <button id="vd-clear" class="linkbtn" type="button" style="display:none;" data-i18n="video.clearList">Liste leeren</button>
+  </div>
+  <div class="small-note" style="margin-top:6px;" data-i18n="video.note">Lädt in Abspielgeschwindigkeit, Browser offen lassen.</div>
 </div>
 <div id="chessable-import" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="import.heading">RookHub-Import (Browser)</div>
-  <div id="ci-course" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
-  <div class="row" style="margin:0 0 6px 0;align-items:center;gap:14px;">
-    <label style="font-weight:normal;"><input type="radio" name="ci-target" value="repertoire" checked> <span data-i18n="import.target.repertoire">Repertoire</span></label>
-    <label style="font-weight:normal;"><input type="radio" name="ci-target" value="book"> <span data-i18n="import.target.book">Kurs/Buch</span></label>
+  <div id="ci-course" class="course-name"></div>
+  <div class="guest-note" style="display:none;" data-i18n="import.guestNote">Liegt in deinem Gastprofil auf RookHub. Beim Verbinden mit einem Konto zieht alles mit um.</div>
+  <div class="seg">
+    <label><input type="radio" name="ci-target" value="repertoire" checked><span data-i18n="import.target.repertoire">Repertoire</span></label>
+    <label><input type="radio" name="ci-target" value="book"><span data-i18n="import.target.book">Kurs/Buch</span></label>
   </div>
   <div id="ci-target-hint" style="font-size:11px;color:#7a8a9a;margin:-2px 0 6px 0;"></div>
   <div id="ci-alert" class="ci-alert" style="display:none;"></div>
@@ -177,8 +222,8 @@
   <div id="ci-warn" class="ci-alert" style="display:none;"></div>
   <button id="ci-importcap" class="secondary" style="width:100%;margin-bottom:6px;display:none;" data-i18n="import.capturedPlain">Mitschnitt importieren</button>
   <div class="row" style="margin:0 0 6px 0;">
-    <button id="ci-dl-lines" class="secondary" disabled data-i18n="download.lines">⬇ Als Linien herunterladen</button>
-    <button id="ci-dl-tree" class="secondary" disabled data-i18n="download.tree">⬇ Als Baum herunterladen</button>
+    <button id="ci-dl-lines" class="secondary" disabled data-i18n="download.lines">⬇ Als Linien</button>
+    <button id="ci-dl-tree" class="secondary" disabled data-i18n="download.tree">⬇ Als Baum</button>
   </div>
   <div id="ci-progress" style="font-size:12px;color:#2c3e50;margin-bottom:4px;"></div>
   <div id="ci-status" style="font-size:11px;color:#2a8c4a;min-height:1.1em;"></div>
@@ -202,6 +247,13 @@
     <a id="conn-tokens" href="#" target="_blank" rel="noopener" class="conn-hint" data-i18n="popup.conn.tokens">Tokens in RookHub verwalten ↗</a>
   </details>
   </details>
+</div>
+<div id="chessable-box" class="repertoires" style="display:none;">
+  <div class="heading" data-i18n="popup.chessable.heading">Chessable-Token</div>
+  <div class="row" style="margin:4px 0 0 0;align-items:center;">
+    <button id="copy-chessable" class="secondary" disabled data-i18n="popup.chessable.copy">Token kopieren</button>
+    <span id="chessable-state" style="font-size:11px;color:#7a8a9a;"></span>
+  </div>
 </div>
 <div id="check-settings" class="repertoires">
   <div class="heading" data-i18n="settings.check.heading">Repertoire-Prüfung</div>
