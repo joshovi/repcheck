@@ -483,6 +483,36 @@ verbanden, die Prüfung fand nichts (✗ für 3 s), nach ~5 min waren sie weg.
 - Tests: `test/leerzustand.test.js` (Einstellung, useForExtension in allen Wegen, Gast-Fallback, Leerzustand Popup + Karte,
   PUT, Worker), `test/check-feedback.test.js`, `test/rookhub-client.test.js`; Goldens welten/popup neu geschrieben.
 
+## Videos sichern (v1.87.0, braucht RookHub ≥ 1.178.0)
+
+Wunsch 20.12.2026: Kursvideos von chessly.com (2.0 + old.chessly.com) und chessable.com über den Browser (Vimeo-HLS) an
+RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
+
+- **Dateien**: Hintergrund `video-archiv.js` (Chrome: `importScripts` in background.js; Firefox: `background.scripts`,
+  vor background.js), Leiste `video-archiv-page.js` (eigener `content_scripts`-Eintrag NACH den übrigen Welten von
+  chessly/old.chessly/chessable, nutzt deren `RepCheckI18n`/`RepCheckActivity`), Popup `popup-video.js` + `#video-box`,
+  reine Helfer `lib/vimeo-hls.js`, `lib/video-pacing.js` (Bremse 1:1 zur Spielzeit, 15 s Vorlauf), `lib/video-queue.js`,
+  `lib/video-sources.js`, `lib/video-status.js`. Tests `test/video-archiv.test.js`, `test/video-archiv-page.test.js`.
+- **Nur mit Fähigkeit**: Leiste, Popup-Abschnitt und Automatik nur, wenn `{type:'rc-video', action:'available'}` `true`
+  liefert — echter Token in `rookhubConfig` (kein Gast) UND `POST /api/extension/videos/known` mit leerer Liste antwortet
+  2xx. 404/405 (RookHub zu alt), 503 `videos_not_configured`, 401 → aus (30 min gemerkt), Netz → aus (2 min), ja → 6 h;
+  Speicher `rcVideoAvailable` = `{ who: url|Token-Ende, available, reason, until }`. Die Leiste fragt neu bei Änderung
+  von `rookhubConfig`. Kein Versions-Endpunkt nötig, RookHub bleibt unverändert.
+- **Schon auf RookHub → sofort übernehmen** (Wunsch 20.12.: wie bei Repertoires): vor dem Download `GET videos/lookup`;
+  `mine` → überspringen, `available` → erstes Teil der Video-Spur laden, SHA-256 → `POST videos/claim` (Metadaten wie beim
+  Upload + `proof { firstSegmentSha256, firstSegmentBytes, durationSec }`), sonst/bei jedem Fehler normaler Download. Serverseite
+  baut RookHub (Auftrag `~/claude/chessiverse-mitschnitt/AUFTRAG-VIDEO-TEILEN.md`); ohne den Endpunkt 404 → normaler Weg.
+- **Automatik ist Opt-in**: `rcVideoAuto` — nur ein gespeichertes `true` schaltet ein (`autoEnabled`), fehlt = aus.
+  Store-Nutzer sollen nicht ungefragt Videos laden. Die Knöpfe „Video sichern"/„Alle Videos des Kurses sichern" bleiben.
+- **Rechte**: neu `declarativeNetRequestWithHostAccess` (Sitzungsregel Id 9417 nur für `tabIds: [-1]` und
+  vimeo.com/vimeocdn.com/akamaized.net, setzt Referer/Origin der Kursseite, nach dem Lauf entfernt). Keine neuen
+  `host_permissions` (`https://*/*` deckt Vimeo), keine neuen `content_scripts.matches`.
+- **Store-Checkliste bei diesem Feature** (bei jeder Änderung daran durchgehen): PRIVACY.md + docs/privacy.md (Abschnitt
+  „Videos sichern", Speicher-Zeile, Rechte-Liste, „Weitere Server … außer Vimeo"), STORE-LISTING.md (Feature-Zeile und
+  „Permission justifications" — die Texte im CWS-Dashboard unter „Privacy practices" von Hand einsetzen, bei AMO in die
+  Review-Notizen), `test/privacy-policy.test.js` grün. Das neue Recht löst in Chrome beim Update KEINE Warnung aus
+  (`…WithHostAccess` hat keinen eigenen Warntext), aber ein gründlicheres Review.
+
 ## Einführung für neue Nutzer (v1.59.0, Extension-only)
 
 - **Willkommensseite** `welcome.html` + `welcome.js` (in der Extension, kein Netzabruf): `background.js` öffnet sie bei `runtime.onInstalled` mit `reason: 'install'` genau einmal; danach erreichbar über Popup → „Einstellungen" → „Einführung öffnen" (auch aus der Checkliste). Bis v1.80.x drei Schritte (seit v1.81.0 nur noch 2 und 3, Verbinden optional am Ende — s. „Verbinden optional"), jeder mit Aktion: (1) verbinden — dieselbe Ein-Klick-Verbindung (`rookhub-pair`) wie im Popup, Zustand live über `storage.onChanged`; (2) was RepCheck wo tut — chess.com/lichess (Prüfung, 💾 und Knopf je Partiezeile, Kopfdaten auf lichess-Übertragungen), chessable.com, chess.com-Kurse (Kurs holen + Mitschnitt), chessiverse.com (Kurs holen), RookHub; seit v1.77.1 mit den Kursquellen von v1.76.0/v1.77.0; (3) Chessable-Buttons ankreuzen — derselbe Speicher `chessableButtons`. `#usage`/`#buttons` springen direkt zum Abschnitt.
@@ -923,7 +953,7 @@ Fallback bleibt die Textsuche; der Line-Reset-Listener (`NEXT_LABEL_RE`) erkennt
 
 ```
 extension/
-├── manifest.json       # MV3, host_permissions: https://*/*, content_scripts auf chess.com + lichess.org + chessable.com (chessable hat ZWEI: token=isoliert, fen=world:MAIN); permissions: scripting/activeTab/storage
+├── manifest.json       # MV3, host_permissions: https://*/*, content_scripts auf chess.com + lichess.org + chessable.com (chessable hat ZWEI: token=isoliert, fen=world:MAIN); permissions: scripting/activeTab/storage/declarativeNetRequestWithHostAccess (letzteres nur für „Videos sichern")
 ├── content.js          # Hauptlogik chess.com/lichess: Zustand, Sprache, Zugliste, Prüfung, Popup-Einstiege, Navigation (Verdrahtung der Teil-Dateien)
 ├── content/            # Teil-Dateien von content.js (Z37): store.js (IndexedDB + rookhubConfig), rookhub-api.js (Worker-Proxy + Endpunkte), game-meta.js (Kopfdaten/Züge von chess.com/lichess), styles.js (Stylesheet), overview.js (Knopf je Partiezeile), local-repertoire.js (lokaler Modus), panel.js (Seiten-Panel), floating.js (♟ 🔎 📋 💾)
 ├── lib/site-adapters.js # Site-Adapter chess.com/lichess → `self.RepCheckSiteAdapters` (Z37)
@@ -952,6 +982,9 @@ extension/
 ├── chessly2-activity.js # Content-Script (isoliert) auf chessly.com (2.0, Abo): „Kurs holen“/„Alle Kurse holen“/Mitschnitt → RookHub (v1.81.0)
 ├── chessly2-capture.js  # Content-Script (MAIN, document_start): Zugang, Kursliste, Struktur, Züge, Kommentare der Seite mitlesen
 ├── popup-chessly.js     # Popup: Chessly-Kurs holen (old.chessly.com und chessly.com), „Alle Kurse holen“ (nur chessly.com), Stopp, Mitschnitt, Hinweis
+├── video-archiv.js     # Hintergrund: „Videos sichern“ — Warteschlange, Vimeo-HLS gebremst laden, Upload an RookHub, Referer-Regel, Fähigkeits-Abfrage (v1.87.0)
+├── video-archiv-page.js # Content-Script (isoliert) auf chessly/old.chessly/chessable: Leiste „Video sichern“/„Alle Videos“, Automatik (Opt-in)
+├── popup-video.js      # Popup: Abschnitt „Videos sichern“ (nur bei vorhandener Fähigkeit)
 ├── popup-import.js     # Popup: RookHub-Import auf chessable.com (Kurs holen, Bannrisiko-Box, Mitschnitt, Fortschritt), pollt rc-import — Z39
 ├── popup.html / .js    # Toolbar-Button: Repertoire-Status (nur RookHub: die IndexedDB des Seiten-Origins ist im Popup leer, der tote Lese-Pfad ist seit v1.68.13 weg) + „Chessable-Token kopieren" + Sharebar + RookHub-Import (Browser) auf chessable.com [Ziel/Crawl/Mitschnitt/Live/Fortschritt, pollt chessable-activity.js per rc-import; Extension-only] + Chessable-Button-Einstellungen [chrome.storage.local `chessableButtons`, pro Button ein-/ausblendbar]. „Einstellungen"-Knopf klappt seit v1.55.0 IMMER die Popup-Einstellungen auf (`#settings-box`): RookHub-Verbindung [1-Klick-Verbinden + Rückfall „Token von Hand"] + Chessable-Buttons + Kurs-holen-Pause [`crawlDelay`, nur nach oben] + auf chess.com/lichess zusätzlich „Ordner / PGN auf der Seite…" → In-Page-Panel (openSettings)
 ├── icons/              # 16/48/128 PNG

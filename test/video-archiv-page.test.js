@@ -1,0 +1,134 @@
+'use strict';
+
+// Leiste „Videos sichern" (video-archiv-page.js, v1.87.0) in einer vm: auf einer chessly.com-Lektionsseite
+// (Nicht-Eröffnungskurs) holt „Video sichern" Kurs, Kapitel, Lektionsliste und Lektion (nur GET, mit Cookie) und reiht
+// genau dieses Video mit Metadaten beim Hintergrund ein; „Alle" nimmt alle VIDEO-Lektionen des Kurses.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const EXT = path.join(__dirname, '..', 'extension');
+const C = 'fd553528-dcac-4f4f-a735-774502af7612', K1 = '0cb79bd9-5f1b-45bc-87fb-b294f063f5ca', K2 = '1cb79bd9-5f1b-45bc-87fb-b294f063f5ca';
+const L1 = 'e414ad63-97d1-4ca0-bb34-507408d1dec0', L2 = 'f414ad63-97d1-4ca0-bb34-507408d1dec0', L3 = 'a414ad63-97d1-4ca0-bb34-507408d1dec0';
+const API = 'https://cag.chessly.com/beta';
+const ANTWORT = {
+  ['/legacy/courses/' + C]: { id: C, name: 'Tactics Masterclass' },
+  ['/legacy/courses/' + C + '/chapters']: [{ id: K1, name: 'Chapter 1: Forks' }, { id: K2, name: 'Chapter 2: Pins' }],
+  ['/legacy/courses/chapters/' + K1 + '/lessons']: [{ id: L1, name: 'Introduction to Forks', type: 'VIDEO' }, { id: 'x', name: 'Study 1', type: 'STUDY' }],
+  ['/legacy/courses/chapters/' + K2 + '/lessons']: [{ id: L2, name: 'Pins 1', type: 'VIDEO' }, { id: L3, name: 'Pins 2', type: 'VIDEO' }],
+  ['/legacy/courses/lessons/' + L1]: { id: L1, type: 'VIDEO', videoVimeoId: '879509094', videoDurationSec: 611 },
+  ['/legacy/courses/lessons/' + L2]: { id: L2, type: 'VIDEO', videoVimeoId: '879509095', videoDurationSec: 300 },
+  ['/legacy/courses/lessons/' + L3]: { id: L3, type: 'VIDEO', videoVimeoId: '879509096', videoDurationSec: 200 },
+};
+
+function welt(pathname, opts) {
+  const o = opts || {};
+  const abrufe = [], nachrichten = [], fensterHorcher = [];
+  let onMsg = null;
+  const el = () => ({ style: {}, append() {}, replaceChildren() {}, addEventListener() {}, remove() {}, getAttribute: () => null });
+  const ctx = {
+    console, setTimeout: (fn) => setImmediate(fn), setInterval: () => 0, navigator: { languages: ['de'] },
+    location: { hostname: 'chessly.com', pathname, href: 'https://chessly.com' + pathname },
+    document: { getElementById: () => null, createElement: el, body: { appendChild() {} }, querySelectorAll: () => [], title: 'Chessly' },
+    fetch: async (url, init) => {
+      abrufe.push({ url, method: init.method, credentials: init.credentials });
+      const body = ANTWORT[url.slice(API.length)];
+      return { ok: !!body, status: body ? 200 : 404, text: async () => JSON.stringify(body || {}) };
+    },
+    chrome: {
+      runtime: {
+        lastError: null,
+        sendMessage: (msg, cb) => {
+          if (msg.action === 'available') { cb({ available: o.available !== false, reason: o.available === false ? 'too_old' : 'ok' }); return; }
+          nachrichten.push(msg); cb({ added: msg.items.length, known: 0, already: 0 });
+        },
+        onMessage: { addListener: (fn) => { onMsg = fn; } },
+      },
+      storage: { local: { get: (k, cb) => cb(Object.assign({}, o.store || {})) }, onChanged: { addListener() {} } },
+    },
+  };
+  ctx.addEventListener = (typ, fn) => { if (typ === 'message') fensterHorcher.push(fn); };
+  ctx.window = ctx; ctx.self = ctx;
+  vm.createContext(ctx);
+  for (const f of ['lib/i18n.js', 'lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'video-archiv-page.js']) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
+  const vimeo = (data, origin) => fensterHorcher.forEach((fn) => fn({ origin: origin || 'https://player.vimeo.com', data, source: null }));
+  return { abrufe, nachrichten, vimeo, frage: (action) => new Promise((r) => onMsg({ type: 'rc-video-page', action }, {}, r)) };
+}
+
+async function ruhe() { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); }
+
+async function warten(w, n) { for (let i = 0; i < 400 && w.nachrichten.length < n; i++) await new Promise((r) => setImmediate(r)); }
+
+test('Lektion: genau dieses Video mit Kurs/Kapitel/Lektion einreihen', async () => {
+  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1);
+  await ruhe();
+  const info = await w.frage('info');
+  assert.strictEqual(info.onCourse, true);
+  assert.strictEqual(info.single, true);
+  await w.frage('saveOne');
+  await warten(w, 1);
+  assert.strictEqual(w.nachrichten.length, 1);
+  const m = w.nachrichten[0];
+  assert.strictEqual(m.type, 'rc-video');
+  assert.strictEqual(m.action, 'enqueue');
+  assert.strictEqual(m.referer, 'https://chessly.com/');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(m.items)), [{ source: 'chessly', courseId: C, courseTitle: 'Tactics Masterclass', chapterId: K1, chapterTitle: 'Chapter 1: Forks',
+    chapterNo: 1, lessonId: L1, lessonTitle: 'Introduction to Forks', lessonNo: 1, title: 'Introduction to Forks', vimeoId: '879509094', durationSec: 611 }]);
+  assert.ok(w.abrufe.every((a) => a.method === 'GET' && a.credentials === 'include' && a.url.startsWith(API + '/legacy/')));
+  assert.ok(!w.abrufe.some((a) => a.url.includes(K2)), 'nur das Kapitel der Lektion');
+});
+
+test('Kurs: alle VIDEO-Lektionen aller Kapitel', async () => {
+  const w = welt('/non-opening-courses/' + C);
+  await ruhe();
+  const info = await w.frage('info');
+  assert.strictEqual(info.single, false);
+  await w.frage('saveAll');
+  await warten(w, 1);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.nachrichten[0].items.map((i) => [i.vimeoId, i.chapterNo, i.lessonNo]))), [['879509094', 1, 1], ['879509095', 2, 1], ['879509096', 2, 2]]);
+});
+
+test('Automatisch (eingeschaltet): beim Abspielen einmal einreihen (auto), fremde Absender zählen nicht', async () => {
+  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1, { store: { rcVideoAuto: true } });
+  await ruhe();
+  w.vimeo('{"event":"play"}', 'https://evil.example');
+  w.vimeo({ event: 'ready' });
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(w.nachrichten.length, 0, 'ready oder fremder Absender löst nichts aus');
+  w.vimeo('{"event":"play","data":{"seconds":0}}');
+  await warten(w, 1);
+  w.vimeo('{"event":"playProgress","data":{"seconds":3}}');
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  assert.strictEqual(w.nachrichten.length, 1, 'je Lektion nur einmal');
+  assert.strictEqual(w.nachrichten[0].auto, true);
+  assert.strictEqual(w.nachrichten[0].items[0].vimeoId, '879509094');
+});
+
+test('Keine Kursseite: keine Leiste, nichts zu tun', async () => {
+  const w = welt('/home');
+  const info = await w.frage('info');
+  assert.strictEqual(info.onCourse, false);
+});
+
+test('Automatisch ist Standard AUS: Abspielen ohne gespeichertes rcVideoAuto reiht nichts ein', async () => {
+  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1);
+  await ruhe();
+  w.vimeo('{"event":"play","data":{"seconds":0}}');
+  await ruhe();
+  assert.strictEqual(w.nachrichten.length, 0);
+});
+
+test('RookHub ohne Video-Endpunkte: keine Leiste, Knöpfe und Automatik tun nichts', async () => {
+  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1, { available: false, store: { rcVideoAuto: true } });
+  await ruhe();
+  const info = await w.frage('info');
+  assert.strictEqual(info.available, false);
+  await w.frage('saveOne');
+  w.vimeo('{"event":"play","data":{"seconds":0}}');
+  await ruhe();
+  assert.strictEqual(w.nachrichten.length, 0);
+  assert.strictEqual(w.abrufe.length, 0, 'nicht einmal Chessly gefragt');
+});

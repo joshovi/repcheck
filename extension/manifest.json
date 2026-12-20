@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RepCheck — Opening Repertoire Checker",
-  "version": "1.86.0",
+  "version": "1.87.0",
   "description": "Repertoire-Check für chess.com & lichess (PGN/RookHub); Chessable-Tools; Kurse von Chessable, chess.com, chessiverse, Chessly holen.",
   "homepage_url": "https://github.com/kahalm/repcheck",
   "icons": {
@@ -179,18 +179,39 @@
       ],
       "run_at": "document_start",
       "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://chessly.com/*",
+        "https://www.chessly.com/*",
+        "https://old.chessly.com/*",
+        "https://www.chessable.com/*",
+        "https://chessable.com/*"
+      ],
+      "js": [
+        "lib/video-sources.js",
+        "lib/video-status.js",
+        "lib/video-queue.js",
+        "video-archiv-page.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "background": {
     "service_worker": "background.js",
     "scripts": [
+      "lib/vimeo-hls.js",
+      "lib/video-pacing.js",
+      "lib/video-queue.js",
+      "video-archiv.js",
       "background.js"
     ]
   },
   "permissions": [
     "scripting",
     "activeTab",
-    "storage"
+    "storage",
+    "declarativeNetRequestWithHostAccess"
   ],
   "action": {
     "default_popup": "popup.html",

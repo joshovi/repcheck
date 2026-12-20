@@ -148,6 +148,24 @@
   <div id="cl-progress" style="font-size:12px;color:#2c3e50;margin-bottom:4px;"></div>
   <div id="cl-status" style="font-size:11px;color:#2a8c4a;min-height:1.1em;"></div>
 </div>
+<div id="video-box" class="repertoires" style="display:none;">
+  <div class="heading" data-i18n="video.heading">🎬 Videos sichern</div>
+  <div id="vd-hint" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
+  <button id="vd-one" class="primary" style="width:100%;margin-bottom:6px;" data-i18n="video.saveOne">Video sichern</button>
+  <button id="vd-all" class="secondary" style="width:100%;margin-bottom:6px;" data-i18n="video.saveAll">Alle Videos des Kurses sichern</button>
+  <label style="display:block;font-weight:normal;font-size:12px;margin-bottom:6px;"><input type="checkbox" id="vd-auto"> <span data-i18n="video.auto">Videos beim Anschauen automatisch sichern</span></label>
+  <div style="font-size:11px;color:#7a8a9a;margin:-2px 0 6px 0;" data-i18n="video.autoHint">Standardmäßig aus: ohne den Haken lädt RepCheck ein Video nur nach einem Klick. Geladen wird in Abspielgeschwindigkeit, das Video geht an dein RookHub.</div>
+  <div id="vd-status" style="font-size:12px;color:#2c3e50;margin-bottom:6px;white-space:pre-line;"></div>
+  <div class="row" style="margin:0 0 4px 0;">
+    <button id="vd-cancel" class="secondary" data-i18n="video.cancel">Video abbrechen</button>
+    <button id="vd-cancelall" class="secondary" data-i18n="video.cancelAll">Alle abbrechen</button>
+  </div>
+  <div class="row" style="margin:0 0 4px 0;">
+    <button id="vd-retry" class="secondary" data-i18n="video.retry">Fehlgeschlagene erneut</button>
+    <button id="vd-clear" class="secondary" data-i18n="video.clearList">Liste leeren</button>
+    <button id="vd-resume" class="secondary" style="display:none;" data-i18n="video.resume">Fortsetzen</button>
+  </div>
+</div>
 <div id="chessable-import" class="repertoires" style="display:none;">
   <div class="heading" data-i18n="import.heading">RookHub-Import (Browser)</div>
   <div id="ci-course" style="font-size:11px;color:#7a8a9a;margin-bottom:6px;"></div>
@@ -251,5 +269,7 @@
 <script src="popup-chessiverse.js"></script>
 <script src="popup-chesscom-course.js"></script>
 <script src="popup-chessly.js"></script>
+<script src="lib/video-status.js"></script>
+<script src="popup-video.js"></script>
 </body>
 </html>

@@ -1,11 +1,12 @@
 # Privacy Policy — RepCheck — Opening Repertoire Deviation Checker
 
-**Stand**: 2026-12-20 · **Geprüft gegen Version der Erweiterung**: 1.86.0
+**Stand**: 2026-12-20 · **Geprüft gegen Version der Erweiterung**: 1.87.0
 
 ## Kurz gesagt
 - Die Erweiterung läuft auf chess.com, lichess.org, chessable.com, chessiverse.com, chessly.com und old.chessly.com. **Ohne RookHub-Verbindung** vergleicht sie auf chess.com/lichess rein lokal (Repertoire aus einem PGN-Ordner oder eingefügtem Text) und sendet nichts an RookHub. Ausnahmen gibt es nur nach deiner ausdrücklichen Zustimmung: trainierte Chessable-Linien (Abschnitt „Ohne Verbindung: trainierte Chessable-Linien") und — seit Version 1.80.0 — ein anonymes Gastprofil (Abschnitt „Ohne Verbindung: Gastprofil"). Mit einem Gastprofil arbeitet die Erweiterung seit Version 1.85.0 wie mit einer Verbindung: Kurs holen, Repertoire-Prüfung, Partien speichern und teilen, Trainingszeit — die Daten gehen dann an die Instanz des Gastprofils.
 - **Mit RookHub-Verbindung** schickt sie Daten an die verbundene Instanz: auf chess.com/lichess die Züge der geprüften Partie und die Ids der Partien in einer Partienliste, auf chessable.com die Kursinhalte, die du trainierst oder holst, dazu Trainingszeit und Trainingsergebnisse, auf chessiverse.com, in den Kursen von chess.com, auf chessly.com und auf old.chessly.com nach deinem Klick den Inhalt des geöffneten Kurses (auf chessly.com auf Wunsch aller Kurse deines Abos). Die Liste steht unten.
 - **Die voreingestellte Instanz `https://rookhub.oberschmid.homes` betreibt der Autor der Erweiterung.** Die Ein-Klick-Verbindung ist mit dieser Adresse vorbelegt. Verbindest du dich dort, sieht der Autor als Betreiber alle Daten, die die Erweiterung dorthin schickt. Trägst du eine eigene Instanz ein, gehen die Daten nur dorthin.
+- **Videos sichern** (seit 1.87.0): nur mit verbundenem Konto und nur, wenn deine Instanz das Video-Archiv anbietet. Nach deinem Klick (automatisch nur mit eingeschaltetem Haken, Standard aus) lädt die Erweiterung Kursvideos von Vimeo in Abspielgeschwindigkeit und schickt sie an deine Instanz (Abschnitt „Videos sichern").
 - Keine Telemetrie, kein Analytics, kein Crash-Reporting, keine Werbung, keine Tracker. Seit Version 1.86.0 gibt es eine **anonyme Installations-Kennung** und eine **Abschiedsseite** nach dem Deinstallieren (Abschnitt „Anonyme Installations-Kennung und Abschiedsseite") — die Kennung geht nur an RookHub, wenn du verbindest oder einem Gastprofil zustimmst.
 
 ## Ohne Verbindung: trainierte Chessable-Linien (opt-in)
@@ -111,7 +112,24 @@ Die Erweiterung öffnet einen Tab der eingetragenen Instanz (vorbelegt: `https:/
 - **chessly.com, Nicht-Eröffnungskurse** (Taktik, Mittelspiel, Endspiel unter `/non-opening-courses/…`, seit 1.82.0) — dasselbe Skript liest auch die Antworten mit, die die Seite dort von `cag.chessly.com/beta/legacy/…` lädt (Kursliste, Kurs, Kapitel, Lektionslisten, geöffnete Lektionen). Nach deinem Klick ruft die Erweiterung — nach derselben Zugangsprüfung, mit denselben Pausen, Rückfragen und Abbruchregeln — die Kapitel (`/legacy/courses/{kurs}/chapters`), je Kapitel die Lektionsliste (`/legacy/courses/chapters/{kapitel}/lessons`), notfalls den Kurs (`/legacy/courses/{kurs}`, Name und Schlagwörter) und jede Study-, Drill- und Quiz-Lektion ab, die noch nicht in RookHub liegt (`/legacy/courses/lessons/{lektion}`; Videos nie). „Alle Kurse" nimmt die Kursliste `/legacy/courses` dazu. Nur GET, kein Fortschritt, kein Lösen, keine Klicks. Gesendet wird an RookHub derselbe Aufruf `POST /api/extension/course-import` mit dem Kurs als PGN, gekennzeichnet als Kurs (`target: "course"`) — RookHub legt daraus einen Kurs statt eines Repertoires an.
 - **Der Chessable-Token** geht nur an chessable.com selbst (als Anmeldung bei den Abrufen oben), nie an RookHub oder sonst wohin. Der Knopf „Chessable-Token kopieren" legt ihn in die Zwischenablage, zur Nutzung in piratechess (https://github.com/kahalm/piratechess).
 
-Weitere Server kontaktiert die Erweiterung nicht. Der Discord-Link im Hinweis nach einer unerwarteten Chessable-Antwort öffnet nur auf Klick eine Seite.
+Weitere Server kontaktiert die Erweiterung nicht — außer Vimeo beim „Videos sichern" (Abschnitt unten), und das nur nach deinem Klick bzw. mit eingeschaltetem Automatik-Haken. Der Discord-Link im Hinweis nach einer unerwarteten Chessable-Antwort öffnet nur auf Klick eine Seite.
+
+## Videos sichern (seit 1.87.0, nur mit verbundenem RookHub-Konto)
+
+Die Funktion erscheint nur, wenn du mit einer RookHub-Instanz verbunden bist (echter Token, kein Gastprofil) und diese Instanz das Video-Archiv anbietet. Das fragt die Erweiterung einmal bei der Instanz nach (`POST /api/extension/videos/known` mit leerer Liste, ohne Daten über dich oder deine Kurse) und merkt sich die Antwort einige Stunden. Ohne Verbindung oder bei einer Instanz ohne Video-Archiv lädt sie keine Videos und zeigt nichts davon an.
+
+Auf chessly.com, old.chessly.com und chessable.com zeigt dann eine kleine Leiste „Video sichern" und „Alle Videos des Kurses sichern" (dieselben Knöpfe im Popup). Nach deinem Klick liest die Erweiterung die Kursstruktur und die Vimeo-Kennungen über dieselben lesenden Abrufe, die die Seite selbst macht (Chessly: nur GET mit dem Cookie der Seite; Chessable: über den gedrosselten Abrufweg von „Kurs holen"), lädt das Video im Hintergrund von Vimeo (`player.vimeo.com`, `vimeocdn.com`, `akamaized.net`; gebremst auf Abspielgeschwindigkeit, immer nur ein Video gleichzeitig, beste Qualität bis 1080p samt Untertiteln) und schickt es an deine verbundene RookHub-Instanz — sonst nirgendwohin:
+
+| Wann | Was | Endpunkt |
+|---|---|---|
+| Vor dem Einreihen | Quelle und Vimeo-Kennungen — RookHub antwortet, welche Videos dein Konto schon hat | `POST /api/extension/videos/known` |
+| Vor dem Laden eines Videos | Quelle und Vimeo-Kennung — RookHub antwortet, ob das Video dort schon liegt (bei dir oder, ohne Angabe von wem, bei jemand anderem) | `GET /api/extension/videos/lookup` |
+| Liegt es schon dort | Nachweis, dass du selbst Zugriff hast: SHA-256-Prüfsumme und Länge des ersten Teils der Videospur (den die Erweiterung dafür als einziges von Vimeo lädt) und die Dauer, dazu dieselben Kurs-/Kapitel-/Lektionsangaben wie beim Upload — RookHub verknüpft das vorhandene Video mit deinem Konto, ohne Download und Upload | `POST /api/extension/videos/claim` |
+| Je Video | Quelle, Vimeo-Kennung, Titel, Kurs/Kapitel/Lektion (Kennung, Name, Nummer), Dauer, Auflösung, bei Chessable die Varianten-Zeiten im Kapitelvideo; danach die Video- und Tonspur in Stücken (höchstens 8 MiB) und die Untertitel (VTT); zum Schluss „fertig" und Statusabfragen bzw. Verwerfen bei Abbruch | `POST /api/extension/videos/uploads`, `GET /api/extension/videos/uploads/{uploadId}`, `PUT /api/extension/videos/uploads/{uploadId}/tracks/{video|audio}`, `PUT /api/extension/videos/uploads/{uploadId}/subtitles`, `POST /api/extension/videos/uploads/{uploadId}/complete`, `DELETE /api/extension/videos/uploads/{uploadId}` |
+
+**„Videos beim Anschauen automatisch sichern"** (`rcVideoAuto`) ist **standardmäßig aus**. Nur wenn du den Haken im Popup setzt, reiht die Leiste das Video einer geöffneten Lektion bzw. eines Kapitels von selbst ein, sobald der eingebettete Vimeo-Player meldet, dass es abgespielt wird (Rückfall: Lektion mit Video 20 s geöffnet). Dafür abonniert sie per `postMessage` die Abspiel-Ereignisse des Players; sie liest nur, ob abgespielt wird, nichts sonst.
+
+Damit Vimeo die Videos ausliefert, setzt die Erweiterung nur während eines Laufs eine Sitzungsregel (`declarativeNetRequestWithHostAccess`), die ausschließlich bei ihren eigenen Anfragen (ohne Tab) an vimeo.com, vimeocdn.com und akamaized.net den Referer bzw. Origin der Kursseite setzt; normale Seitenaufrufe in deinen Tabs bleiben unberührt, nach dem Lauf wird die Regel entfernt.
 
 ## Was wird lokal gespeichert?
 
@@ -134,6 +152,7 @@ Die Werte in `chrome.storage.local` gehören der Erweiterung; Webseiten können 
 | **chess.com-Kurse: Antworten der Kursseite, Anmeldetoken** | nur im Arbeitsspeicher des Tabs (mitgeschnittene Antworten bis zum Neuladen); das Token wird bei jedem Abruf frisch aus dem `localStorage` der Seite gelesen, nicht gespeichert | „⚡ Kurs nach RookHub holen", „Mitgeschnittene Varianten importieren" (s. o.) |
 | **chessly.com: Antworten der Seite** | nur im Arbeitsspeicher des Tabs (mitgeschnittener Zugang, Kursliste, Kursstruktur, Züge und Kommentare, bei Nicht-Eröffnungskursen Kapitel, Lektionslisten und Lektionen, bis zum Neuladen) | „⚡ Kurs nach RookHub holen", „⚡ Alle Kurse nach RookHub holen", „Mitgeschnittene Studies importieren" (s. o.) |
 | **old.chessly.com: Antworten der Seite** | nur im Arbeitsspeicher des Tabs (mitgeschnittene Lizenzen, Kursstruktur und Lektionen bis zum Neuladen) | „⚡ Kurs nach RookHub holen", „Mitgeschnittene Lektionen importieren" (s. o.) |
+| **Videos sichern** | `chrome.storage.local` (`rcVideoArchiv`: Warteschlange, laufendes Video mit Upload-Kennung und Größe der geladenen Teile zum Fortsetzen, zuletzt gesicherte und fehlgeschlagene Videos; `rcVideoAuto`: Automatik-Haken; `rcVideoAvailable`: ob die verbundene Instanz das Video-Archiv hat, mit Ablaufzeit) | Fortsetzen nach einem Neustart des Browsers, Anzeige im Popup; die Videos selbst werden nicht lokal gespeichert, nur durchgereicht |
 | **Partiezüge, beim Training mitgelesene Chessable-Antworten** | nur im Arbeitsspeicher des Tabs (bis auf den Zwischenspeicher von „⚡ Kurs holen" oben) | Vergleich, Speichern, Anhängen wie oben beschrieben |
 
 ## Wer hat Zugriff?
@@ -157,6 +176,7 @@ Die Werte in `chrome.storage.local` gehören der Erweiterung; Webseiten können 
 - `scripting` — Skripte der Erweiterung in einen schon offenen Tab nachladen, wenn du im Popup einen Knopf drückst, und bei der Ein-Klick-Verbindung das Anmelde-JWT aus dem RookHub-Tab lesen.
 - `activeTab` — nach einem Klick im Popup auf den gerade aktiven Tab zugreifen.
 - `storage` — die oben genannten Werte in `chrome.storage.local` ablegen.
+- `declarativeNetRequestWithHostAccess` — nur für „Videos sichern": während eines Laufs eine Sitzungsregel, die bei den eigenen Anfragen der Erweiterung (ohne Tab) an vimeo.com, vimeocdn.com und akamaized.net den Referer der Kursseite setzt (s. o.). Keine statischen Regeln, kein Blockieren, kein Mitlesen von Anfragen; die Hosts sind durch das bestehende `https://*/*` gedeckt — dafür kam kein neues Host-Recht hinzu.
 
 ## Open Source
 

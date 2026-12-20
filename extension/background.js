@@ -9,6 +9,12 @@
 // extension and only forwards to the user's configured RookHub origin
 // (chrome.storage.local `rookhubConfig`). Everything else is rejected.
 
+// „Videos sichern" (v1.87.0): Chrome lädt die Teile hier in den Service-Worker nach, Firefox
+// über background.scripts im Manifest (dort gibt es kein importScripts).
+if (typeof importScripts === 'function' && typeof self !== 'undefined' && !self.RepCheckVideoArchiv) {
+  try { importScripts('lib/vimeo-hls.js', 'lib/video-pacing.js', 'lib/video-queue.js', 'video-archiv.js'); } catch (e) { /* ohne Videos weiter */ }
+}
+
 // Höchstdauer einer weitergereichten RookHub-Anfrage (v1.81.1). Großzügig: ein Chessable-Ingest bis 8 MB braucht am Server Zeit.
 const FETCH_TIMEOUT_MS = 5 * 60 * 1000;
 // Takt des Wachhaltens während einer laufenden Anfrage (v1.84.0), unter Firefox' 30-s-Leerlaufgrenze.
