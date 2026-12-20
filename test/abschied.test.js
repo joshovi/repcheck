@@ -74,7 +74,10 @@ test('Abschiedsseite: Origin der RookHub-Adresse, v/b/l/i, keine Token-Daten, h�
   assert.strictEqual(u.searchParams.get('b'), 'firefox');
   assert.strictEqual(u.searchParams.get('l'), 'hr');
   assert.strictEqual(u.searchParams.get('i'), storage.rcInstallId);
-  assert.doesNotMatch(url, /rkh_|GEHEIM|GAST|42|tokenId/);
+  // Die Kennung ist eine zufällige UUID und darf zufällig „42" enthalten — nur die übrigen Teile prüfen.
+  const ohneKennung = url.replace(u.searchParams.get('i'), '');
+  assert.doesNotMatch(ohneKennung, /rkh_|GEHEIM|GAST|42|tokenId/);
+  for (const [k, val] of u.searchParams) assert.ok(!['42', '9'].includes(val) && !/rkh_/.test(val), k + '=' + val);
   assert.ok(url.length <= 1023);
   // Ohne Adresse: Standard-Instanz; Sprache aus dem Browser (de-AT → de), sonst en; Edge erkannt.
   const ohne = worker({}, { ua: 'Mozilla/5.0 Chrome/141 Edg/141', langs: ['de-AT', 'en'] });
