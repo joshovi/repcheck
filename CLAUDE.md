@@ -338,6 +338,27 @@ Abschnitt „chessly.com non-opening-courses" (Chrome mit Abo, 19.12.). Echte An
 - **Fortschritt „Lektion n/N"** (v1.83.0): bei Nicht-Eröffnungskursen zählt der Lauf alle Lektionen (Studies, Drills, Quizze; „Tactics
   Masterclass" 447), Anzeige `clImport2.progressLessons` statt „Study n/N".
 
+## Große Kurse in Teilen (v1.84.0, braucht RookHub ≥ 1.177.0)
+
+Gemeldet 19.12.2026 (externer Nutzer, Firefox, bezahlter chessiverse-Kurs): Status „reading → sending → invalid json“. Im
+NPM-Log: `POST course-import` → 413 (Rumpf > 15 MB, HTML-Seite des Frontend-nginx → „invalid json“) und mehrfach 400 ohne
+Upstream genau 30 s nach Beginn des Uploads (Abriss beim Hochladen; Verdacht: Firefox legt die Event-Page nach 30 s ohne
+Ereignis schlafen, die Leitung schaffte ~0,5 MB/s).
+
+- **`courseImport(body, { onProgress })`** am Import-Client (`lib/rookhub-client.js`), von allen vier Kurs-Welten benutzt
+  (chessiverse, chess.com-Kurse, old.chessly, chessly 2.0). Passt die Anfrage (als UTF-8-JSON) in `COURSE_PART_BYTES` (3 MB),
+  ändert sich nichts. Sonst: (1) `GET course-import?…&meta=true` — gleicher `hash` (SHA-256 über das PGN, `crypto.subtle`) und
+  gleiches Ziel → nichts senden, `unchanged`; (2) `splitCoursePgn` schneidet an `[Event `-Grenzen in Stücke, die mit Hülle
+  unter 3 MB bleiben (eine Riesenpartie hart, nie mitten in einem Ersatzzeichenpaar), `join('')` = PGN; (3) Teile nacheinander
+  als `{ …, pgn: '', uploadId, part, parts, pgnPart }`, Status `import.sendingPart`. Ein abgerissener Teil (Port zu, Timeout,
+  Netz) wird nach `PART_RETRY_MS` wiederholt — der Server überschreibt bzw. liefert das gemerkte Ergebnis. Höchstens 64 Teile.
+- **Ältere RookHub**: `pgn` ist in Teilen leer → 400 „…valid PGN“ auf Teil 0 → `err.rookhubTooOld`, kein Bruchstück gespeichert.
+- **413** wird in `responseError` immer zu `err.courseTooLarge` (auch die HTML-413, die vorher „invalid json“ hieß).
+- **Wachhalten**: `background.js` ruft während einer laufenden weitergereichten Anfrage alle `KEEPALIVE_MS` (20 s)
+  `runtime.getPlatformInfo` auf (best effort gegen das 30-s-Schlafen; Wirkung in Firefox nicht nachgemessen — die kleinen Teile
+  sind die eigentliche Abhilfe).
+- Test: `test/kurs-in-teilen.test.js`.
+
 ## Verbinden optional (v1.81.0, Wunsch 19.12.2026)
 
 Die RookHub-Verbindung ist kein Pflichtschritt mehr: Willkommensseite = (1) was RepCheck wo tut, (2) Chessable-Buttons; Verbinden steht

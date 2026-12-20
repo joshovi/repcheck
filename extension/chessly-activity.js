@@ -154,9 +154,10 @@
   async function nachRookhub(cid, course, basePgn, fresh) {
     const order = course.lessons.filter((l) => l.fetchable).map((l) => l.id);
     const merged = Ly.mergeCoursePgn(basePgn, fresh.map((f) => ({ lessonId: f.lessonId, games: f.games })), order);
-    return Rookhub.request('/api/extension/course-import', {
-      method: 'POST', body: { source: 'chessly', courseId: cid, courseName: kursName(cid, course), kind: course.kind, pgn: merged.pgn },
-    });
+    const body = { source: 'chessly', courseId: cid, courseName: kursName(cid, course), kind: course.kind, pgn: merged.pgn };
+    return (Rookhub.courseImport
+      ? Rookhub.courseImport(body, { onProgress: ({ part, parts }) => { S.status = t('import.sendingPart', { part, parts }); } })
+      : Rookhub.request('/api/extension/course-import', { method: 'POST', body: body }));
   }
 
   // ---- Unerwartete Antwort: Hinweis, Karte, Meldung ----

@@ -362,13 +362,162 @@
     else if (status === 403 && resp.body && resp.body.code === 'guest_account') message = tr('guest.err.account');
     // Proxy-Fehlerseite (RookHub startet neu / ist weg): verständlich mit Statuscode statt „invalid json".
     else if (isTransient(resp)) message = tr('err.rookhubUnavailable', { status: status || '–' });
+    // Zu groß (413, v1.84.0): nginx schickt dafür HTML („invalid json“), neuere RookHub JSON — beides wird zu einer Meldung.
+    else if (status === 413) message = tr('err.courseTooLarge');
     else message = (resp.body && typeof resp.body.message === 'string' && resp.body.message) || resp.error || tr('err.http', { status });
     const err = new Error(message);
     err.status = status;
     err.tokenInvalid = status === 401;
     if (isTransient(resp)) err.rookhubUnavailable = true;
+    if (status === 413) err.courseTooLarge = true;
     if (status === 403 && resp && resp.body && resp.body.code === 'guest_account') err.guestAccount = true;
     return err;
+  }
+
+  // ─── Große Kurse in Teilen (v1.84.0) ────────────────────────────────────────────────────────────────────
+  // Gemeldet 19.12.2026 (chessiverse, bezahlter Kurs): „reading → sending → invalid json“. Der Kurs war als EINE Anfrage
+  // über 15 MB — nginx antwortete mit einer HTML-413, der Worker meldete „invalid json“; lief der Upload länger als 30 s,
+  // riss er ganz ab (Firefox legt den Hintergrund nach 30 s Leerlauf schlafen). Jetzt: passt die Anfrage nicht in
+  // COURSE_PART_BYTES, fragt courseImport erst nach dem Hash des gespeicherten Stands (gleich → nichts senden) und schickt
+  // den Kurs sonst in Teilen (RookHub ≥ 1.177.0: uploadId/part/parts/pgnPart, Server hängt sie in Nummernfolge an
+  // und importiert mit dem letzten). Die Teile schneidet splitCoursePgn an Partiegrenzen; zusammengesetzt ergeben sie
+  // EXAKT das PGN (gleicher Hash wie ein ganzer Upload). `pgn` bleibt in Teil-Anfragen leer: ein älterer RookHub lehnt sie
+  // mit 400 ab, statt ein Bruchstück als ganzen Kurs zu speichern.
+  const COURSE_PART_BYTES = 3 * 1024 * 1024;
+  const COURSE_MAX_PARTS = 64;
+  const COURSE_PATH = '/api/extension/course-import';
+
+  function utf8Length(s) {
+    let n = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 0x80) n += 1;
+      else if (c < 0x800) n += 2;
+      else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) { n += 4; i++; }
+      else n += 3;
+    }
+    return n;
+  }
+  // Bytes, die ein Text als JSON-Zeichenkette (ohne die Anführungszeichen) braucht.
+  function jsonBytes(s) { return utf8Length(JSON.stringify(s)) - 2; }
+
+  // PGN in Stücke von höchstens maxBytes (als JSON) schneiden, bevorzugt vor „[Event “ am Zeilenanfang. Eine einzelne
+  // Partie über maxBytes wird hart geteilt (nie zwischen zwei Hälften eines Ersatzzeichenpaars). join('') === pgn.
+  function splitCoursePgn(pgn, maxBytes) {
+    const text = String(pgn || '');
+    const pieces = [];
+    const re = /\n(?=\[Event )/g;
+    let last = 0, m;
+    while ((m = re.exec(text)) !== null) { pieces.push(text.slice(last, m.index + 1)); last = m.index + 1; }
+    pieces.push(text.slice(last));
+    const out = [];
+    let cur = '', curBytes = 0;
+    const flush = () => { if (cur) { out.push(cur); cur = ''; curBytes = 0; } };
+    for (const piece of pieces) {
+      if (!piece) continue;
+      const b = jsonBytes(piece);
+      if (curBytes + b <= maxBytes) { cur += piece; curBytes += b; continue; }
+      flush();
+      if (b <= maxBytes) { cur = piece; curBytes = b; continue; }
+      // Riesige Einzelpartie: zeichenweise in Scheiben, die passen.
+      let start = 0;
+      while (start < piece.length) {
+        let end = Math.min(piece.length, start + Math.max(1, Math.floor(maxBytes / 6)));
+        // So weit wie möglich wachsen lassen (Schritte halbieren), ohne maxBytes zu überschreiten.
+        let step = Math.max(1, Math.floor((piece.length - end) / 2));
+        while (end < piece.length && step >= 1) {
+          const next = Math.min(piece.length, end + step);
+          if (jsonBytes(piece.slice(start, next)) <= maxBytes) end = next; else step = Math.floor(step / 2);
+        }
+        const c = piece.charCodeAt(end - 1);
+        if (end < piece.length && c >= 0xd800 && c <= 0xdbff && end - 1 > start) end--;
+        out.push(piece.slice(start, end));
+        start = end;
+      }
+    }
+    flush();
+    return out;
+  }
+
+  async function sha256Hex(text) {
+    try {
+      const subtle = (root.crypto && root.crypto.subtle) || (typeof crypto !== 'undefined' && crypto.subtle);
+      if (!subtle || typeof TextEncoder === 'undefined') return null;
+      const buf = await subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { return null; }
+  }
+
+  function newUploadId() {
+    const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    let s = 'u';
+    const rnd = (root.crypto && root.crypto.getRandomValues) ? root.crypto.getRandomValues(new Uint8Array(23)) : null;
+    for (let i = 0; i < 23; i++) s += abc[(rnd ? rnd[i] : Math.floor(Math.random() * 256)) % abc.length];
+    return s;
+  }
+
+  function courseTooLargeError(t) {
+    const err = new Error(trOf(t)('err.courseTooLarge'));
+    err.status = 413;
+    err.courseTooLarge = true;
+    return err;
+  }
+
+  // Wiederholbar: Netz weg, Zeitüberschreitung, Hintergrund abgerissen (Port geschlossen) — der Server nimmt denselben Teil
+  // ein zweites Mal an (überschreibt), nach dem Abschluss liefert er das gemerkte Ergebnis.
+  const PART_RETRY_RE = /timeout|failed to fetch|networkerror|network error|load failed|message port closed|receiving end|before a response/i;
+  const PART_RETRY_MS = [1500, 5000];
+
+  // Kurs an RookHub (POST course-import), groß in Teilen. `request` = client.request; `body` = { source, courseId,
+  // courseName?, kind?, target?, pgn }; `o.onProgress({ part, parts })` meldet jeden gesendeten Teil.
+  async function courseImport(request, body, t, o) {
+    const opts = o || {};
+    const pgn = String((body && body.pgn) || '');
+    const whole = JSON.stringify(body);
+    const partBytes = opts.partBytes || COURSE_PART_BYTES;
+    if (utf8Length(whole) <= partBytes) return request(COURSE_PATH, { method: 'POST', body });
+
+    // Vorhandenes prüfen: gleicher Stand → nichts senden (RookHub ≥ 1.177.0 liefert hash; ältere ignorieren meta).
+    try {
+      const q = COURSE_PATH + '?source=' + encodeURIComponent(body.source) + '&courseId=' + encodeURIComponent(body.courseId) + '&meta=true';
+      const stored = await request(q, { method: 'GET' });
+      const want = (body.target || 'repertoire');
+      if (stored && stored.found && typeof stored.hash === 'string' && (stored.target || 'repertoire') === want) {
+        const hash = await sha256Hex(pgn);
+        if (hash && hash === stored.hash) {
+          return {
+            target: want, repertoireId: stored.repertoireId == null ? null : stored.repertoireId,
+            courseId: stored.courseId == null ? null : stored.courseId, name: stored.name || body.courseName || body.courseId,
+            created: false, unchanged: true, games: stored.games || 0,
+          };
+        }
+      }
+    } catch (e) { /* Vorab-Prüfung ist Nebensache — dann eben senden */ }
+
+    const meta = Object.assign({}, body, { pgn: '' });
+    const envelope = utf8Length(JSON.stringify(Object.assign({}, meta, { uploadId: 'u'.repeat(24), part: 99, parts: 99, pgnPart: '' })));
+    const parts = splitCoursePgn(pgn, Math.max(64 * 1024, partBytes - envelope - 64));
+    if (parts.length > COURSE_MAX_PARTS) throw courseTooLargeError(t);
+    const uploadId = newUploadId();
+    let res = null;
+    for (let i = 0; i < parts.length; i++) {
+      const partBody = Object.assign({}, meta, { uploadId, part: i, parts: parts.length, pgnPart: parts[i] });
+      for (let versuch = 0; ; versuch++) {
+        try { res = await request(COURSE_PATH, { method: 'POST', body: partBody }); break; }
+        catch (e) {
+          if (i === 0 && e && e.status === 400 && /valid PGN/i.test(String(e.message || ''))) throw tooOldError(t);
+          if (e && e.status === 413) throw courseTooLargeError(t);
+          const wiederholbar = !e || !e.status ? PART_RETRY_RE.test(String((e && e.message) || e || '')) : false;
+          if (!wiederholbar || versuch >= PART_RETRY_MS.length) throw e;
+          await pause(PART_RETRY_MS[versuch]);
+        }
+      }
+      if (typeof opts.onProgress === 'function') {
+        try { opts.onProgress({ part: i + 1, parts: parts.length }); } catch (e) { /* Anzeige ist Nebensache */ }
+      }
+    }
+    if (res && res.pending) throw new Error(trOf(t)('err.courseIncomplete'));
+    return res;
   }
 
   // Client mit der Übersetzung des Aufrufers (jede Oberfläche hat ihre eigene Sprachwahl).
@@ -431,7 +580,10 @@
       return resp.body;
     }
 
-    return { request, send, readConfig: () => readConfig(chromeApi()) };
+    return {
+      request, send, readConfig: () => readConfig(chromeApi()),
+      courseImport: (body, ro) => courseImport(request, body, t, ro),
+    };
   }
 
   const api = {
@@ -439,6 +591,7 @@
     responseError, create, sameOrigin, hostOf, guestTargetUrl, guestFor, readGuest, clearGuest, readImportConfig,
     clientLabel, createGuest, ensureImportConfig, mergeGuest, pgnFormat, pgnFileName, fetchCoursePgn, saveTextFile,
     isNoReceiver, sendWithWake, WAKE_RETRY_MS, isTransient, sendRetrying, TRANSIENT_RETRY_MS,
+    COURSE_PART_BYTES, COURSE_MAX_PARTS, utf8Length, splitCoursePgn, sha256Hex, courseImport, PART_RETRY_MS,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckRookhub = api;

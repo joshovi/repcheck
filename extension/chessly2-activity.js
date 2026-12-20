@@ -273,7 +273,9 @@
     const body = istLegacy(cid)
       ? { source: 'chessly', courseId: cid, courseName: kursName(cid), kind: L2.legacyKindOf(kursName(cid), S.tags.get(cid)), target: 'course', pgn: merged.pgn }
       : { source: 'chessly', courseId: cid, courseName: kursName(cid), kind: L2.kindOf(kursName(cid)), pgn: merged.pgn };
-    return Rookhub.request('/api/extension/course-import', { method: 'POST', body });
+    return (Rookhub.courseImport
+      ? Rookhub.courseImport(body, { onProgress: ({ part, parts }) => { S.status = t('import.sendingPart', { part, parts }); } })
+      : Rookhub.request('/api/extension/course-import', { method: 'POST', body: body }));
   }
 
   // ---- Unerwartete Antwort: Hinweis, Karte, Meldung ----

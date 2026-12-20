@@ -152,9 +152,10 @@
 
   async function sendToRookhub(slug, name, basePgn, games, order) {
     const merged = Lib.mergeCoursePgn(basePgn, games.map((g) => ({ variationId: g.variationId, pgn: g.pgn })), order);
-    return Rookhub.request('/api/extension/course-import', {
-      method: 'POST', body: { source: 'chesscom', courseId: slug, courseName: name, pgn: merged.pgn },
-    });
+    const body = { source: 'chesscom', courseId: slug, courseName: name, pgn: merged.pgn };
+    return (Rookhub.courseImport
+      ? Rookhub.courseImport(body, { onProgress: ({ part, parts }) => { S.status = t('import.sendingPart', { part, parts }); } })
+      : Rookhub.request('/api/extension/course-import', { method: 'POST', body: body }));
   }
 
   // ---- Unerwartete Antwort: Hinweis, Karte, Meldung ----

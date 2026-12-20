@@ -11,6 +11,8 @@
 
 // Höchstdauer einer weitergereichten RookHub-Anfrage (v1.81.1). Großzügig: ein Chessable-Ingest bis 8 MB braucht am Server Zeit.
 const FETCH_TIMEOUT_MS = 5 * 60 * 1000;
+// Takt des Wachhaltens während einer laufenden Anfrage (v1.84.0), unter Firefox' 30-s-Leerlaufgrenze.
+const KEEPALIVE_MS = 20 * 1000;
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.type !== 'rookhub-fetch') return false;
@@ -78,7 +80,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       init.signal = ac.signal;
       uhr = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
     }
-    const aufraeumen = () => { if (uhr != null) { clearTimeout(uhr); uhr = null; } };
+    // Wachhalten (v1.84.0): Firefox legt den Hintergrund nach 30 s ohne Ereignis schlafen — ein langer Upload (großer Kurs bei
+    // langsamer Leitung) riss dann genau nach 30 s ab (19.12.2026: nginx loggte 400 ohne Upstream). Alle 20 s ein billiger
+    // Erweiterungs-Aufruf, solange die Anfrage läuft (Chrome verlängert die Laufzeit des Workers ebenso bei API-Aufrufen).
+    let wach = null;
+    if (typeof setInterval === 'function' && chrome.runtime && typeof chrome.runtime.getPlatformInfo === 'function') {
+      wach = setInterval(() => { try { chrome.runtime.getPlatformInfo(() => { void chrome.runtime.lastError; }); } catch (e) { /* egal */ } }, KEEPALIVE_MS);
+    }
+    const aufraeumen = () => {
+      if (uhr != null) { clearTimeout(uhr); uhr = null; }
+      if (wach != null) { clearInterval(wach); wach = null; }
+    };
 
     fetch(url, init)
       .then(async (resp) => {

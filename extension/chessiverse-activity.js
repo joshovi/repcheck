@@ -150,10 +150,11 @@
       const pgn = lines.pgn + (models.games ? '\n' + models.pgn : '');
       S.status = t('cvImport.sending');
       if (!Rookhub) throw new Error(t('err.libMissing'));
-      const r = await Rookhub.request('/api/extension/course-import', {
-        method: 'POST',
-        body: { source: 'chessiverse', courseId: shortName, courseName: name, pgn },
-      });
+      // Große Kurse in Teilen (v1.84.0, lib/rookhub-client.js courseImport).
+      const body = { source: 'chessiverse', courseId: shortName, courseName: name, pgn };
+      const r = await (Rookhub.courseImport
+      ? Rookhub.courseImport(body, { onProgress: ({ part, parts }) => { S.status = t('import.sendingPart', { part, parts }); } })
+      : Rookhub.request('/api/extension/course-import', { method: 'POST', body: body }));
       const params = { name: (r && r.name) || name, count: lines.lines, source: t(SOURCE_KEYS[source]) };
       const done = r && r.created ? 'cvImport.doneCreated' : (r && r.unchanged ? 'cvImport.doneUnchanged' : 'cvImport.doneReplaced');
       S.status = t(done, params) + (models.games && !(r && r.unchanged) ? ' ' + t('cvImport.models', { count: models.games }) : '');
