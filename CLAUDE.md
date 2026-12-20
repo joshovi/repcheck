@@ -511,7 +511,7 @@ RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
   chessly/old.chessly/chessable, nutzt deren `RepCheckI18n`/`RepCheckActivity`), Popup `popup-video.js` + `#video-box`,
   reine Helfer `lib/vimeo-hls.js`, `lib/video-pacing.js` (Bremse 1:1 zur Spielzeit, 15 s Vorlauf), `lib/video-queue.js`,
   `lib/video-sources.js`, `lib/video-status.js`. Tests `test/video-archiv.test.js`, `test/video-archiv-page.test.js`.
-- **Nur mit Fähigkeit**: Leiste, Popup-Abschnitt und Automatik nur, wenn `{type:'rc-video', action:'available'}` `true`
+- **Nur mit Fähigkeit**: Leiste und Popup-Abschnitt nur, wenn `{type:'rc-video', action:'available'}` `true`
   liefert — Token in `rookhubConfig` ODER (seit v1.87.1) Gast derselben Instanz (`rookhubGuest`, Auflösung im Worker wie
   `readImportConfig`, eigene Kopie der Standard-Adresse in video-archiv.js) UND `POST /api/extension/videos/known` mit leerer Liste antwortet
   2xx. 404/405 (RookHub zu alt), 503 `videos_not_configured`, 401 → aus (30 min gemerkt), Netz → aus (2 min), ja → 6 h;
@@ -523,15 +523,20 @@ RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
   `mine` → überspringen, `available` → erstes Teil der Video-Spur laden, SHA-256 → `POST videos/claim` (Metadaten wie beim
   Upload + `proof { firstSegmentSha256, firstSegmentBytes, durationSec }`), sonst/bei jedem Fehler normaler Download. Serverseite
   baut RookHub (Auftrag `~/claude/chessiverse-mitschnitt/AUFTRAG-VIDEO-TEILEN.md`); ohne den Endpunkt 404 → normaler Weg.
-- **Automatik ist Standard AN** (seit v1.88.2, Wunsch des Users 20.12.2026; bis v1.88.1 Opt-in): `rcVideoAuto` — fehlt der
-  Wert, ist sie an; nur ein gespeichertes `false` schaltet aus (`autoEnabled`). Popup-Haken `#vd-auto` ist vorab gesetzt.
-  Store-Texte (PRIVACY.md, docs/privacy.md, STORE-LISTING.md) nennen „standardmäßig an, im Popup abschaltbar". Die Knöpfe „Video sichern"/„Alle Videos des Kurses sichern" bleiben.
+- **Kein automatisches Sichern** (seit v1.88.4, Wunsch des Users 20.12.2026; v1.87.0–1.88.1 Opt-in, 1.88.2/1.88.3 Standard an):
+  Schalter `rcVideoAuto`, Player-Abo (postMessage) und Auto-Schranke sind entfernt, ein alter gespeicherter Wert wird ignoriert.
+  Gesichert wird nur per Klick („Video sichern“/„Kapitelvideo sichern“, „Alle Videos des Kurses sichern“). Grund: die beim
+  Anschauen geladenen Teile lassen sich nicht nutzen, die Erweiterung lädt ohnehin selbst.
 - **v1.88.3**: (1) Chessable-Abschnitte ohne echte Zeitmarken (alle `videoStart` gleich, z. B. 0) gehen OHNE `startSec`
   hinaus (RookHub ≥ 1.18x zeigt sie ohne Zeit, älteres RookHub wie bisher 0:00); fehlendes `endSec` = Start des nächsten
   Abschnitts. (2) Von Hand erneut gesichert, aber schon im eigenen Konto (`known` bzw. lookup `mine`) → `POST videos/claim`
   OHNE Nachweis mit den Metadaten; RookHub frischt damit Titel/Abschnitte des eigenen Videos auf. (3) Leiste: Ergebnis des
   letzten Klicks („Letzter Klick: …“, `video.queued`) getrennt vom Live-Stand („Warteschlange jetzt: N“). (4) Lauf-Ende
   verliert kein gleichzeitig eingereihtes Video mehr (`again`, frisch gelesener Stand); `state` weckt einen liegengebliebenen Lauf.
+- **v1.88.4**: Chessable-Kursübersicht markiert Kapitel, deren Video schon im Konto liegt, mit „🎬 ✓“ (`.rc-video-saved` in
+  `.progressVisuals` der `a.levelBox`, Tooltip `video.savedBadge`): `GET /api/extension/videos/course?source=&courseId=`
+  (RookHub ≥ 1.185.0, älter → nichts) über den Hintergrund (`action: 'course'`), je Kurs höchstens jede Minute bzw. nach
+  einem fertigen Video. Chessly-Lektionslisten noch nicht (DOM der Listen nicht vermessen).
 - **Rechte**: neu `declarativeNetRequestWithHostAccess` (Sitzungsregel Id 9417 nur für `tabIds: [-1]` und
   vimeo.com/vimeocdn.com/akamaized.net, setzt Referer/Origin der Kursseite, nach dem Lauf entfernt). Keine neuen
   `host_permissions` (`https://*/*` deckt Vimeo), keine neuen `content_scripts.matches`.
@@ -1013,7 +1018,7 @@ extension/
 ├── chessly2-capture.js  # Content-Script (MAIN, document_start): Zugang, Kursliste, Struktur, Züge, Kommentare der Seite mitlesen
 ├── popup-chessly.js     # Popup: Chessly-Kurs holen (old.chessly.com und chessly.com), „Alle Kurse holen“ (nur chessly.com), Stopp, Mitschnitt, Hinweis
 ├── video-archiv.js     # Hintergrund: „Videos sichern“ — Warteschlange, Vimeo-HLS gebremst laden, Upload an RookHub, Referer-Regel, Fähigkeits-Abfrage (v1.87.0)
-├── video-archiv-page.js # Content-Script (isoliert) auf chessly/old.chessly/chessable: Leiste „Video sichern“/„Alle Videos“, Automatik (Standard an)
+├── video-archiv-page.js # Content-Script (isoliert) auf chessly/old.chessly/chessable: Leiste „Video sichern“/„Alle Videos“ (nur per Klick), „🎬 ✓“ auf der Chessable-Kursübersicht
 ├── popup-video.js      # Popup: Abschnitt „Videos sichern“ (nur bei vorhandener Fähigkeit)
 ├── popup-import.js     # Popup: RookHub-Import auf chessable.com (Kurs holen, Bannrisiko-Box, Mitschnitt, Fortschritt), pollt rc-import — Z39
 ├── popup.html / .js    # Toolbar-Button: Repertoire-Status (nur RookHub: die IndexedDB des Seiten-Origins ist im Popup leer, der tote Lese-Pfad ist seit v1.68.13 weg) + „Chessable-Token kopieren" + Sharebar + RookHub-Import (Browser) auf chessable.com [Ziel/Crawl/Mitschnitt/Live/Fortschritt, pollt chessable-activity.js per rc-import; Extension-only] + Chessable-Button-Einstellungen [chrome.storage.local `chessableButtons`, pro Button ein-/ausblendbar]. „Einstellungen"-Knopf klappt seit v1.55.0 IMMER die Popup-Einstellungen auf (`#settings-box`): RookHub-Verbindung [1-Klick-Verbinden + Rückfall „Token von Hand"] + Chessable-Buttons + Kurs-holen-Pause [`crawlDelay`, nur nach oben] + auf chess.com/lichess zusätzlich „Ordner / PGN auf der Seite…" → In-Page-Panel (openSettings)

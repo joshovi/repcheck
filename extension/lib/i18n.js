@@ -495,6 +495,7 @@ const RC_MESSAGES = {
 
     // — Videos sichern (v1.87.0, braucht RookHub ≥ 1.178.0) —
     'video.heading': '🎬 Save videos',
+    'video.savedBadge': 'Video saved in RookHub',
     'video.hide': 'Hide until the page is reloaded',
     'video.saveOne': 'Save this video',
     'video.saveChapter': 'Save this chapter video',
@@ -533,9 +534,6 @@ const RC_MESSAGES = {
     'video.retry': 'Retry failed',
     'video.clearList': 'Clear list',
     'video.resume': 'Continue',
-    'video.auto': 'Save videos automatically while watching',
-    'video.autoHint': 'On by default: without it, videos are only loaded when you click a button. Loading runs at playback speed and sends the video to your RookHub.',
-    'video.autoQueued': 'Saving automatically ({added} queued)',
   },
 
   de: {
@@ -998,6 +996,7 @@ const RC_MESSAGES = {
 
     // — Videos sichern (v1.87.0, braucht RookHub ≥ 1.178.0) —
     'video.heading': '🎬 Videos sichern',
+    'video.savedBadge': 'Video in RookHub gesichert',
     'video.hide': 'Bis zum Neuladen ausblenden',
     'video.saveOne': 'Video sichern',
     'video.saveChapter': 'Kapitelvideo sichern',
@@ -1036,9 +1035,6 @@ const RC_MESSAGES = {
     'video.retry': 'Fehlgeschlagene erneut',
     'video.clearList': 'Liste leeren',
     'video.resume': 'Fortsetzen',
-    'video.auto': 'Videos beim Anschauen automatisch sichern',
-    'video.autoHint': 'Standardmäßig an: ohne den Haken lädt RepCheck ein Video nur nach einem Klick. Geladen wird in Abspielgeschwindigkeit, das Video geht an dein RookHub.',
-    'video.autoQueued': 'Wird automatisch gesichert ({added} eingereiht)',
   },
 
   hr: {
@@ -1503,6 +1499,7 @@ const RC_MESSAGES = {
 
     // — Videos sichern (v1.87.0, braucht RookHub ≥ 1.178.0) —
     'video.heading': '🎬 Spremi videozapise',
+    'video.savedBadge': 'Video je spremljen u RookHub',
     'video.hide': 'Sakrij do ponovnog učitavanja',
     'video.saveOne': 'Spremi ovaj video',
     'video.saveChapter': 'Spremi video ovog poglavlja',
@@ -1541,9 +1538,6 @@ const RC_MESSAGES = {
     'video.retry': 'Ponovi neuspjele',
     'video.clearList': 'Očisti popis',
     'video.resume': 'Nastavi',
-    'video.auto': 'Automatski spremi videozapise tijekom gledanja',
-    'video.autoHint': 'Zadano uključeno: bez kvačice RepCheck učitava video samo nakon klika. Učitava se brzinom reprodukcije, a video ide u tvoj RookHub.',
-    'video.autoQueued': 'Automatski se sprema ({added} u redu)',
   },
 };
 

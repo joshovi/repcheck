@@ -35,7 +35,7 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let suchen = false, meldung = '', meldungOk = true, versteckt = false, lastState = null;
-  // Leiste und automatische Sicherung nur, wenn die verbundene RookHub-Instanz die Video-Endpunkte hat (Hintergrund fragt
+  // Leiste nur, wenn die verbundene RookHub-Instanz die Video-Endpunkte hat (Hintergrund fragt
   // POST videos/known mit leerer Liste und merkt sich das Ergebnis, v1.87.0). Ohne Verbindung oder bei älterem RookHub: nichts.
   let verfuegbar = false;
 
@@ -147,8 +147,7 @@
     return items;
   }
 
-  async function sammeln(all, opts) {
-    const auto = !!(opts && opts.auto);
+  async function sammeln(all) {
     if (suchen || !verfuegbar) return false;
     suchen = true; abrufe = 0;
     setMeldung(t('video.searching', { done: 0, total: '…' }), true);
@@ -158,11 +157,10 @@
         const id = iframeVimeoId();      // Rückfall: das Video, das auf der Seite eingebettet ist
         if (id) items = [{ source: SOURCE, vimeoId: id, title: (document.title || '').replace(/\s*[-|].*$/, '') || ('Vimeo ' + id) }];
       }
-      if (!items || !items.length) { setMeldung(auto ? '' : t(all ? 'video.noneCourse' : 'video.noneHere'), !auto); return true; }
-      const r = await send({ action: 'enqueue', items, referer: REFERER, auto });
+      if (!items || !items.length) { setMeldung(t(all ? 'video.noneCourse' : 'video.noneHere'), false); return true; }
+      const r = await send({ action: 'enqueue', items, referer: REFERER });
       if (!r || r.error) throw new Error((r && r.error) || t('video.err.worker'));
-      if (auto) setMeldung(r.added ? t('video.autoQueued', { added: r.added }) : '', true);
-      else setMeldung(t('video.queued', { added: r.added, known: r.known, already: r.already }), true);
+      setMeldung(t('video.queued', { added: r.added, known: r.known, already: r.already }), true);
     } catch (e) {
       setMeldung(t('video.err.failed', { error: (e && e.message) || String(e) }), false);
     } finally {
@@ -172,42 +170,8 @@
     return true;
   }
 
-  // ---- Automatisch sichern beim Anschauen (Einstellung rcVideoAuto, Standard AN seit v1.88.2 — nur ein gespeichertes false schaltet aus) ----
-  // Der Vimeo-Player meldet sich per postMessage bei der Elternseite („ready"); wir abonnieren „play"/„playProgress" und
-  // reihen beim ersten Abspielen die geöffnete Lektion bzw. das Kapitel ein (je Seite einmal, Schranke createAutoGate;
-  // Duplikate fängt außerdem der Hintergrund ab: Warteschlange, laufendes, zuletzt gesicherte/fehlgeschlagene, RookHub known).
-  // Kommt nie eine Player-Nachricht an, reicht als Rückfall: Lektion mit eingebettetem Video 20 s geöffnet.
-  let autoAn = Q.autoEnabled(undefined), vimeoGehoert = false, offenSeit = Date.now();
-  const gate = Q.createAutoGate();
-  try {
-    chrome.storage.local.get(Q.AUTO_KEY, (r) => { autoAn = Q.autoEnabled(r && r[Q.AUTO_KEY]); });
-    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[Q.AUTO_KEY]) autoAn = Q.autoEnabled(ch[Q.AUTO_KEY].newValue); });
-  } catch (e) { /* Standard an */ }
-
-  function abonnieren(win) {
-    for (const value of ['play', 'playProgress']) {
-      try { win.postMessage(JSON.stringify({ method: 'addEventListener', value }), 'https://player.vimeo.com'); } catch (e) { /* egal */ }
-    }
-  }
-  function alleAbonnieren() {
-    for (const f of document.querySelectorAll('iframe[src*="player.vimeo.com/video/"]')) if (f.contentWindow) abonnieren(f.contentWindow);
-  }
-
-  async function autoSichern() {
-    if (!autoAn || !verfuegbar || !aufKursseite() || !hatEinzelnes()) return;
-    const key = location.pathname;
-    if (!gate.shouldFire(key)) return;
-    const ok = await sammeln(false, { auto: true });
-    if (!ok) gate.forget(key);   // gerade beschäftigt → beim nächsten Abspiel-Signal erneut
-  }
-
-  window.addEventListener('message', (e) => {
-    const ev = Q.vimeoEvent(e.origin, e.data);
-    if (!ev) return;
-    vimeoGehoert = true;
-    if (ev === 'ready' && e.source) abonnieren(e.source);
-    else if (Q.isPlaying(ev)) autoSichern();
-  });
+  // Automatisches Sichern beim Anschauen (v1.87.0–1.88.3, Einstellung rcVideoAuto) ist seit v1.88.4 entfallen (Wunsch des
+  // Users 20.12.2026): gesichert wird nur nach einem Klick. Ein alter gespeicherter Wert rcVideoAuto wird ignoriert.
 
   function send(msg) {
     return new Promise((resolve) => {
@@ -279,13 +243,50 @@
     });
   } catch (e) { /* ohne Fortschritt */ }
 
+  // ---- Chessable-Kursübersicht: Kapitel, deren Video schon in RookHub liegt, mit „🎬 ✓" markieren (v1.88.3) ----
+  // Eine Anfrage je Kurs (GET videos/course über den Hintergrund), höchstens jede Minute bzw. nach einem fertigen Video.
+  let gesichert = null, gesichertFuer = null, gesichertAm = 0, fertigZahl = -1;
+  async function gesichertLaden(force) {
+    if (site !== 'chessable' || !verfuegbar) return;
+    const ref = V.chessableRef(location.pathname);
+    if (!ref) return;
+    if (!force && gesichertFuer === ref.bid && Date.now() - gesichertAm < 60000) return;
+    gesichertFuer = ref.bid; gesichertAm = Date.now();
+    const r = await send({ action: 'course', source: 'chessable', courseId: ref.bid });
+    gesichert = r && Array.isArray(r.items) ? new Set(r.items.map((i) => String(i && i.chapterId))) : null;
+    markieren();
+  }
+  function markieren() {
+    try {
+      const ref = site === 'chessable' ? V.chessableRef(location.pathname) : null;
+      for (const a of document.querySelectorAll('#chapterBoxes a.levelBox[href]')) {
+        const m = /\/course\/(\d+)\/(\d+)/.exec(a.getAttribute('href') || '');
+        let b = a.querySelector('.rc-video-saved');
+        const an = !!(gesichert && ref && m && m[1] === ref.bid && gesichertFuer === ref.bid && gesichert.has(m[2]));
+        if (!an) { if (b) b.remove(); continue; }
+        if (!b) {
+          b = document.createElement('span');
+          b.className = 'rc-video-saved';
+          b.textContent = '🎬 ✓';
+          b.style.cssText = 'margin-left:6px;font-weight:700;color:#4caf50;white-space:nowrap;';
+          (a.querySelector('.progressVisuals') || a).appendChild(b);
+        }
+        b.title = t('video.savedBadge');
+      }
+    } catch (e) { /* nie die Seite stören */ }
+  }
+
   // SPA-Navigation: Leiste ein-/ausblenden, Knöpfe nachführen.
   let pfad = location.pathname;
   setInterval(() => {
-    if (location.pathname !== pfad) { pfad = location.pathname; meldung = ''; offenSeit = Date.now(); alleAbonnieren(); render(); }
-    else if (!vimeoGehoert && iframeVimeoId() && Date.now() - offenSeit > 20000) autoSichern();
+    if (site === 'chessable') {
+      const fz = ((lastState && lastState.done) || []).length;
+      gesichertLaden(fz !== fertigZahl && fertigZahl >= 0);
+      fertigZahl = fz;
+      markieren();
+    }
+    if (location.pathname !== pfad) { pfad = location.pathname; meldung = ''; render(); }
   }, 1500);
-  setTimeout(alleAbonnieren, 3000);
 
   // Popup → Seite
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

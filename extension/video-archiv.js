@@ -478,6 +478,12 @@
       const a = msg && msg.action;
       if (a === 'available') return available(!!msg.force);
       if (a === 'enqueue') return enqueue(msg.items, msg.referer, !!msg.auto);
+      if (a === 'course') {   // eigene Videos eines Kurses → Markierung der Kursseite (RookHub ≥ 1.185.0; älter → items null)
+        try {
+          const r = await rookhub('GET', '/api/extension/videos/course?source=' + encodeURIComponent(String(msg.source || '')) + '&courseId=' + encodeURIComponent(String(msg.courseId || '')));
+          return { items: r && Array.isArray(r.items) ? r.items : null };
+        } catch (e) { return { items: null }; }
+      }
       if (a === 'state') { await wake(); return Object.assign(await load(), { busy }); }   // Popup/Leiste wecken einen liegengebliebenen Lauf
       if (a === 'cancel' || a === 'cancelAll') {
         const st = await load();

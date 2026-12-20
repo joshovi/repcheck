@@ -40,7 +40,6 @@
   "[\"on\",\"open-welcome\",\"click\"]",
   "[\"on\",\"run-check\",\"click\"]",
   "[\"on\",\"vd-all\",\"click\"]",
-  "[\"on\",\"vd-auto\",\"change\"]",
   "[\"on\",\"vd-cancel\",\"click\"]",
   "[\"on\",\"vd-cancelall\",\"click\"]",
   "[\"on\",\"vd-clear\",\"click\"]",
@@ -60,7 +59,6 @@
   "[\"storage.get\",\"crawlDelay\"]",
   "[\"storage.get\",\"rcBanRiskAck\"]",
   "[\"storage.get\",\"rcCrawlAlert\"]",
-  "[\"storage.get\",\"rcVideoAuto\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
@@ -242,9 +240,6 @@
    "className": "status loaded"
   },
   "vd-all": {},
-  "vd-auto": {
-   "checked": true
-  },
   "vd-cancel": {},
   "vd-cancelall": {},
   "vd-clear": {},
@@ -413,9 +408,6 @@
    "className": "status loaded"
   },
   "vd-all": {},
-  "vd-auto": {
-   "checked": true
-  },
   "vd-cancel": {},
   "vd-cancelall": {},
   "vd-clear": {},
@@ -592,9 +584,6 @@
    "className": "status empty"
   },
   "vd-all": {},
-  "vd-auto": {
-   "checked": true
-  },
   "vd-cancel": {},
   "vd-cancelall": {},
   "vd-clear": {},

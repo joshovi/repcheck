@@ -13,9 +13,7 @@ const VD_CANCELALL = document.getElementById('vd-cancelall');
 const VD_RETRY = document.getElementById('vd-retry');
 const VD_CLEAR = document.getElementById('vd-clear');
 const VD_RESUME = document.getElementById('vd-resume');
-const VD_AUTO = document.getElementById('vd-auto');
 const VD_KEY = 'rcVideoArchiv';
-const VD_AUTO_KEY = 'rcVideoAuto';   // wie RepCheckVideoQueue.AUTO_KEY: Standard an, nur ein gespeichertes false = aus
 let vdAvailable = false;              // verbundene RookHub-Instanz (Konto oder Gast) hat die Video-Endpunkte (Hintergrund: action 'available')
 let vdNeedsGuest = false;             // weder Token noch Gast: Box auf Kursseiten trotzdem zeigen, Klick legt nach Zustimmung einen Gast an (v1.87.1)
 let vdTabId = null, vdPage = null, vdState = null, vdBoxFuerTab = false;
@@ -100,8 +98,6 @@ VD_CANCEL.addEventListener('click', async () => { vdState = await vdWorker('canc
 VD_CANCELALL.addEventListener('click', async () => { vdState = await vdWorker('cancelAll'); vdRender(); });
 VD_RETRY.addEventListener('click', async () => { await vdWorker('retry'); vdState = await vdWorker('state'); vdRender(); });
 VD_CLEAR.addEventListener('click', async () => { vdState = await vdWorker('clearList'); vdRender(); });
-VD_AUTO.addEventListener('change', () => { try { chrome.storage.local.set({ [VD_AUTO_KEY]: !!VD_AUTO.checked }); } catch (e) { /* egal */ } });
-try { chrome.storage.local.get(VD_AUTO_KEY, (r) => { VD_AUTO.checked = !(r && r[VD_AUTO_KEY] === false); }); } catch (e) { /* Standard an */ }
 VD_RESUME.addEventListener('click', async () => { vdState = await vdWorker('resume'); vdRender(); });
 try {
   chrome.storage.onChanged.addListener((ch, area) => {

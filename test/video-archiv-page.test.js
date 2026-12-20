@@ -91,53 +91,79 @@ test('Kurs: alle VIDEO-Lektionen aller Kapitel', async () => {
   assert.deepStrictEqual(JSON.parse(JSON.stringify(w.nachrichten[0].items.map((i) => [i.vimeoId, i.chapterNo, i.lessonNo]))), [['879509094', 1, 1], ['879509095', 2, 1], ['879509096', 2, 2]]);
 });
 
-test('Automatisch (eingeschaltet): beim Abspielen einmal einreihen (auto), fremde Absender zählen nicht', async () => {
-  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1, { store: { rcVideoAuto: true } });
-  await ruhe();
-  w.vimeo('{"event":"play"}', 'https://evil.example');
-  w.vimeo({ event: 'ready' });
-  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
-  assert.strictEqual(w.nachrichten.length, 0, 'ready oder fremder Absender löst nichts aus');
-  w.vimeo('{"event":"play","data":{"seconds":0}}');
-  await warten(w, 1);
-  w.vimeo('{"event":"playProgress","data":{"seconds":3}}');
-  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
-  assert.strictEqual(w.nachrichten.length, 1, 'je Lektion nur einmal');
-  assert.strictEqual(w.nachrichten[0].auto, true);
-  assert.strictEqual(w.nachrichten[0].items[0].vimeoId, '879509094');
-});
-
 test('Keine Kursseite: keine Leiste, nichts zu tun', async () => {
   const w = welt('/home');
   const info = await w.frage('info');
   assert.strictEqual(info.onCourse, false);
 });
 
-test('Automatisch ist Standard AN: Abspielen ohne gespeichertes rcVideoAuto reiht ein', async () => {
-  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1);
-  await ruhe();
-  w.vimeo('{"event":"play","data":{"seconds":0}}');
-  await warten(w, 1);
-  assert.strictEqual(w.nachrichten[0].auto, true);
-  assert.strictEqual(w.nachrichten[0].items[0].vimeoId, '879509094');
-});
-
-test('Automatisch abgeschaltet (gespeichertes false): Abspielen reiht nichts ein', async () => {
-  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1, { store: { rcVideoAuto: false } });
-  await ruhe();
-  w.vimeo('{"event":"play","data":{"seconds":0}}');
-  await ruhe();
-  assert.strictEqual(w.nachrichten.length, 0);
-});
-
-test('RookHub ohne Video-Endpunkte: keine Leiste, Knöpfe und Automatik tun nichts', async () => {
-  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1, { available: false, store: { rcVideoAuto: true } });
+test('RookHub ohne Video-Endpunkte: keine Leiste, Knöpfe tun nichts', async () => {
+  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1, { available: false });
   await ruhe();
   const info = await w.frage('info');
   assert.strictEqual(info.available, false);
   await w.frage('saveOne');
-  w.vimeo('{"event":"play","data":{"seconds":0}}');
   await ruhe();
   assert.strictEqual(w.nachrichten.length, 0);
   assert.strictEqual(w.abrufe.length, 0, 'nicht einmal Chessly gefragt');
+});
+
+test('Chessable-Kursübersicht (v1.88.3): Kapitel mit gesichertem Video bekommen „🎬 ✓", eine Anfrage je Kurs', async () => {
+  const anfragen = [];
+  let tick = null;
+  const kachel = (href) => {
+    const kinder = [];
+    const pv = { appendChild: (c) => kinder.push(c) };
+    return { href, kinder, getAttribute: (k) => (k === 'href' ? href : null),
+      querySelector: (s) => (s === '.rc-video-saved' ? kinder.find((c) => c.className === 'rc-video-saved') || null : s === '.progressVisuals' ? pv : null) };
+  };
+  const kacheln = [kachel('/course/207313/115'), kachel('/course/207313/116')];
+  const ctx = {
+    console, setTimeout: (fn) => setImmediate(fn), setInterval: (fn) => { tick = fn; return 0; }, navigator: { languages: ['de'] },
+    location: { hostname: 'www.chessable.com', pathname: '/course/207313', href: 'https://www.chessable.com/course/207313' },
+    document: {
+      getElementById: () => null, body: { appendChild() {} }, title: 'Chessable',
+      createElement: () => ({ style: {}, append() {}, replaceChildren() {}, addEventListener() {}, remove() {} }),
+      querySelectorAll: (s) => (s === '#chapterBoxes a.levelBox[href]' ? kacheln : []),
+    },
+    fetch: async () => ({ ok: false, status: 404, text: async () => '' }),
+    chrome: {
+      runtime: {
+        lastError: null,
+        sendMessage: (msg, cb) => {
+          anfragen.push(msg);
+          if (msg.action === 'available') { cb({ available: true, reason: 'ok' }); return; }
+          if (msg.action === 'course') { cb({ items: [{ vimeoId: '1133955738', chapterId: '115', lessonId: null }] }); return; }
+          cb(null);
+        },
+        onMessage: { addListener() {} },
+      },
+      storage: { local: { get: (k, cb) => cb({}) }, onChanged: { addListener() {} } },
+    },
+  };
+  ctx.addEventListener = () => {};
+  ctx.window = ctx; ctx.self = ctx;
+  vm.createContext(ctx);
+  for (const f of ['lib/i18n.js', 'lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'video-archiv-page.js']) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
+  await ruhe();
+  tick(); await ruhe();
+  tick(); await ruhe();
+  const kurs = anfragen.filter((m) => m.action === 'course');
+  assert.strictEqual(kurs.length, 1, 'gedrosselt: eine Anfrage');
+  assert.deepStrictEqual({ source: kurs[0].source, courseId: kurs[0].courseId }, { source: 'chessable', courseId: '207313' });
+  assert.strictEqual(kacheln[0].kinder.length, 1);
+  assert.strictEqual(kacheln[0].kinder[0].textContent, '🎬 ✓');
+  assert.strictEqual(kacheln[0].kinder[0].title, 'Video in RookHub gesichert');
+  assert.strictEqual(kacheln[1].kinder.length, 0);
+});
+
+test('Kein automatisches Sichern mehr (v1.88.4): Abspielen reiht nichts ein, auch nicht mit altem rcVideoAuto', async () => {
+  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1, { store: { rcVideoAuto: true } });
+  await ruhe();
+  w.vimeo({ event: 'ready' });
+  w.vimeo('{"event":"play","data":{"seconds":0}}');
+  await ruhe();
+  assert.strictEqual(w.nachrichten.length, 0);
+  const quelle = fs.readFileSync(path.join(EXT, 'video-archiv-page.js'), 'utf8');
+  assert.ok(!/postMessage|rcVideoAuto\b.*get|createAutoGate/.test(quelle.replace(/\/\/[^\n]*/g, '')), 'kein Player-Abo, keine Einstellung');
 });

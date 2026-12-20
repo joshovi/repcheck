@@ -363,7 +363,7 @@ test('Lauf: Abbrechen verwirft den Upload in RookHub', async () => {
   assert.strictEqual(st.errors.length, 0);
 });
 
-test('Warteschlange: keine Duplikate, Auto-Regeln, Player-Nachrichten', () => {
+test('Warteschlange: keine Duplikate, Auto-Regeln', () => {
   const st = { queue: [{ source: 'chessly', vimeoId: '1' }], current: { item: { source: 'chessly', vimeoId: '2' } },
     done: [{ source: 'chessly', vimeoId: '3' }], errors: [{ source: 'chessable', vimeoId: '4' }] };
   const items = ['1', '2', '3', '4', '5', '5', 'x'].map((v) => ({ source: v === '4' ? 'chessable' : 'chessly', vimeoId: v }));
@@ -373,20 +373,8 @@ test('Warteschlange: keine Duplikate, Auto-Regeln, Player-Nachrichten', () => {
   const auto = Queue.planEnqueue(st, items, { auto: true });
   assert.deepStrictEqual(auto.fresh.map((i) => i.vimeoId), ['5'], 'automatisch: kürzlich gesicherte/fehlgeschlagene nicht nochmal');
   assert.deepStrictEqual(Queue.planEnqueue({}, [{ source: 'chessly', vimeoId: '5' }, { source: 'chessable', vimeoId: '5' }]).fresh.length, 2, 'Quelle gehört zum Schlüssel');
-  const g = Queue.createAutoGate();
-  assert.strictEqual(g.shouldFire('/a'), true);
-  assert.strictEqual(g.shouldFire('/a'), false);
-  g.forget('/a');
-  assert.strictEqual(g.shouldFire('/a'), true);
-  assert.strictEqual(Queue.autoEnabled(undefined), true, 'Standard an: ohne gespeicherten Wert an');
-  assert.strictEqual(Queue.autoEnabled(null), true);
-  assert.strictEqual(Queue.autoEnabled(false), false);
-  assert.strictEqual(Queue.autoEnabled(true), true);
-  assert.strictEqual(Queue.vimeoEvent('https://player.vimeo.com', '{"event":"play"}'), 'play');
-  assert.strictEqual(Queue.vimeoEvent('https://player.vimeo.com', { event: 'ready' }), 'ready');
-  assert.strictEqual(Queue.vimeoEvent('https://evil.example', '{"event":"play"}'), null);
-  assert.strictEqual(Queue.vimeoEvent('https://player.vimeo.com', 'kein json'), null);
-  assert.ok(Queue.isPlaying('playProgress') && !Queue.isPlaying('ready'));
+  // Automatik beim Anschauen entfallen (v1.88.4): die Lib exportiert nur noch die Warteschlangen-Regeln.
+  assert.deepStrictEqual(Object.keys(Queue).sort(), ['keyOf', 'planEnqueue']);
 });
 
 test('Lauf: automatisch eingereihtes Video wird nicht doppelt eingereiht', async () => {
@@ -499,6 +487,11 @@ test('Nicht verfügbar: ohne Verbindung, älteres RookHub (404), ohne Speicheror
   netz.vor(3 * 60 * 1000);
   await netz.archiv.handle({ action: 'available' });
   assert.strictEqual(netz.aufrufe.length, 2, 'Netzfehler wird bald erneut gefragt');
+});
+
+test('Kursseite (v1.88.4): course fragt RookHub, älteres RookHub (404) → items null', async () => {
+  const w = welt();
+  assert.deepStrictEqual(await w.archiv.handle({ action: 'course', source: 'chessable', courseId: '207313' }), { items: null });
 });
 
 test('Schon in RookHub (v1.88.3): erneutes Sichern von Hand schickt nur die Metadaten (claim ohne Nachweis), automatisch nicht', async () => {

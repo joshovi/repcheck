@@ -15,7 +15,7 @@ Fehlerliste „Vimeo HTTP 403", ist das die Ursache — dann Chrome benutzen.
   Video-Endpunkte (RookHub ≥ 1.178.0, Speicherort eingerichtet). Der Hintergrund fragt das über `POST videos/known` mit
   leerer Liste ab (`{type:'rc-video', action:'available'}`) und merkt sich die Antwort in `chrome.storage.local`
   `rcVideoAvailable` (je Instanz+Token; vorhanden 6 h, fehlt — 404/405, 503 `videos_not_configured`, 401 — 30 min,
-  Netzfehler 2 min). Sonst gibt es weder Leiste noch Popup-Abschnitt, und die Automatik ruht. Ausnahme: weder Token noch Gast
+  Netzfehler 2 min). Sonst gibt es weder Leiste noch Popup-Abschnitt. Ausnahme: weder Token noch Gast
   (`reason: not_connected`) → das Popup zeigt den Abschnitt auf Kursseiten; der Klick ruft `ensureImportAccess` (dieselbe
   Einmal-Zustimmung wie „Kurs holen"), fragt die Fähigkeit mit `force` neu und schickt erst dann `saveOne`/`saveAll` an die Seite.
 - Auf einer Kursseite erscheint unten rechts die Leiste **🎬 Videos sichern**:
@@ -25,15 +25,15 @@ Fehlerliste „Vimeo HTTP 403", ist das die Ursache — dann Chrome benutzen.
 - Dieselben Knöpfe und der Fortschritt stehen im Popup (Abschnitt „Videos sichern"): laufendes Video mit Prozent, gesendeten
   MB, Auflösung und Restzeit, Warteschlange mit geschätzter Gesamtzeit, Fehler, **Video abbrechen**, **Alle abbrechen**,
   **Fehlgeschlagene erneut**, **Liste leeren**, **Fortsetzen**.
-- **Automatisch beim Anschauen** (Schalter im Popup „Videos beim Anschauen automatisch sichern", `rcVideoAuto`, **Standard AN** seit v1.88.2 (Wunsch des Users 20.12.2026) — fehlt der Wert, ist die Automatik an; nur ein gespeichertes `false` schaltet aus):
-  sobald der eingebettete Vimeo-Player „play"/„playProgress" an die Seite meldet (die Leiste abonniert diese Ereignisse per
-  postMessage), wird die geöffnete Lektion bzw. das Kapitel eingereiht — je Seite einmal. Kommt nie eine Player-Nachricht an,
-  reicht als Rückfall: Lektion mit eingebettetem Video 20 s geöffnet. Keine Duplikate (`lib/video-queue.js`): nicht, was schon
-  in der Warteschlange oder in Arbeit ist; automatisch auch nicht, was kürzlich gesichert wurde oder fehlgeschlagen ist
-  (fehlgeschlagene von Hand über „Fehlgeschlagene erneut"). Der Lauf geht im Hintergrund weiter, auch beim Lektionswechsel.
+- **Kein automatisches Sichern** (seit v1.88.4, Wunsch des Users 20.12.2026): der Schalter „Videos beim Anschauen automatisch
+  sichern" (`rcVideoAuto`, v1.87.0–1.88.3) ist entfernt, die Leiste hört nicht mehr auf den Vimeo-Player. Grund: die beim
+  Anschauen geladenen Teile lassen sich nicht wiederverwenden — die Erweiterung lädt das Video ohnehin selbst noch einmal.
+  Ein alter gespeicherter Wert wird ignoriert.
 - Vor dem Einreihen fragt die Erweiterung RookHub, welche Videos schon fertig da sind (`videos/known`) — die werden übersprungen.
   Seit v1.88.3 schickt ein Klick von Hand für solche Videos die aktuellen Metadaten (Titel, Abschnitte) per `POST videos/claim`
   ohne Nachweis; RookHub aktualisiert damit das eigene Video (so lassen sich falsche Abschnitte reparieren).
+- Chessable-Kursübersicht (seit v1.88.4): Kapitel, deren Video schon in RookHub liegt, tragen „🎬 ✓“ neben Chessables
+  Fortschritt (`GET videos/course`, eine Anfrage je Kurs und Minute; auch mit Gastprofil).
 - Chessable-Abschnitte (Varianten des Kapitels, `videoStart`/`videoEnd`): sind alle Startzeiten gleich (Chessable liefert dann
   0), gibt es keine echten Zeitmarken — die Abschnitte gehen ohne `startSec` hinaus.
 
