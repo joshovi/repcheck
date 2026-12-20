@@ -63,6 +63,7 @@
   const { analyzeGame, fenBeforeMove, ensurePositionSet, loadRepertoireFromDir } = C.localRepertoire;
   const { rcApplyLang, togglePanel } = C.panel;
   const { injectFloatingButton, syncChessableButton, syncSaveButton, refreshFloatingButton } = C.floating;
+  const { showNoRepertoireCard, hideNoRepertoireCard } = C.floating;
   C.rookhubApi.init({ t });
   C.gameMeta.init({ getAdapter, detectSiteKey, getGameMoves });
   C.overview.init({
@@ -196,7 +197,7 @@
   // lokale Set, falls vorhanden (Offline-Modus).
   //
   // Das Ergebnis steht in der Zugliste (highlightDeviation). Scheitert die Pruefung (keine Zuege,
-  // RookHub-Fehler inkl. 401 „Token ungueltig", kein Repertoire), zeigt der ♟-Knopf ✗ und den
+  // RookHub-Fehler inkl. 401 „Token ungueltig", kein Repertoire ohne RookHub), zeigt der ♟-Knopf ✗ und den
   // uebersetzten Grund im title, nach CHECK_FAIL_MS wieder ♟ — wie 💾. Bis v1.68.7 liefen diese Faelle
   // in showBanner, seit v1.14.0 ein No-op: der Klick endete stumm.
   const CHECK_FAIL_MS = 3000;
@@ -237,12 +238,21 @@
     if (key === lastGameMovesKey) return;
     lastGameMovesKey = key;
 
+    // Token ODER Gast (loadRookhubConfig, v1.85.0).
     const cfg = await loadRookhubConfig().catch(() => null);
     if (cfg && cfg.url && cfg.token) {
       try {
         const analysis = await rookhubAnalyzeGame(cfg, gameMoves);
-        renderAnalysis(gameMoves, analysis);
-        return;
+        // Leerzustand (v1.85.0): kein für die Prüfung markiertes Repertoire (code 'no_repertoire', ältere RookHub:
+        // repertoireFileCount 0). Ein lokales Set greift dann wie bisher; sonst statt des ✗ eine bleibende Karte mit
+        // den Wegen zu einem Repertoire (Popup). Kein Netz, kein Token, sonstige Fehler bleiben beim ✗-Tooltip.
+        if (self.RepCheckRookhub && self.RepCheckRookhub.isNoRepertoire(analysis)) {
+          if (!repertoirePositions) { lastGameMovesKey = ''; showNoRepertoireCard(); return; }
+        } else {
+          hideNoRepertoireCard();
+          renderAnalysis(gameMoves, analysis);
+          return;
+        }
       } catch (e) {
         console.warn('[RepertoireChecker] RookHub analyze failed:', e);
         if (!repertoirePositions) {

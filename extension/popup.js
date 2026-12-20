@@ -116,32 +116,20 @@ document.getElementById('open-settings').addEventListener('click', () => {
 
 document.getElementById('open-page-panel').addEventListener('click', () => triggerInTab('openSettings'));
 
-// Holt die Repertoire-Liste vom RookHub-Server via Background-Worker (CORS-frei).
+// Holt die für die Prüfung markierten Eröffnungs-Repertoires vom RookHub-Server via Background-Worker (CORS-frei), mit
+// Token ODER Gast (lib/rookhub-client.js fetchRepertoires; Gast-401 → einmal neu anlegen, nur mit Zustimmung).
 function fetchRookhubRepertoires(cfg) {
-  const baseUrl = (cfg.url || '').replace(/\/$/, '');
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage({
-      type: 'rookhub-fetch',
-      url: baseUrl + '/api/extension/repertoires?kind=opening',
-      method: 'GET',
-      headers: {
-        'Authorization': 'Bearer ' + cfg.token,
-        'Accept': 'application/json',
-      },
-      expect: 'json',
-    }, (resp) => {
-      if (chrome.runtime.lastError) {
-        const m = chrome.runtime.lastError.message;
-        // Kein Empfänger (Hintergrund läuft nicht, v1.81.2): übersetzt statt der rohen Browsermeldung.
-        reject(new Error(self.RepCheckRookhub && self.RepCheckRookhub.isNoReceiver(m) ? t('err.backgroundUnreachable') : m));
-        return;
-      }
-      if (!resp) { reject(new Error(t('err.noBackground'))); return; }
-      if (resp.status === 401) { reject(new Error(t('err.tokenInvalid'))); return; }
-      if (!resp.ok) { reject(new Error(resp.error || t('err.http', { status: resp.status }))); return; }
-      resolve(Array.isArray(resp.body) ? resp.body : []);
-    });
-  });
+  return self.RepCheckRookhub.fetchRepertoires(chrome, cfg, {}, t);
+}
+
+// Leerzustand der Prüfung (v1.85.0): null = nichts zu zeigen; { cfg } = kein markiertes Repertoire für cfg (Token oder
+// Gast) bzw. cfg null = weder Token noch Gast. popup-repertoires.js zeichnet die Box; es hängt sich in repStateHooks ein
+// (spätere Skripte dürfen hier nicht direkt gerufen werden, s. repaintHooks) und liest beim Laden den letzten Stand.
+let repEmptyState = null;
+const repStateHooks = [];
+function setRepEmpty(state) {
+  repEmptyState = state;
+  for (const h of repStateHooks) h();
 }
 
 // Zuletzt gezeigte Liste — für das Neubeschriften nach einem Sprachwechsel.
@@ -174,6 +162,8 @@ function renderRepertoireList(items) {
   REP_EL.style.display = 'block';
 }
 
+// Seit v1.85.0 (RookHub ≥ 1.179.0, Gäste dürfen alles): ohne Token das Gastprofil derselben Instanz ({ url, token,
+// guest: true }, readImportConfig) — für Repertoire-Liste und Sharebar. „Verbunden" bleibt der echte Token.
 // Die RookHub-Config liegt in chrome.storage.local (Key `rookhubConfig`, geschrieben
 // von Popup und Worker — seit v1.68.2 nie mehr aus dem Seiten-Panel). Das ist hier die
 // EINZIGE Quelle: die IndexedDB `RepertoireCheckerDB` ist origin-scoped (chess.com/lichess)
@@ -184,7 +174,10 @@ function readRookhubConfigFromStorage() {
     if (!chrome.storage || !chrome.storage.local) { resolve(null); return; }
     chrome.storage.local.get('rookhubConfig', (res) => {
       const c = res && res.rookhubConfig;
-      resolve(c && c.url && c.token ? c : null);
+      if (c && c.url && c.token) { resolve(c); return; }
+      const R = self.RepCheckRookhub;
+      if (!R || typeof R.readImportConfig !== 'function') { resolve(null); return; }
+      R.readImportConfig(chrome).then((g) => resolve(g && g.guest ? g : null), () => resolve(null));
     });
   });
 }
@@ -205,26 +198,31 @@ async function refreshStatus() {
   const config = await readRookhubConfigFromStorage();
 
   if (config && config.url && config.token) {
-    setStatus('status', 'popup.rookhub.loading');
+    // Gastprofil (v1.80.0): die Statuszeile lädt zum Verbinden ein (bleibt so, Wunsch des Users); die Repertoire-Liste
+    // und der Leerzustand gelten seit v1.85.0 für Gäste genauso.
+    if (config.guest) setStatus('status empty', 'popup.guest.status');
+    else setStatus('status', 'popup.rookhub.loading');
     try {
       const items = await fetchRookhubRepertoires(config);
       if (items.length > 0) {
-        setStatus('status loaded', 'popup.rookhub.connected', { count: items.length });
+        if (!config.guest) setStatus('status loaded', 'popup.rookhub.connected', { count: items.length });
         renderRepertoireList(items);
+        setRepEmpty(null);
       } else {
-        setStatus('status empty', 'popup.rookhub.noOpenings');
+        if (!config.guest) setStatus('status empty', 'popup.rookhub.noOpenings');
+        renderRepertoireList(null);
+        setRepEmpty({ cfg: config });
       }
     } catch (e) {
       setStatus('status error', 'popup.rookhub.error', { error: e.message });
+      setRepEmpty(null);
     }
     return;
   }
 
-  // Gastprofil (v1.80.0): Kurse wurden ohne Konto geholt — erkennbar machen und zum Verbinden einladen.
-  const guest = self.RepCheckRookhub && self.RepCheckRookhub.readImportConfig
-    ? await self.RepCheckRookhub.readImportConfig(chrome) : null;
-  if (guest && guest.guest) { setStatus('status empty', 'popup.guest.status'); return; }
   setStatus('status empty', 'popup.none');
+  renderRepertoireList(null);   // nach „Trennen" keine Liste des alten Kontos stehen lassen
+  setRepEmpty({ cfg: null });
 }
 
 refreshStatus();

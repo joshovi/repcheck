@@ -317,13 +317,15 @@ test('Popup: jede Import-Aktion fragt vorher ensureImportAccess (Zustimmung/Gast
   }
 });
 
-test('Content-Scripts der Import-Wege benutzen den Import-Client (Gast), „verbunden" bleibt rookhubConfig', () => {
+test('Content-Scripts benutzen Import-Client und Gast-Fallback, nur die Verbinden-Karte bleibt an rookhubConfig', () => {
   for (const f of ['chessable-activity.js', 'chessiverse-activity.js', 'chesscom-course-activity.js', 'chessly-activity.js']) {
     assert.match(lies('extension/' + f), /create\(\{ t, chrome: [^}]*auth: 'import' \}\)/, f);
   }
   const ca = lies('extension/chessable-activity.js');
-  for (const teil of ['RP', 'CI', 'PR']) assert.match(ca, new RegExp(teil + '\\.init\\(\\{[^}]*readConfig: readImportConfig'), teil);
-  for (const teil of ['T', 'CX', 'CA', 'BN']) assert.doesNotMatch(ca, new RegExp(teil + '\\.init\\(\\{[^}]*readConfig: readImportConfig'), teil);
+  // Seit v1.85.0 (Gäste dürfen alles) auch Trainingszeit (T), Kurs-Kontext/Linien merken (CX) und Mitschnitt-Wege (CA);
+  // nur die Verbinden-Karte (BN) hängt weiter an „verbunden" = echtes Konto.
+  for (const teil of ['RP', 'CI', 'PR', 'T', 'CX', 'CA']) assert.match(ca, new RegExp(teil + '\\.init\\(\\{[^}]*readConfig: readImportConfig'), teil);
+  for (const teil of ['BN']) assert.doesNotMatch(ca, new RegExp(teil + '\\.init\\(\\{[^}]*readConfig: readImportConfig'), teil);
 });
 
 // popup-guest.js in einer vm: Zustimmungs-Box zeigen, „Abbrechen"/„Erlauben" klicken.

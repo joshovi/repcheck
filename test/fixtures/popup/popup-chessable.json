@@ -1,6 +1,12 @@
 {
  "wirkung": [
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"auto-use-ext\",\"change\"]",
   "[\"on\",\"ban-risk-show\",\"change\"]",
+  "[\"on\",\"button\",\"click\"]",
   "[\"on\",\"button\",\"click\"]",
   "[\"on\",\"button\",\"click\"]",
   "[\"on\",\"button\",\"click\"]",
@@ -53,6 +59,7 @@
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
+  "[\"storage.get\",[\"rcAutoUseForExtension\"]]",
   "[\"storage.get\",[\"rcLang\"]]",
   "[\"storage.get\",[\"rcOnboarding\",\"rcButtonsNotice\",\"rcCourseFetched\",\"chessableButtons\"]]",
   "[\"storage.get\",[\"rookhubConfig\",\"rookhubGuest\"]]",
@@ -71,6 +78,9 @@
   "[\"window.on\",\"unload\"]"
  ],
  "start": {
+  "auto-use-ext": {
+   "checked": true
+  },
   "ban-risk-show": {
    "checked": true
   },
@@ -208,6 +218,9 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
+  "rep-empty": {
+   "display": "none"
+  },
   "repertoires": {
    "display": "block",
    "kinder": [
@@ -226,6 +239,9 @@
   }
  },
  "kroatisch": {
+  "auto-use-ext": {
+   "checked": true
+  },
   "ban-risk-show": {
    "checked": true
   },
@@ -367,6 +383,9 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
+  "rep-empty": {
+   "display": "none"
+  },
   "repertoires": {
    "display": "block",
    "kinder": [
@@ -385,6 +404,9 @@
   }
  },
  "nachKlicks": {
+  "auto-use-ext": {
+   "checked": true
+  },
   "ban-risk-show": {
    "checked": true
   },
@@ -537,8 +559,18 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
-  "repertoires": {
+  "rep-empty": {
    "display": "block",
+   "kinder": [
+    "Još nema repertoara za provjeru",
+    "RepCheck uspoređuje tvoje partije s repertoarom otvaranja na RookHubu. Ovako ga dobivaš:",
+    "UL",
+    "Još nisi povezan s RookHubom: poveži se u postavkama ili započni s anonimnim gostujućim profilom.",
+    "Stvori gostujući profil"
+   ]
+  },
+  "repertoires": {
+   "display": "none",
    "kinder": [
     "Repertoar (1)",
     "UL"

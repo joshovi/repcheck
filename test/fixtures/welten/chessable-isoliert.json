@@ -50,7 +50,10 @@
  ],
  [
   "storage.get",
-  "rookhubConfig"
+  [
+   "rookhubConfig",
+   "rookhubGuest"
+  ]
  ],
  [
   "setInterval",
@@ -148,17 +151,17 @@
   "chessableToken"
  ],
  [
-  "runtime.sendMessage",
-  "rookhub-fetch",
-  "https://rookhub.example/api/extension/repertoires",
-  "GET"
- ],
- [
   "window.postMessage",
   {
    "__repcheck": "rookhub-url",
    "url": "https://rookhub.example"
   }
+ ],
+ [
+  "runtime.sendMessage",
+  "rookhub-fetch",
+  "https://rookhub.example/api/extension/repertoires",
+  "GET"
  ],
  [
   "storage.get",
@@ -328,7 +331,10 @@
  ],
  [
   "storage.get",
-  "rookhubConfig"
+  [
+   "rookhubConfig",
+   "rookhubGuest"
+  ]
  ],
  [
   "storage.get",
@@ -384,7 +390,10 @@
  ],
  [
   "storage.get",
-  "rookhubConfig"
+  [
+   "rookhubConfig",
+   "rookhubGuest"
+  ]
  ],
  [
   "runtime.sendMessage",
@@ -511,8 +520,7 @@
  [
   "storage.get",
   [
-   "rookhubConfig",
-   "rookhubGuest"
+   "rcAutoUseForExtension"
   ]
  ],
  [
@@ -520,6 +528,13 @@
   {
    "started": true
   }
+ ],
+ [
+  "storage.get",
+  [
+   "rookhubConfig",
+   "rookhubGuest"
+  ]
  ],
  [
   "runtime.sendMessage",
@@ -558,15 +573,24 @@
  ],
  [
   "storage.get",
-  "rookhubConfig"
+  [
+   "rookhubConfig",
+   "rookhubGuest"
+  ]
  ],
  [
   "storage.get",
-  "rookhubConfig"
+  [
+   "rookhubConfig",
+   "rookhubGuest"
+  ]
  ],
  [
   "storage.get",
-  "rookhubConfig"
+  [
+   "rookhubConfig",
+   "rookhubGuest"
+  ]
  ],
  [
   "runtime.sendMessage",

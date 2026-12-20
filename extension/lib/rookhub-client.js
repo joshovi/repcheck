@@ -149,9 +149,10 @@
   // Ohne Verbindung holt RepCheck Kurse trotzdem: nach einer einmaligen Zustimmung (`rcGuestConsent`, nur
   // 'granted' wird gemerkt — eine Ablehnung fragt beim nächsten Versuch wieder) legt POST /api/extension/guest
   // ein anonymes Gastkonto samt Extension-Token an. Der Gast-Token liegt GETRENNT von `rookhubConfig` unter
-  // `rookhubGuest` = { url, token, tokenId, username, createdAt } — „verbunden" (Partie speichern, Teilen,
-  // Repertoire-Prüfung auf chess.com/lichess) bleibt damit unverändert an `rookhubConfig.token` gebunden. NUR die
-  // Kurs-Import-Wege (und der PGN-Download) nehmen readImportConfig: das echte Token, sonst den Gast. Ein Gast gilt
+  // `rookhubGuest` = { url, token, tokenId, username, createdAt } — „verbunden" (Statuszeile, Verbinden-Karte,
+  // „Erste Schritte") bleibt an `rookhubConfig.token` gebunden. Seit v1.85.0 (RookHub ≥ 1.179.0) nehmen ALLE Wege zu
+  // RookHub readImportConfig (Import, Download, Prüfung, 💾, Zeilenknopf, Teilen, Trainingszeit …): das echte Token,
+  // sonst den Gast. Ein Gast gilt
   // nur für DIE Instanz, an die gerade gesendet würde (konfigurierte Adresse, sonst die Standard-Adresse) — der
   // Worker-Proxy erlaubt genau diese beiden Ziele, ein Gast öffnet also kein weiteres.
   // Verbindet der Nutzer später ein echtes Konto, übernimmt POST /api/extension/guest/merge alles ins Konto
@@ -374,6 +375,68 @@
     return err;
   }
 
+  // ─── Gäste dürfen alles, Leerzustand, Einstellung (v1.85.0, braucht RookHub ≥ 1.179.0) ──────────────────────
+  // Neue Repertoires automatisch für die Prüfung markieren (`rcAutoUseForExtension`, Popup → Einstellungen). Fehlt der
+  // Schlüssel, gilt true. Jeder Kurs-Import (course-import, chessable/ingest, ingest/chunk, ingest/live) schickt den Wert
+  // als `useForExtension` mit — der Server setzt UseForExtension nur, wenn er dabei ein Eröffnungs-Repertoire NEU anlegt;
+  // ältere Server ignorieren das Feld. Gelesen wird beim Senden, nicht beim Laden.
+  const AUTO_USE_KEY = 'rcAutoUseForExtension';
+  async function readAutoUseForExtension(chromeApi) {
+    const v = (await storageGet(chromeApi, [AUTO_USE_KEY]))[AUTO_USE_KEY];
+    return v !== false;
+  }
+  async function withUseForExtension(chromeApi, body) {
+    return Object.assign({}, body || {}, { useForExtension: await readAutoUseForExtension(chromeApi) });
+  }
+
+  // Anfrage mit einer Config aus readImportConfig ({ url, token, guest }) — für alle Wege, die seit v1.85.0 auch Gäste
+  // gehen (Prüfung, 💾, Knopf je Partiezeile, Teilen, Repertoire-Liste …). Liefert die ROHE Worker-Antwort (die Aufrufer
+  // haben eigene Fehlerbilder). Liefert ein GAST-Token 401 (abgelaufen, widerrufen, übernommen), wird er verworfen und
+  // EINMAL neu angelegt — nur wenn die Zustimmung schon vorlag (ensureImportConfig mit recreate prüft rcGuestConsent),
+  // dann wird wiederholt; `cfg` trägt danach den neuen Token. Ein echter Token wird nie gegen einen Gast getauscht.
+  // `sendFn(msg)` (optional) ersetzt den Versand, z. B. den eigenen Proxy von content.js.
+  async function sendAuthed(chromeApi, cfg, path, ro, t, sendFn) {
+    const send = typeof sendFn === 'function' ? sendFn : (m) => sendVia(chromeApi, m, t);
+    let resp = await send(buildMessage(cfg, path, ro));
+    if (resp && resp.status === 401 && cfg && cfg.guest) {
+      await clearGuest(chromeApi, cfg.token);
+      let neu;
+      try { neu = await ensureImportConfig(chromeApi, { t, recreate: true }); } catch (e) { return resp; }
+      cfg.url = neu.url;
+      cfg.token = neu.token;
+      cfg.guest = !!neu.guest;
+      resp = await send(buildMessage(cfg, path, ro));
+    }
+    return resp;
+  }
+
+  // Leerzustand der Prüfung: RookHub ≥ 1.179.0 meldet code 'no_repertoire', ältere nur repertoireFileCount 0.
+  function isNoRepertoire(analysis) {
+    return !!analysis && (analysis.code === 'no_repertoire' || analysis.repertoireFileCount === 0);
+  }
+
+  // GET /api/extension/repertoires — ohne `all` nur die für die Prüfung markierten Eröffnungs-Repertoires (wie bisher),
+  // mit `all` (RookHub ≥ 1.179.0) ALLE eigenen Eröffnungs-Repertoires samt useForExtension. Ältere Server ignorieren
+  // all=true und liefern nur die markierten. Wirft bei Fehlern (responseError).
+  async function fetchRepertoires(chromeApi, cfg, opts, t) {
+    const o = opts || {};
+    const path = '/api/extension/repertoires?' + (o.all ? 'all=true&' : '') + 'kind=opening';
+    const resp = await sendAuthed(chromeApi, cfg, path, { method: 'GET' }, t, o.send);
+    if (!resp || !resp.ok) throw responseError(resp, t);
+    return Array.isArray(resp.body) ? resp.body : [];
+  }
+
+  // PUT /api/extension/repertoires/{id}/use-for-extension (RookHub ≥ 1.179.0) → { id, useForExtension }. 404 = nicht das
+  // eigene Repertoire oder eine Instanz ohne den Endpunkt; ohne Servertext heißt das „RookHub zu alt".
+  async function setUseForExtension(chromeApi, cfg, id, on, t, sendFn) {
+    const path = '/api/extension/repertoires/' + encodeURIComponent(id) + '/use-for-extension';
+    const resp = await sendAuthed(chromeApi, cfg, path, { method: 'PUT', body: { useForExtension: !!on } }, t, sendFn);
+    if (resp && resp.status === 404 && !(resp.body && typeof resp.body.message === 'string')) throw tooOldError(t);
+    if (!resp || !resp.ok) throw responseError(resp, t);
+    const b = resp.body || {};
+    return { id: b.id != null ? b.id : id, useForExtension: typeof b.useForExtension === 'boolean' ? b.useForExtension : !!on };
+  }
+
   // ─── Große Kurse in Teilen (v1.84.0) ────────────────────────────────────────────────────────────────────
   // Gemeldet 19.12.2026 (chessiverse, bezahlter Kurs): „reading → sending → invalid json“. Der Kurs war als EINE Anfrage
   // über 15 MB — nginx antwortete mit einer HTML-413, der Worker meldete „invalid json“; lief der Upload länger als 30 s,
@@ -531,7 +594,8 @@
       return sendWithWake(chromeApi(), msg, t);
     }
     // Import-Wege (lange Läufe) überstehen einen Neustart von RookHub; andere Aufrufer melden sofort.
-    const retrying = o.auth === 'import' || o.retryTransient === true;
+    // `retryTransient: false` schaltet das für einen Import-Client ab (kurze Popup-Abfragen sollen sofort melden).
+    const retrying = o.retryTransient === true || (o.auth === 'import' && o.retryTransient !== false);
     function sendR(msg) {
       return retrying ? sendRetrying(send, msg, o.onRetry) : send(msg);
     }
@@ -582,7 +646,8 @@
 
     return {
       request, send, readConfig: () => readConfig(chromeApi()),
-      courseImport: (body, ro) => courseImport(request, body, t, ro),
+      // useForExtension (Einstellung rcAutoUseForExtension) reist in JEDER Anfrage mit, bei Teil-Uploads in jedem Teil.
+      courseImport: async (body, ro) => courseImport(request, await withUseForExtension(chromeApi(), body), t, ro),
     };
   }
 
@@ -592,6 +657,8 @@
     clientLabel, createGuest, ensureImportConfig, mergeGuest, pgnFormat, pgnFileName, fetchCoursePgn, saveTextFile,
     isNoReceiver, sendWithWake, WAKE_RETRY_MS, isTransient, sendRetrying, TRANSIENT_RETRY_MS,
     COURSE_PART_BYTES, COURSE_MAX_PARTS, utf8Length, splitCoursePgn, sha256Hex, courseImport, PART_RETRY_MS,
+    AUTO_USE_KEY, readAutoUseForExtension, withUseForExtension, sendAuthed, isNoRepertoire, fetchRepertoires,
+    setUseForExtension,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckRookhub = api;

@@ -8,7 +8,7 @@
 // Oben im Popup ein oeffentlicher Nur-Ansehen-Link (/l/{token}) zur gerade auf
 // chess.com/lichess gespielten Zugfolge. Beim Oeffnen des Popups wird die
 // aktuelle Line aus dem Tab gelesen und serverseitig als Line geteilt (Dedup:
-// dieselbe Zugfolge -> derselbe Link). Braucht eine konfigurierte RookHub-Instanz.
+// dieselbe Zugfolge -> derselbe Link). Braucht einen Token oder (seit v1.85.0) ein Gastprofil.
 const SHAREBAR = document.getElementById('sharebar');
 const SHARE_URL = document.getElementById('share-url');
 const COPY_SHARE = document.getElementById('copy-share');
@@ -36,38 +36,19 @@ async function getCurrentLineFromTab(tab) {
   return (res && res.result) || { moves: [], title: '' };
 }
 
-function postShareLine(cfg, moves, title) {
-  const baseUrl = (cfg.url || '').replace(/\/$/, '');
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage({
-      type: 'rookhub-fetch',
-      url: baseUrl + '/api/extension/share-line',
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + cfg.token,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify({ moves, title }),
-      expect: 'json',
-    }, (resp) => {
-      if (chrome.runtime.lastError) {
-        const m = chrome.runtime.lastError.message;
-        // Kein Empfänger (Hintergrund läuft nicht, v1.81.2): übersetzt statt der rohen Browsermeldung.
-        reject(new Error(self.RepCheckRookhub && self.RepCheckRookhub.isNoReceiver(m) ? t('err.backgroundUnreachable') : m));
-        return;
-      }
-      if (!resp) { reject(new Error(t('err.noBackground'))); return; }
-      if (resp.status === 401) { reject(new Error(t('err.tokenInvalid'))); return; }
-      if (!resp.ok) { reject(new Error(resp.error || t('err.http', { status: resp.status }))); return; }
-      resolve(resp.body);
-    });
-  });
+// Token ODER Gast (v1.85.0): lib/rookhub-client.js sendAuthed (Gast-401 → einmal neu anlegen, nur mit Zustimmung);
+// Fehlertexte über responseError (401 → Token ungültig, 403 guest_account bei RookHub < 1.179.0 → guest.err.account,
+// kein Empfänger → err.backgroundUnreachable).
+async function postShareLine(cfg, moves, title) {
+  const R = self.RepCheckRookhub;
+  const resp = await R.sendAuthed(chrome, cfg, '/api/extension/share-line', { body: { moves, title } }, t);
+  if (!resp || !resp.ok) throw R.responseError(resp, t);
+  return resp.body;
 }
 
 async function initShareBar() {
   const cfg = await readRookhubConfigFromStorage();
-  if (!cfg) return; // ohne RookHub-Config kein Teilen-Link
+  if (!cfg) return; // weder Token noch Gast: kein Teilen-Link
   const tab = await getActiveTab();
   if (!tab || !tab.url || !/^https:\/\/(www\.chess\.com|lichess\.org)\//.test(tab.url)) return;
   SHAREBAR.style.display = 'block';

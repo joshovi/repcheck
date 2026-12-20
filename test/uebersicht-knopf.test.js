@@ -494,11 +494,15 @@ test('„In RookHub analysieren" geht ueber die Extension-Flaeche (das API-Token
 
 // „known" unterscheidet „keine davon" ([]) von „keine Auskunft" (null). Ausgefuehrt wird die AUSGELIEFERTE
 // Funktion mit gestubbtem rookhubProxy.
+// Seit v1.85.0 laeuft der Abruf ueber authed() (lib/rookhub-client.js sendAuthed, Token ODER Gast) — mitgeladen.
 function ladeKnownGames(proxy) {
   const fn = finde('async function rookhubKnownGames(', 'function buildShareLink(');
   assert.match(fn, /\/api\/extension\/games\/known/);
+  const hilfe = finde('// Anfrage mit Token ODER Gast', '// POST /api/extension/analyze-game');
   const rufe = [];
-  const known = new Function('rookhubProxy', fn + '\nreturn rookhubKnownGames;')(async (req) => { rufe.push(req); return proxy(req); });
+  const self = { RepCheckRookhub: require('../extension/lib/rookhub-client.js') };
+  const known = new Function('rookhubProxy', 'self', 'chrome', 't', hilfe + fn + '\nreturn rookhubKnownGames;')(
+    async (req) => { rufe.push(req); return proxy(req); }, self, {}, (k) => k);
   return { known, rufe };
 }
 const CFG = { url: 'https://rookhub.example/', token: 'rkh_x' };

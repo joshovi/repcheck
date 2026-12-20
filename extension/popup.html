@@ -52,6 +52,14 @@
   .onb-list li.done .onb-mark::before { content: '✓'; color: #2a8c4a; font-weight: 600; }
   .onb-list li.done a { color: #7a8a9a; text-decoration: line-through; }
   .notice { background: #fff8e1; border-color: #ffe082; font-size: 12px; color: #5d4200; }
+  #rep-empty { max-height: none; }
+  #rep-empty b { display: block; margin-bottom: 4px; }
+  #rep-empty ul { list-style: disc; padding-left: 16px; margin: 4px 0; }
+  #rep-empty li { display: list-item; padding: 1px 0; font-size: 12px; color: #5d4200; }
+  #rep-empty .rep-links a { margin-right: 8px; white-space: nowrap; }
+  #rep-empty .rep-own { margin-top: 6px; }
+  #rep-empty .rep-own label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #2c3e50; padding: 2px 0; }
+  #rep-empty .rep-note { font-size: 11px; color: #b71c1c; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -84,6 +92,7 @@
 </div>
 <div id="status" class="status" data-i18n="popup.status.loading">Lade Status…</div>
 <div id="repertoires" class="repertoires" style="display:none;"></div>
+<div id="rep-empty" class="repertoires notice" style="display:none;"></div>
 <div id="guest-consent" class="ci-alert" style="display:none;"></div>
 <div id="import-note" class="status" style="display:none;"></div>
 <div class="row">
@@ -162,7 +171,7 @@
 <div id="rookhub-conn" class="repertoires">
   <details id="conn-details">
   <summary class="heading" style="cursor:pointer;" data-i18n="popup.conn.optional">RookHub-Konto verbinden (optional)</summary>
-  <div class="conn-hint" style="margin:0 0 6px 0;" data-i18n="popup.conn.optionalHint">Ohne Konto holt RepCheck Kurse über ein anonymes Gastprofil. Ein Konto brauchst du für Repertoire-Prüfung, Partie speichern, Teilen und Trainingszeit; verbindest du später, werden die Gast-Importe übernommen.</div>
+  <div class="conn-hint" style="margin:0 0 6px 0;" data-i18n="popup.conn.optionalHint">Ohne Konto arbeitet RepCheck (nach einmaliger Zustimmung) über ein anonymes Gastprofil: Kurse holen, Repertoire-Prüfung, Partien speichern und teilen, Trainingszeit. Mit Konto bleibt alles dir und ist in RookHub sichtbar; verbindest du später, wird alles aus dem Gastprofil übernommen.</div>
   <div id="conn-state" class="conn-state"></div>
   <input id="conn-url" class="conn-input" placeholder="https://rookhub.example.com" spellcheck="false" autocomplete="off" />
   <button id="conn-pair" class="primary conn-wide" data-i18n="popup.conn.pair">🔗 Mit RookHub verbinden</button>
@@ -177,6 +186,11 @@
     <a id="conn-tokens" href="#" target="_blank" rel="noopener" class="conn-hint" data-i18n="popup.conn.tokens">Tokens in RookHub verwalten ↗</a>
   </details>
   </details>
+</div>
+<div id="check-settings" class="repertoires">
+  <div class="heading" data-i18n="settings.check.heading">Repertoire-Prüfung</div>
+  <label style="font-weight:normal;font-size:12px;display:block;"><input type="checkbox" id="auto-use-ext" checked> <span data-i18n="settings.autoUse">Neue Repertoires automatisch für die Prüfung verwenden</span></label>
+  <div class="conn-hint" data-i18n="settings.autoUseHint">Gilt für Kurse, die RepCheck als Eröffnungsrepertoire neu in RookHub anlegt.</div>
 </div>
 <div id="chessable-settings" class="repertoires">
   <div class="heading" data-i18n="popup.buttons.heading">Chessable-Buttons</div>
@@ -230,6 +244,7 @@
 <script src="popup.js"></script>
 <script src="popup-connection.js"></script>
 <script src="popup-guest.js"></script>
+<script src="popup-repertoires.js"></script>
 <script src="popup-settings.js"></script>
 <script src="popup-share.js"></script>
 <script src="popup-import.js"></script>

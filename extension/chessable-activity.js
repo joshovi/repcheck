@@ -62,15 +62,21 @@
   // Seit v1.80.0 `auth: 'import'`: ohne Verbindung geht der Import an das Gastprofil (rookhubGuest, angelegt nach der
   // Zustimmung im Popup); `rookhubConfig` und damit „verbunden" bleiben davon unberührt.
   const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined, auth: 'import' }) : null;
-  // Ziel der Import-Wege (Kurs holen, Fortschritt ✓/○, geteilter Linien-Cache, Abbruch-Meldungen): echtes Token, sonst
-  // der Gast. Alles andere (Trainingszeit, Linien merken, Sitzungszüge, Verbinden-Karte) liest weiter readConfig.
+  // Ziel der Wege zu RookHub: echtes Token, sonst der Gast. Bis v1.84.x nur Import (Kurs holen, Fortschritt ✓/○, geteilter
+  // Linien-Cache, Abbruch-Meldungen); seit v1.85.0 (RookHub ≥ 1.179.0, Gäste dürfen alles) auch Trainingszeit, Linie
+  // trainiert, Kursart, Linien merken, problem-/session-moves und getReview-Linien. Nur die Verbinden-Karte (BN) und die
+  // URL-Brücke zur MAIN-World lesen weiter readConfig („verbunden" heißt echtes Konto).
   function readImportConfig() {
     if (!self.RepCheckRookhub || typeof self.RepCheckRookhub.readImportConfig !== 'function') return readConfig();
     return self.RepCheckRookhub.readImportConfig(typeof chrome !== 'undefined' ? chrome : undefined);
   }
-  function rookhubRequest(path, body) {
-    if (!Rookhub) return Promise.reject(new Error(t('err.libMissing')));
-    return Rookhub.request(path, { method: 'POST', body });
+  // Alle Aufrufer sind Kurs-Importe (ingest, ingest/chunk, ingest/live): useForExtension (Einstellung
+  // rcAutoUseForExtension, Standard true) reist in JEDER Anfrage mit, auch in jedem Chunk (v1.85.0).
+  async function rookhubRequest(path, body) {
+    if (!Rookhub) throw new Error(t('err.libMissing'));
+    const mit = self.RepCheckRookhub.withUseForExtension
+      ? await self.RepCheckRookhub.withUseForExtension(typeof chrome !== 'undefined' ? chrome : undefined, body) : body;
+    return Rookhub.request(path, { method: 'POST', body: mit });
   }
 
   // ---- Teil-Dateien verdrahten (chessable-activity/*.js, per Manifest VOR dieser Datei geladen) ----
@@ -92,12 +98,12 @@
   const { startDomObserver, ensureProgress, annotateHome } = PR;
   const { cap } = CA;
   T.init({
-    S, readConfig, currentCourseId: CX.currentCourseId, bestCourseName: CX.bestCourseName, lookupCourseKind,
+    S, readConfig: readImportConfig, currentCourseId: CX.currentCourseId, bestCourseName: CX.bestCourseName, lookupCourseKind,
     flushProblemMoves: CA.flushProblemMoves, flushReviewLines: CA.flushReviewLines, flushSessionMoves: CA.flushSessionMoves,
   });
-  CX.init({ S, readConfig, cap });
+  CX.init({ S, readConfig: readImportConfig, cap });
   CA.init({
-    S, readConfig, decodeUid: CX.decodeUid, readChessableToken: CX.readChessableToken,
+    S, readConfig: readImportConfig, decodeUid: CX.decodeUid, readChessableToken: CX.readChessableToken,
     currentCourseId: CX.currentCourseId, showReviewConsentPrompt: BN.showReviewConsentPrompt,
     scheduleAutoImport: BR.scheduleAutoImport, autoImport: BR.autoImport, now: T.now,
   });

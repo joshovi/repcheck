@@ -31,10 +31,12 @@ function paintImportNote() {
 let guestAsk = null;
 function paintGuestConsent() {
   if (!guestAsk) { GUEST_CONSENT_BOX.style.display = 'none'; GUEST_CONSENT_BOX.replaceChildren(); return; }
+  // mode 'profile' (v1.85.0): „Gastprofil anlegen" aus dem Leerzustand — gleiche Zustimmung, allgemeiner Text.
+  const profil = guestAsk.mode === 'profile';
   const titel = document.createElement('b');
-  titel.textContent = t('guest.consent.title');
+  titel.textContent = t(profil ? 'guest.consentProfile.title' : 'guest.consent.title');
   const text = document.createElement('div');
-  text.textContent = t('guest.consent.body', { host: guestAsk.host });
+  text.textContent = t(profil ? 'guest.consentProfile.body' : 'guest.consent.body', { host: guestAsk.host });
   const hinweis = document.createElement('div');
   hinweis.className = 'ci-alert-detail';
   hinweis.textContent = t('guest.consent.hint');
@@ -46,7 +48,7 @@ function paintGuestConsent() {
   nein.addEventListener('click', () => answerGuestConsent(false));
   const ja = document.createElement('button');
   ja.type = 'button';
-  ja.textContent = t('guest.consent.allow');
+  ja.textContent = t(profil ? 'guest.consentProfile.allow' : 'guest.consent.allow');
   ja.addEventListener('click', () => answerGuestConsent(true));
   zeile.append(nein, ja);
   GUEST_CONSENT_BOX.replaceChildren(titel, text, hinweis, zeile);
@@ -62,10 +64,10 @@ function answerGuestConsent(ok) {
 }
 
 // Fragt im Popup nach; liefert true/false. Eine zweite Frage, während eine offen ist, beantwortet die erste mit „nein".
-function askGuestConsent(host) {
+function askGuestConsent(host, mode) {
   if (guestAsk) answerGuestConsent(false);
   return new Promise((resolve) => {
-    guestAsk = { host, resolve };
+    guestAsk = { host, resolve, mode: mode || null };
     paintGuestConsent();
     try { GUEST_CONSENT_BOX.scrollIntoView({ block: 'nearest' }); } catch (e) { /* Kür */ }
   });

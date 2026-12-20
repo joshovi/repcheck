@@ -60,6 +60,13 @@
   "indexedDB.open"
  ],
  [
+  "storage.get",
+  [
+   "rookhubConfig",
+   "rookhubGuest"
+  ]
+ ],
+ [
   "console.log",
   "[RepertoireChecker] Position-Cache nicht lesbar: Error: keine IDB"
  ],

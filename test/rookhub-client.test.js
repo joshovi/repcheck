@@ -15,10 +15,10 @@ const lies = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const t = (k, p) => (p ? k + ' ' + JSON.stringify(p) : k);
 
 // Winziges chrome: rookhubConfig im Storage, der Worker antwortet mit `antwort` (oder setzt lastError).
-function fakeChrome({ cfg = { url: 'https://rookhub.example/', token: 'rkh_x' }, antwort, lastError } = {}) {
+function fakeChrome({ cfg = { url: 'https://rookhub.example/', token: 'rkh_x' }, antwort, lastError, extra = {} } = {}) {
   const gesendet = [];
   const chrome = {
-    storage: { local: { get: (key, cb) => cb({ rookhubConfig: cfg }) } },
+    storage: { local: { get: (key, cb) => cb(Object.assign({ rookhubConfig: cfg }, extra)) } },
     runtime: {
       id: 'repcheck-test',   // ein lebendes Content-Script hat eine Extension-Id; abgehaengt fehlt sie
       lastError: null,
@@ -83,23 +83,24 @@ test('request: ohne Verbindung, bei Laufzeitfehler und bei 401 ein Fehler mit le
 });
 
 // Die drei Import-Pfade aus chessable-activity.js, gegen den echten Client und ein gestubbtes chrome ausgeführt.
-function ladeImportPfade(antwort, live = {}) {
+function ladeImportPfade(antwort, live = {}, extra = {}) {
   // Seit der Zerlegung Z36: rookhubRequest in chessable-activity.js, ingest-Wege in chessable-activity/import-bridge.js,
   // markImported in chessable-activity/progress-overlay.js — finde() sucht die Anker in allen Laufzeitdateien.
   const { finde } = require('./helpers/quelle.js');
-  const block = finde('  function rookhubRequest(', '  // ---- Teil-Dateien verdrahten')
+  const block = finde('  async function rookhubRequest(', '  // ---- Teil-Dateien verdrahten')
     + finde('  async function ingest(bid, chapters, target, courseName)', '  // Ein Kapitel-Chunk an den kapitelweisen Ingest')
     + finde('  async function ingestChunk(', '  // V1: nur den passiven Mitschnitt')
     + finde('  function markImported(bid, chapters) {', '  // ======')
     + finde('  async function ingestLive(', '  // Anhängen in Portionen');
-  const { chrome, gesendet } = fakeChrome({ antwort });
+  const { chrome, gesendet } = fakeChrome({ antwort, extra });
   const client = Rookhub.create({ t, chrome });
   const readConfig = () => Rookhub.readConfig(chrome);
   // markImported (Live-Zaehler „Auf RookHub") haengt an ingestChunk/ingestLive: ohne geladene Struktur
   // (progressBid null) tut es nichts.
-  const fns = new Function('chrome', 't', 'readConfig', 'Rookhub', 'progressBid', 'importedOids', 'annotateDom',
+  const fns = new Function('chrome', 't', 'readConfig', 'Rookhub', 'progressBid', 'importedOids', 'annotateDom', 'self',
     block + '\nreturn { ingest, ingestChunk, ingestLive };')(chrome, t, readConfig, client,
-    live.progressBid != null ? live.progressBid : null, live.importedOids || new Set(), live.annotateDom || (() => {}));
+    live.progressBid != null ? live.progressBid : null, live.importedOids || new Set(), live.annotateDom || (() => {}),
+    { RepCheckRookhub: Rookhub });
   return { fns, gesendet };
 }
 
@@ -113,17 +114,27 @@ test('Chessable-Import: ein widerrufener Token meldet „Token ungültig" statt 
     ['/api/extension/chessable/ingest', '/api/extension/chessable/ingest/chunk', '/api/extension/chessable/ingest/live']);
 });
 
-test('Chessable-Import: Rumpf und Servertexte unverändert', async () => {
+test('Chessable-Import: Rumpf und Servertexte unverändert (plus useForExtension seit v1.85.0)', async () => {
   const { fns, gesendet } = ladeImportPfade((msg) => (msg.url.endsWith('/chunk')
     ? { ok: false, status: 400, body: { message: 'No captured lines in session.' } }
     : { ok: true, status: 200, body: { imported: 2 } }));
   assert.deepStrictEqual(await fns.ingest('9', [{ x: 1 }], 'book', 'Kurs'), { imported: 2 });
-  assert.deepStrictEqual(JSON.parse(gesendet[0].body), { bid: '9', target: 'book', courseName: 'Kurs', chapters: [{ x: 1 }] });
+  assert.deepStrictEqual(JSON.parse(gesendet[0].body), { bid: '9', target: 'book', courseName: 'Kurs', chapters: [{ x: 1 }], useForExtension: true });
   await assert.rejects(fns.ingestChunk('s1', '9', 'book', 'Kurs', null, true, { aborted: true }), /No captured lines in session\./);
   assert.deepStrictEqual(JSON.parse(gesendet[1].body),
-    { sessionId: 's1', bid: '9', target: 'book', courseName: 'Kurs', chapter: null, final: true, aborted: true });
+    { sessionId: 's1', bid: '9', target: 'book', courseName: 'Kurs', chapter: null, final: true, aborted: true, useForExtension: true });
   assert.deepStrictEqual(await fns.ingestLive('9', 'repertoire', 'Kurs', []), { imported: 2 });
-  assert.deepStrictEqual(JSON.parse(gesendet[2].body), { bid: '9', target: 'repertoire', courseName: 'Kurs', chapters: [] });
+  assert.deepStrictEqual(JSON.parse(gesendet[2].body), { bid: '9', target: 'repertoire', courseName: 'Kurs', chapters: [], useForExtension: true });
+});
+
+// Einstellung „Neue Repertoires automatisch für die Prüfung verwenden" aus (v1.85.0): alle drei Wege schicken false.
+test('Chessable-Import: rcAutoUseForExtension false → useForExtension false in ingest, jedem Chunk und live', async () => {
+  const { fns, gesendet } = ladeImportPfade({ ok: true, status: 200, body: { imported: 1 } }, {}, { rcAutoUseForExtension: false });
+  await fns.ingest('9', [], 'repertoire', 'K');
+  await fns.ingestChunk('s', '9', 'book', 'K', null, false);
+  await fns.ingestChunk('s', '9', 'book', 'K', null, true);
+  await fns.ingestLive('9', 'repertoire', 'K', []);
+  assert.deepStrictEqual(gesendet.map((m) => JSON.parse(m.body).useForExtension), [false, false, false, false]);
 });
 
 test('Auslieferung: die Lib lädt VOR chessable-activity.js, auch beim Nachladen aus dem Popup', () => {

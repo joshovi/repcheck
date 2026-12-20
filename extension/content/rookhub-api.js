@@ -1,6 +1,7 @@
 // content.js-Teil (Zerlegung Z37): RookHub-Aufrufe von chess.com/lichess aus — alle ueber den Background-Worker
 // (`rookhub-fetch`, CORS-frei, Egress-Allowlist dort). Endpunkte: analyze-game, games, games/known,
-// games/{id}/analyze; dazu der Teilen-Link einer gespeicherten Partie. Kein Zustand.
+// games/{id}/analyze; dazu der Teilen-Link einer gespeicherten Partie. Kein Zustand. Seit v1.85.0 mit Token ODER Gast
+// (lib/rookhub-client.js sendAuthed, per Manifest davor geladen).
 //
 // Laden: Manifest content_scripts, VOR content.js → self.RepCheckContent.rookhubApi; `t` setzt content.js per init().
 (function () {
@@ -40,28 +41,33 @@
     });
   }
 
+  // Anfrage mit Token ODER Gast (cfg aus loadRookhubConfig, v1.85.0): lib/rookhub-client.js sendAuthed baut Kopfzeilen und
+  // legt bei 401 eines Gasts EINMAL einen neuen an (nur mit vorliegender Zustimmung) — der Versand bleibt rookhubProxy.
+  function authed(cfg, path, opts) {
+    const R = self.RepCheckRookhub;
+    if (!R || typeof R.sendAuthed !== 'function') return Promise.reject(new Error(t('err.libMissing')));
+    return R.sendAuthed(chrome, cfg, path, opts, t, rookhubProxy);
+  }
+  // Fehlertext einer Antwort: 401 → Token ungültig; 403 guest_account (RookHub < 1.179.0 lässt Gäste hier nicht) →
+  // guest.err.account; sonst Worker-Fehler bzw. HTTP-Status.
+  function httpError(resp) {
+    if (resp.status === 401) return new Error(t('err.tokenInvalid'));
+    if (resp.status === 403 && resp.body && resp.body.code === 'guest_account') {
+      const e = new Error(t('guest.err.account'));
+      e.guestAccount = true;
+      return e;
+    }
+    return new Error(resp.error || t('err.rookhubHttp', { status: resp.status }));
+  }
+
   // POST /api/extension/analyze-game. Antwort:
   // { deviation, gaps, inRepertoire, fenBeforeDeviation, repertoireFileCount, illegalMoveAt }.
   async function rookhubAnalyzeGame(cfg, moves, options) {
     if (!cfg || !cfg.url || !cfg.token) throw new Error(t('err.urlTokenMissing'));
-    const url = cfg.url.replace(/\/$/, '') + '/api/extension/analyze-game';
-    const resp = await rookhubProxy({
-      url,
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + cfg.token,
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        moves: moves || [],
-        kind: 'Opening',
-        refresh: !!(options && options.refresh),
-      }),
-      expect: 'json',
+    const resp = await authed(cfg, '/api/extension/analyze-game', {
+      body: { moves: moves || [], kind: 'Opening', refresh: !!(options && options.refresh) },
     });
-    if (resp.status === 401) throw new Error(t('err.tokenInvalid'));
-    if (!resp.ok) throw new Error(resp.error || t('err.rookhubHttp', { status: resp.status }));
+    if (!resp.ok) throw httpError(resp);
     return resp.body;
   }
 
@@ -69,16 +75,8 @@
   // (reicheres Format als ein vorgebautes PGN: Spieler/Ergebnis/Game-ID für Dedup + Anzeige).
   async function rookhubSaveGame(cfg, moves, meta) {
     if (!cfg || !cfg.url || !cfg.token) throw new Error(t('err.urlTokenMissing'));
-    const url = cfg.url.replace(/\/$/, '') + '/api/extension/games';
-    const resp = await rookhubProxy({
-      url,
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + cfg.token,
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+    const resp = await authed(cfg, '/api/extension/games', {
+      body: ({
         source: meta.source,
         moves: moves,
         externalId: meta.externalId,
@@ -96,10 +94,8 @@
         // aeltere ignorieren das Feld, die Partie ist trotzdem gespeichert).
         analyze: !!meta.analyze,
       }),
-      expect: 'json',
     });
-    if (resp.status === 401) throw new Error(t('err.tokenInvalid'));
-    if (!resp.ok) throw new Error(resp.error || t('err.rookhubHttp', { status: resp.status }));
+    if (!resp.ok) throw httpError(resp);
     return resp.body;
   }
 
@@ -113,17 +109,7 @@
   async function rookhubKnownGames(cfg, source, ids) {
     if (!cfg || !cfg.url || !cfg.token || !ids.length) return [];
     try {
-      const resp = await rookhubProxy({
-        url: cfg.url.replace(/\/$/, '') + '/api/extension/games/known',
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + cfg.token,
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ source, externalIds: ids }),
-        expect: 'json',
-      });
+      const resp = await authed(cfg, '/api/extension/games/known', { body: { source, externalIds: ids } });
       if (resp && resp.status === 404) return [];
       return resp && resp.ok && Array.isArray(resp.body) ? resp.body : null;
     } catch (e) {
@@ -137,17 +123,12 @@
    * des Servers (`no-engine`, `too-many-open`) werden uebersetzt, statt eine Sanduhr vorzutaeuschen.
    */
   async function rookhubAnalyzeSavedGame(cfg, id) {
-    const resp = await rookhubProxy({
-      url: cfg.url.replace(/\/$/, '') + '/api/extension/games/' + encodeURIComponent(id) + '/analyze',
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + cfg.token, 'Accept': 'application/json' },
-      expect: 'json',
-    });
+    const resp = await authed(cfg, '/api/extension/games/' + encodeURIComponent(id) + '/analyze', { method: 'POST' });
     if (resp && resp.ok) return resp.body;
     const reason = resp && resp.body && resp.body.reason;
     if (reason === 'no-engine') throw new Error(t('overview.analyzeNoEngine'));
     if (reason === 'too-many-open') throw new Error(t('overview.analyzeTooMany'));
-    if (resp && resp.status === 401) throw new Error(t('err.tokenInvalid'));
+    if (resp && (resp.status === 401 || (resp.status === 403 && resp.body && resp.body.code === 'guest_account'))) throw httpError(resp);
     throw new Error(t('overview.analyzeFailed'));
   }
 

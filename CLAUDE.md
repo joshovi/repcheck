@@ -48,7 +48,7 @@ Scopes haben, und weil dieselben Funktionen in den Unit-Tests laufen sollen.
 | `lib/chesscom-moves.js` | `RepCheckChessCom` | chess.coms TCN-Zugliste → SAN (`decodeTcn`, `sansFromTcn`) — zweite Zugquelle beim Partie-Speichern |
 | `lib/chessable-crawl.js` | `RepCheckCrawl` | Crawl-/Ingest-Helfer (`splitIngestChapters`, `checkChessableResponse`, `looksBanned`, …) |
 | `lib/chessable-feedback.js` | — | Zuordnung der Rückmeldungs-Icons |
-| `lib/rookhub-client.js` | `self.RepCheckRookhub` | Seit v1.80.0 auch das Gastprofil: `readImportConfig`, `ensureImportConfig`, `createGuest`, `mergeGuest`, `fetchCoursePgn`, `pgnFileName`, `saveTextFile`, `create({ auth: 'import' })` (siehe „Gastprofil"). Gemeinsamer RookHub-Client (v1.68.4): Standard-Adresse, `readConfig`, `buildMessage` (Bearer/JSON), `responseError` (401 → `err.tokenInvalid`, sonst Servertext/HTTP-Status), `create({ t }).request(path, { body })`. Bisher laufen die Import-Pfade von `chessable-activity.js` (`ingest`, `ingest/chunk`, `ingest/live`) und „Trennen" im Popup (`token/self`) darüber; die übrigen Aufrufer (Best-effort-Pfade, `rookhubProxy` in content.js, popup.js) ziehen mit der Zerlegung nach. Die Standard-Adresse steht zusätzlich in background.js/popup-connection.js/welcome.js/chessable-activity/capture-harvest.js — `test/rookhub-client.test.js` hält alle gleich |
+| `lib/rookhub-client.js` | `self.RepCheckRookhub` | Seit v1.85.0 auch `sendAuthed` (Token ODER Gast, Gast-401 → einmal neu anlegen), `fetchRepertoires`, `setUseForExtension`, `isNoRepertoire`, `readAutoUseForExtension`/`withUseForExtension`; geladen auch in der chess.com/lichess-Welt (vor content/store.js). Seit v1.80.0 auch das Gastprofil: `readImportConfig`, `ensureImportConfig`, `createGuest`, `mergeGuest`, `fetchCoursePgn`, `pgnFileName`, `saveTextFile`, `create({ auth: 'import' })` (siehe „Gastprofil"). Gemeinsamer RookHub-Client (v1.68.4): Standard-Adresse, `readConfig`, `buildMessage` (Bearer/JSON), `responseError` (401 → `err.tokenInvalid`, sonst Servertext/HTTP-Status), `create({ t }).request(path, { body })`. Bisher laufen die Import-Pfade von `chessable-activity.js` (`ingest`, `ingest/chunk`, `ingest/live`) und „Trennen" im Popup (`token/self`) darüber; die übrigen Aufrufer (Best-effort-Pfade, `rookhubProxy` in content.js, popup.js) ziehen mit der Zerlegung nach. Die Standard-Adresse steht zusätzlich in background.js/popup-connection.js/welcome.js/chessable-activity/capture-harvest.js — `test/rookhub-client.test.js` hält alle gleich |
 | `lib/site-adapters.js` | `self.RepCheckSiteAdapters` | Site-Adapter chess.com/lichess (`ADAPTERS`, `chessComMoveList`, `LICHESS_FIGURINES`), nur vor `content.js` geladen (Z37); siehe „Site-Adapter" |
 | `lib/fen-extract.js` | `self.RepCheckFenExtract` | FEN der angezeigten Chessable-Stellung (React-Fiber > cm-chessboard > chessground), nur in der MAIN-World vor `chessable-fen.js` (Z38); Golden `test/chessable-fen-extract.test.js` |
 | `lib/chessiverse-course.js` | `self.RepCheckChessiverse` | chessiverse.com (v1.76.0): `courseFromPath` (shortName aus `/courses/<kurs>/…`), `pickChapters` (Kapitel-PGNs eines Kurses aus den Einträgen der Seiten-IndexedDB `chessiverse-course-content`, neuester Stand nach `manifest.sourceVersion`), `explorerToPgn` (Zugbaum des Explorer-Endpunkts → PGN mit Varianten, chess.js hereingereicht), `pgnHeader`, seit v1.78.0 `parsePgnTree`/`chaptersToLines` (Variantenbaum → eine Partie je Linie) und `decodeSerialized`/`pickModelGames`/`modelGamesToPgn` (Musterpartien); Test `test/chessiverse-course.test.js` |
@@ -91,7 +91,7 @@ ganze Welt gemeint (Konsument + seine Teil-Dateien). Regeln:
   über das Objekt `S` — nie über eine Kopie. In der chessable-Welt hängt der Besitzer Getter/Setter in seinem `init` an
   `S` (z. B. `crawling` gehört `course-import.js`), in `content.js` definiert `content.js` selbst die Getter/Setter
   für seinen Zustand. Ein neuer geteilter Wert = ein neues Feld an `S`, beim Besitzer.
-- **Popup**: klassische Skripte in EINEM Scope (`popup.js`, `popup-connection.js`, `popup-guest.js`, `popup-settings.js`,
+- **Popup**: klassische Skripte in EINEM Scope (`popup.js`, `popup-connection.js`, `popup-guest.js`, `popup-repertoires.js`, `popup-settings.js`,
   `popup-share.js`, `popup-import.js`); spätere Skripte hängen ihre Neubeschriftung in `repaintHooks` ein, weil ein
   Sprachwechsel-Rückruf aus `popup.js` vor ihnen feuern kann.
 - **Tests**: `test/welten-laden.test.js` lädt jede Welt wie das Manifest in eine vm und vergleicht alle Wirkungen
@@ -106,7 +106,7 @@ entfallen — es gibt nichts mehr zu generieren.
 
 **Eigenheiten einzelner Funktionen:**
 
-- **⚙-Status/Settings-Banner** — das ⚙ ist entfernt; Einstellungen laufen über das Popup („Einstellungen" → `openSettings` → `togglePanel`), das Prüf-Ergebnis bleibt über `highlightDeviation` direkt in der Zugliste markiert. **Scheitert die ♟-Prüfung** (keine Züge, RookHub-Fehler inkl. 401 ohne lokales Set, kein Repertoire), zeigt der ♟-Knopf ✗ und den übersetzten Grund im `title`, nach 3 s wieder ♟ (`flagCheckFailed`, v1.68.8 — wie 💾). Bis v1.68.7 liefen diese Fälle in `showBanner`, das seit v1.14.0 ein No-op war: der Klick endete stumm. `showBanner` ist entfernt. Test: `test/check-feedback.test.js`.
+- **⚙-Status/Settings-Banner** — das ⚙ ist entfernt; Einstellungen laufen über das Popup („Einstellungen" → `openSettings` → `togglePanel`), das Prüf-Ergebnis bleibt über `highlightDeviation` direkt in der Zugliste markiert. **Scheitert die ♟-Prüfung** (keine Züge, RookHub-Fehler inkl. 401 ohne lokales Set, weder Token/Gast noch lokales Repertoire), zeigt der ♟-Knopf ✗ und den übersetzten Grund im `title`, nach 3 s wieder ♟ (`flagCheckFailed`, v1.68.8 — wie 💾). Bis v1.68.7 liefen diese Fälle in `showBanner`, das seit v1.14.0 ein No-op war: der Klick endete stumm. `showBanner` ist entfernt. **Ausnahme seit v1.85.0**: antwortet RookHub mit dem Leerzustand (kein markiertes Repertoire, s. „Leerzustand der Prüfung"), gibt es statt des ✗ die bleibende Karte `#repcheck-norep-card` (ein lokales Set geht weiter vor). Test: `test/check-feedback.test.js`.
 - **Chessable-FEN-Tools** — `chessable-fen.js` blendet seine Buttons seit v1.14.0 NUR auf der **Trainingsseite** ein (`isTrainingPage()`: `/practice`, seit v1.74.0 auch `/learn` und `/variation`; seit v1.74.1 EINE Regel `isTrainingPage` in `lib/chessable-course-id.js`, die auch der Umstellungs-Hinweis `rcButtonsNotice` in banners.js nutzt, S1-004); bei SPA-Navigation aus dem Practice-Mode raus wird die UI per `removeUi()` wieder entfernt. Seit v1.33.0 ist **jeder Button (Extension) einzeln ein-/ausblendbar** über das Popup (`chessableButtons` in `chrome.storage.local`): chessable-fen.js (MAIN-World, kein chrome.*-Zugriff) bekommt die Einstellung per postMessage-Bridge `chessable-buttons` von chessable-activity.js (isoliert, `chrome.storage.onChanged` → Live-Update) und blendet die Buttons via `applyButtonSettings()` ein/aus. **Seit v1.59.0 ist dort alles standardmäßig aus**: nur ein gespeichertes `true` zeigt ein Element, ein fehlender Schlüssel heißt aus (auch vor dem Eintreffen der Einstellung — kein Aufblitzen). Neben den sechs Buttons hängen auch der ⏳-Pool-Zähler (`pool`) und die Zug-Rückmeldung (`feedback`) an eigenen Schaltern (`buttonEnabled()` in `renderPool`/`renderFeedback`, auch im Zen). Ein neuer Button braucht also Checkbox in `popup.html`, Eintrag in `CB_KEYS` (popup-settings.js) und `btnRefs` — `test/chessable-buttons.test.js` hält die drei gleich.
 - **Button-Styling** — seit v1.14.0 KEINE site-spezifischen Farben mehr; chess.com nutzt dasselbe dezente Dark/Light-Styling wie Lichess (die `[data-site="chesscom"]`-CSS-Overrides sind raus).
 - **chess.com-Züge kommen von chess.com selbst** (v1.65.0, `lib/chesscom-moves.js`) — nicht mehr nur aus der Zugliste im DOM. `GET /callback/{live|daily}/game/{id}` (derselbe Abruf, der schon die Kopfzeilen holt) liefert `game.moveList` als **TCN**: zwei Zeichen je Halbzug, Feldnummer 0–63 über ein festes Alphabet; ein zweites Zeichen > 63 heißt Umwandlung (Figur aus `qnrbkp`, dazu links/geradeaus/rechts). `sansFromTcn` spielt die Züge auf einem chess.js-Brett nach und gibt SAN zurück. **Jeder Fehler ergibt eine LEERE Liste** (ungerade Länge, unbekanntes Zeichen, unspielbarer Zug, Crazyhouse-Einsetzzug) — eine halb gelesene Partie liefe sonst unbemerkt in den Import; dann greift weiter die DOM-Auslese. Anlass: auf `/analysis/game/<id>/review` rendert chess.com **gar keine** Zugliste (Dump 2026-09-24: 0 `.node`-Knoten), und Partie-Speichern tat dort nichts (bis v1.64.1 sogar stumm). Test-Vektor ist eine echte Partie: 94 Zeichen → genau die 47 Züge, die der Analyse-Tab derselben Partie zeigt.
@@ -372,27 +372,38 @@ Verbindung. Die Statuszeile „Gast – mit Konto verbinden, um zu behalten/teil
 
 Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (alle vier Plattformen) nicht mehr Voraussetzung.
 
-- **Zwei Speicher, zwei Bedeutungen**: `rookhubConfig.token` heißt weiterhin „verbunden" (Partie speichern, Teilen,
-  Repertoire-Prüfung, Trainingszeit, Verbinden-Karte, „Erste Schritte"). Der Gast-Token liegt GETRENNT in
-  `rookhubGuest` = `{url, token, tokenId, username, createdAt}` und wird nur über `readImportConfig` benutzt: echtes Token,
+- **Zwei Speicher, zwei Bedeutungen** (seit v1.85.0 „Gäste dürfen alles", braucht RookHub ≥ 1.179.0): `rookhubConfig.token`
+  heißt weiterhin „verbunden" — das zählt aber nur noch für die Anzeige (Statuszeile „verbunden", Verbinden-Karte,
+  „Erste Schritte", die URL-Brücke zur MAIN-World auf chessable.com). Der Gast-Token liegt GETRENNT in
+  `rookhubGuest` = `{url, token, tokenId, username, createdAt}` und wird über `readImportConfig` benutzt: echtes Token,
   sonst der Gast — aber nur, wenn `rookhubGuest.url` dieselbe Origin hat wie das aktuelle Ziel (`rookhubConfig.url`, sonst
   Standard-Adresse). Damit braucht die Egress-Allowlist in background.js KEIN neues Ziel. Nicht in `rookhubConfig` mischen.
-- **Wer nimmt den Gast**: die Import-Clients (`create({ t, chrome, auth: 'import' })`) in `chessable-activity.js`,
-  `chessiverse-activity.js`, `chesscom-course-activity.js`, `chessly-activity.js`; in der chessable-Welt zusätzlich
-  `readConfig: readImportConfig` für die Teile `CI` (Kurs holen, cached-lines), `PR` (Fortschritt ✓/○) und `RP`
-  (Abbruch-Meldungen). `T`/`CX`/`CA`/`BN` bleiben auf `readConfig`. Popup-Download (`fetchCoursePgn`) ebenso.
+  Die Statuszeile „Gast – mit Konto verbinden, um zu behalten/teilen" bleibt (Wunsch des Users).
+- **Wer nimmt den Gast** (seit v1.85.0 ALLE Wege zu RookHub): die Import-Clients (`create({ t, chrome, auth: 'import' })`) in
+  `chessable-activity.js`, `chessiverse-activity.js`, `chesscom-course-activity.js`, `chessly-activity.js`; in der
+  chessable-Welt `readConfig: readImportConfig` für `CI`, `PR`, `RP` und seit v1.85.0 auch `T` (Trainingszeit, Linie
+  trainiert), `CX` (Kursart, Remember line) und `CA` (problem-/session-moves, getReview-Linien — mit Gast über den
+  angemeldeten Endpunkt statt `/anon`); nur `BN` (Verbinden-Karte) bleibt auf `readConfig`. Auf chess.com/lichess liefert
+  `loadRookhubConfig` (content/store.js) ohne Token den Gast (`{url, token, guest: true}`; `lib/rookhub-client.js` lädt dafür
+  per Manifest vor `content/store.js`), damit laufen ♟-Prüfung, 💾, Zeilenknopf inkl. `games/known` und `games/{id}/analyze`;
+  die Aufrufe gehen über `authed()` → `sendAuthed` (lib). Popup: Status/Repertoire-Liste (`readRookhubConfigFromStorage`
+  fällt auf den Gast zurück) und Sharebar (`postShareLine` über `sendAuthed`). Download (`fetchCoursePgn`) wie bisher.
+  **401 eines Gasts** außerhalb der Import-Clients: `sendAuthed` verwirft ihn und legt EINMAL neu an — nur mit gemerkter
+  Zustimmung (`ensureImportConfig` mit `recreate` prüft `rcGuestConsent`), sonst bleibt der 401.
 - **Zustimmung**: nur das Popup fragt (`ensureImportAccess` in popup-guest.js → `ensureImportConfig(chrome, { t, ask })`),
   VOR `crawl`/`importCaptured`/`fetch` an das Content-Script. `rcGuestConsent: 'granted'` wird gemerkt, eine Ablehnung
   nicht (nächster Versuch fragt wieder) und bricht mit `guest.err.denied` in `#import-note` ab (die Status-Zeilen der
   Boxen überschreibt der 1,5-s-Poll). Content-Scripts legen NIE von sich aus einen Gast an (ohne `ask` → `notConnected`),
   außer nach 401 eines Gast-Tokens: dann `rookhubGuest` verwerfen, einmal neu anlegen (`recreate`, Zustimmung lag vor)
   und die Anfrage wiederholen (`importRequest`). Ein echter Token wird bei 401 nie gegen einen Gast getauscht.
-- **Übernahme**: Worker nach der Ein-Klick-Verbindung (`mergeGuestAfterPair`, eigene fetch-Kopie, Ergebnis in
+- **Übernahme** (seit RookHub 1.179.0 serverseitig auch Partien, Analysen, geteilte Linien): Worker nach der Ein-Klick-Verbindung (`mergeGuestAfterPair`, eigene fetch-Kopie, Ergebnis in
   `rookhubPairing.guestMerge`), Popup nach „Token von Hand speichern", nach `done` (falls der Worker scheiterte) und bei
   jedem Öffnen mit Verbindung (`tryGuestMerge`). 200 oder 400 `guest_token_invalid` → `rookhubGuest` löschen (nur wenn
   noch derselbe Token liegt); alles andere → behalten. „Trennen" löscht keinen Gast.
 - **Kein automatisches Aufräumen, keine Limits** für Gastprofile — ausdrückliche Vorgabe des Users (19.12.2026).
-- **403 `guest_account`** → `responseError` meldet `guest.err.account` (Funktion braucht ein echtes Konto).
+- **403 `guest_account`** → `responseError` meldet `guest.err.account` (Funktion braucht ein echtes Konto). Ab RookHub 1.179.0
+  kommt das nicht mehr vor; ältere Server antworten Gästen auf games, share-line, analyze-game usw. so — content/rookhub-api.js
+  (`httpError`) und die Sharebar zeigen dann denselben Text.
 - **Zu alte RookHub-Instanz** (v1.80.2): ein 404 auf `POST guest`, `guest/merge` oder `course-pgn` OHNE `code: 'not_imported'`
   heißt, der Endpunkt fehlt → `tooOldError` mit `err.rookhubTooOld` („braucht eine neuere RookHub-Version“, übersetzt),
   das Popup zeigt den Schlüssel in `#import-note`. Nur 404 + `not_imported` (RookHub ≥ 1.172.1) ist `download.none`.
@@ -422,6 +433,35 @@ Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (al
   im Popup nachweislich verschlucken (z. B. mit „Speicherort immer fragen", wenn das Popup beim Dialog zugeht), wäre der
   Ausweg `chrome.downloads.download({ url: blobUrl, filename })` mit Permission `downloads` — dann PRIVACY nachziehen.
 - Tests: `test/gastprofil.test.js`.
+
+## Leerzustand der Prüfung + „Gäste dürfen alles" + Einstellung (v1.85.0, braucht RookHub ≥ 1.179.0)
+
+Anlass 20.12.2026: 27 externe Konten hatten RepCheck verbunden, nur 5 ein Repertoire mit `UseForExtension`. Neue Nutzer
+verbanden, die Prüfung fand nichts (✗ für 3 s), nach ~5 min waren sie weg.
+
+- **Einstellung** `rcAutoUseForExtension` (Popup → Einstellungen → „Repertoire-Prüfung", Checkbox `#auto-use-ext`,
+  popup-repertoires.js). Fehlender Schlüssel = true, nur ein gespeichertes `false` schaltet ab
+  (`readAutoUseForExtension`). Jeder Kurs-Import schickt den Wert beim SENDEN gelesen als `useForExtension` mit:
+  `client.courseImport` (alle vier Kurs-Welten, bei Teil-Uploads in JEDEM Teil — `withUseForExtension` vor dem Zerlegen) und
+  `rookhubRequest` in chessable-activity.js (ingest, ingest/chunk je Chunk, ingest/live). Der Server markiert nur ein dabei NEU
+  angelegtes Eröffnungs-Repertoire; ältere ignorieren das Feld.
+- **Gäste dürfen alles**: s. „Gastprofil" („Zwei Speicher", „Wer nimmt den Gast"). Sichtbarkeit von 💾 und Zeilenknopf folgt
+  „Token ODER Gast" (über `loadRookhubConfig`). Kein Content-Script legt einen Gast an (`test/leerzustand.test.js` prüft
+  das am Quelltext); angelegt wird nur im Popup über die Einmal-Zustimmung.
+- **Leerzustand erkennen**: `isNoRepertoire(analysis)` = `code === 'no_repertoire'` (RookHub ≥ 1.179.0, HTTP 200) oder
+  `repertoireFileCount === 0` (ältere). Im Popup: `GET repertoires?kind=opening` leer.
+- **Popup** (`#rep-empty`, popup-repertoires.js; Zustand über `setRepEmpty`/`repStateHooks` aus popup.js, weil popup.js früher
+  lädt): „Noch kein Repertoire für die Prüfung" + Wege (Kurs holen mit Links zu Chessable, chess.com/courses, chessiverse,
+  Chessly; PGN in RookHub `/repertoire` nur mit Konto, sonst Hinweis; lokal Ordner/PGN) + Liste `GET repertoires?all=true&kind=opening`
+  mit Schalter je Repertoire (`setUseForExtension` → `PUT repertoires/{id}/use-for-extension`, 404 ohne Text =
+  `err.rookhubTooOld`); nach dem Einschalten lädt `refreshStatus` neu. Weder Token noch Gast: Knopf „Gastprofil anlegen" →
+  `ensureImportConfig` mit `ask: askGuestConsent(host, 'profile')` (Texte `guest.consentProfile.*`).
+- **Seite** (chess.com/lichess): `runCheck` zeigt im Leerzustand ohne lokales Set `showNoRepertoireCard()` (floating.js) — kleine
+  bleibende, schließbare Karte über den Knöpfen (Styles in content/styles.js, hell/dunkel wie die Knöpfe). Ihr Knopf schickt
+  `{type:'rc-open-popup'}`; der Worker versucht `chrome.action.openPopup()` (Chrome ≥ 127), sonst (Firefox ohne Geste,
+  ältere Chrome) Willkommensseite `#usage`. Kein Netz/Token-Fehler/sonstiges bleibt beim ✗-Tooltip.
+- Tests: `test/leerzustand.test.js` (Einstellung, useForExtension in allen Wegen, Gast-Fallback, Leerzustand Popup + Karte,
+  PUT, Worker), `test/check-feedback.test.js`, `test/rookhub-client.test.js`; Goldens welten/popup neu geschrieben.
 
 ## Einführung für neue Nutzer (v1.59.0, Extension-only)
 
@@ -544,7 +584,9 @@ Servermeldung roh.
 
 ### Endpoints (Server-Seite)
 - `POST /api/extension/analyze-game` → Body `{ moves: string[], kind?: "Opening"|…, refresh?: bool }` → Response wie oben. Max. 600 plies.
-- `GET /api/extension/repertoires?kind=opening` → `[{ id, name, fileCount, kind, totalSizeBytes }]` *(seit 1.6.0 vom Client ungenutzt, fuer kuenftige Tools verfuegbar)*
+- `GET /api/extension/repertoires?kind=opening` → `[{ id, name, fileCount, kind, totalSizeBytes, chessableCourseId, useForExtension }]` — nur die für die Prüfung markierten (Popup-Status, Kursart auf chessable.com); mit `all=true` (RookHub ≥ 1.179.0) alle eigenen (Leerzustand im Popup)
+- `PUT /api/extension/repertoires/{id}/use-for-extension` `{ useForExtension }` → `{ id, useForExtension }` (RookHub ≥ 1.179.0, 404 = nicht eigenes Repertoire); Server verwirft den Positions-Cache
+- `analyze-game` antwortet ab RookHub 1.179.0 mit `code: 'no_repertoire'` (HTTP 200), wenn nichts markiert ist
 - `GET /api/extension/repertoires/{id}/pgn` → `text/plain` kombiniertes PGN *(seit 1.6.0 vom Client ungenutzt)*
 - Alle akzeptieren JWT und API-Token; API-Token muss `scope=extension` haben.
 
@@ -565,7 +607,7 @@ Servermeldung roh.
 Auf chess.com/lichess-Review-/Analyse-Seiten blendet RepCheck zwei Buttons in den Floating-Wrap:
 - **📋 `#repcheck-copy-pgn`** (`copyGamePgn` → `buildGamePgn`): kopiert die aktuelle Partie als PGN
   in die Zwischenablage (immer sichtbar im Review-Modus).
-- **💾 `#repcheck-save-game`** (`syncSaveButton`): **nur wenn RookHub konfiguriert** — schickt die
+- **💾 `#repcheck-save-game`** (`syncSaveButton`): **nur mit Token oder (seit v1.85.0) Gastprofil** — schickt die
   Partie an `POST /api/extension/games`; sie erscheint im RookHub-Bereich **„Partien"** (`/games`).
 
 **Wann sie erscheinen (v1.64.0)**: nicht mehr nur bei den Pfaden `/analysis/game/` bzw.
@@ -878,6 +920,7 @@ extension/
 ├── popup-settings.js   # Popup: Chessable-Button-Einstellungen + „Erste Schritte" (S1-019, v1.68.13 aus popup.js ausgelagert). Die Popup-Skripte sind klassische Skripte in EINEM globalen Scope, popup.html lädt sie in fester Reihenfolge (Libs → popup.js → popup-connection.js → popup-settings.js → popup-share.js → popup-import.js); ein Skript darf beim Laden nur auf Früheres zugreifen, und kein Rückruf eines früheren Skripts auf ein späteres (ein Storage-Rückruf kann zwischen zwei <script>-Tags feuern). test/popup-laden.test.js lädt sie so in eine vm und prüft auch, dass kein Name doppelt deklariert ist. Seit Z39 auch die Kurs-holen-Pause
 ├── popup-connection.js # Popup: RookHub-Verbindung (1-Klick-Verbinden, Token von Hand, Trennen mit Widerruf) — Z39
 ├── popup-guest.js      # Popup: Gastprofil (v1.80.0) — Einmal-Zustimmung, Übernahme ins Konto, Download als Linien/Baum (#import-note)
+├── popup-repertoires.js # Popup: Leerzustand der Prüfung (#rep-empty, Repertoire-Schalter, „Gastprofil anlegen") + Einstellung rcAutoUseForExtension (v1.85.0)
 ├── popup-share.js      # Popup: Sharebar (Link zur aktuellen Line) — Z39
 ├── chessiverse-activity.js # Content-Script (isoliert) auf chessiverse.com: „Kurs holen“ → POST /api/extension/course-import (v1.76.0, siehe Abschnitt „chessiverse.com“)
 ├── popup-chessiverse.js # Popup: „Kurs nach RookHub holen“ auf chessiverse.com

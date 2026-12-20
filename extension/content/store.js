@@ -111,6 +111,14 @@
       try { await idbPut(IDB_ROOKHUB_STORE, IDB_ROOKHUB_CONFIG_KEY, { url: legacy.url }); } catch (e) { /* ignore */ }
       return { url: legacy.url, token: legacy.token };
     }
+    // Kein Token: seit v1.85.0 (RookHub ≥ 1.179.0) zählt das Gastprofil derselben Instanz (lib/rookhub-client.js,
+    // readImportConfig — nur gleiche Origin wie die eingetragene bzw. die Standard-Adresse). Prüfung, 💾, Knopf je
+    // Partiezeile laufen damit auch für Gäste. Angelegt wird hier NIE einer (nur das Popup fragt nach der Zustimmung).
+    const R = self.RepCheckRookhub;
+    if (R && typeof R.readImportConfig === 'function') {
+      const g = await R.readImportConfig(chrome).catch(() => null);
+      if (g && g.guest && g.token) return { url: g.url, token: g.token, guest: true };
+    }
     // Kein Token — höchstens eine URL (neuer Zustand: IDB hält nur die URL).
     if (local && local.url) return local;
     return (legacy && legacy.url) ? { url: legacy.url } : null;

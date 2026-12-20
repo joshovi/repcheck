@@ -1,6 +1,22 @@
 {
  "wirkung": [
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"a\",\"click\"]",
+  "[\"on\",\"auto-use-ext\",\"change\"]",
   "[\"on\",\"ban-risk-show\",\"change\"]",
+  "[\"on\",\"button\",\"click\"]",
+  "[\"on\",\"button\",\"click\"]",
+  "[\"on\",\"button\",\"click\"]",
   "[\"on\",\"cb-analyse\",\"change\"]",
   "[\"on\",\"cb-copyFen\",\"change\"]",
   "[\"on\",\"cb-feedback\",\"change\"]",
@@ -42,8 +58,10 @@
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
   "[\"storage.get\",\"rookhubConfig\"]",
+  "[\"storage.get\",[\"rcAutoUseForExtension\"]]",
   "[\"storage.get\",[\"rcLang\"]]",
   "[\"storage.get\",[\"rcOnboarding\",\"rcButtonsNotice\",\"rcCourseFetched\",\"chessableButtons\"]]",
+  "[\"storage.get\",[\"rookhubConfig\",\"rookhubGuest\"]]",
   "[\"storage.get\",[\"rookhubConfig\",\"rookhubGuest\"]]",
   "[\"storage.get\",[\"rookhubConfig\",\"rookhubGuest\"]]",
   "[\"storage.get\",[\"rookhubConfig\",\"rookhubGuest\"]]",
@@ -58,6 +76,9 @@
   "[\"tabs.query\"]"
  ],
  "start": {
+  "auto-use-ext": {
+   "checked": true
+  },
   "ban-risk-show": {
    "checked": true
   },
@@ -161,6 +182,16 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
+  "rep-empty": {
+   "display": "block",
+   "kinder": [
+    "Noch kein Repertoire für die Prüfung",
+    "RepCheck vergleicht deine Partien mit einem Eröffnungsrepertoire in RookHub. So kommst du zu einem:",
+    "UL",
+    "Noch nicht mit RookHub verbunden: in den Einstellungen verbinden oder mit einem anonymen Gastprofil starten.",
+    "Gastprofil anlegen"
+   ]
+  },
   "repertoires": {
    "display": "none"
   },
@@ -175,6 +206,9 @@
   }
  },
  "kroatisch": {
+  "auto-use-ext": {
+   "checked": true
+  },
   "ban-risk-show": {
    "checked": true
   },
@@ -284,6 +318,16 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
+  "rep-empty": {
+   "display": "block",
+   "kinder": [
+    "Još nema repertoara za provjeru",
+    "RepCheck uspoređuje tvoje partije s repertoarom otvaranja na RookHubu. Ovako ga dobivaš:",
+    "UL",
+    "Još nisi povezan s RookHubom: poveži se u postavkama ili započni s anonimnim gostujućim profilom.",
+    "Stvori gostujući profil"
+   ]
+  },
   "repertoires": {
    "display": "none"
   },
@@ -298,6 +342,9 @@
   }
  },
  "nachKlicks": {
+  "auto-use-ext": {
+   "checked": true
+  },
   "ban-risk-show": {
    "checked": true
   },
@@ -407,6 +454,16 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
+  "rep-empty": {
+   "display": "block",
+   "kinder": [
+    "Još nema repertoara za provjeru",
+    "RepCheck uspoređuje tvoje partije s repertoarom otvaranja na RookHubu. Ovako ga dobivaš:",
+    "UL",
+    "Još nisi povezan s RookHubom: poveži se u postavkama ili započni s anonimnim gostujućim profilom.",
+    "Stvori gostujući profil"
+   ]
+  },
   "repertoires": {
    "display": "none"
   },

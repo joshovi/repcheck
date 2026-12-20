@@ -131,6 +131,7 @@
     if (!wrap) return;
     const existing = document.getElementById('repcheck-save-game');
     const cfg = await loadRookhubConfig().catch(() => null);
+    // Token ODER Gast (loadRookhubConfig, v1.85.0).
     if (!cfg || !cfg.url || !cfg.token) { existing?.remove(); return; }
     if (existing) return;
     const btn = document.createElement('button');
@@ -174,11 +175,53 @@
         reset('💾', t('tools.saveGame'));
       } catch (e) {
         btn.textContent = '✗';
+        btn.title = (e && e.message) || t('tools.saveGame');
         reset('💾', t('tools.saveGame'));
         console.warn('[RepertoireChecker] Save failed:', e);
       }
     });
     wrap.appendChild(btn);
+  }
+
+  // ─── Leerzustand der Prüfung (v1.85.0) ──────────────────────────────
+  // RookHub kennt für dieses Konto/diesen Gast kein für die Prüfung markiertes Repertoire: statt 3 s ✗ eine kleine,
+  // bleibende Karte über den Knöpfen — derselbe Hinweis wie im Popup, ein Knopf öffnet das Popup (Worker: action.openPopup,
+  // wo das geht; sonst die Willkommensseite bei #usage). Schließbar; bleibt weg, bis die nächste Prüfung wieder leer ist.
+  const NOREP_CARD_ID = 'repcheck-norep-card';
+  function hideNoRepertoireCard() {
+    document.getElementById(NOREP_CARD_ID)?.remove();
+  }
+  function showNoRepertoireCard() {
+    injectFloatingButton();
+    const wrap = document.getElementById('repcheck-floating-wrap');
+    if (!wrap) return;
+    hideNoRepertoireCard();
+    const card = document.createElement('div');
+    card.id = NOREP_CARD_ID;
+    card.setAttribute('role', 'status');
+    const kopf = document.createElement('div');
+    kopf.className = 'rc-norep-head';
+    const titel = document.createElement('b');
+    titel.textContent = t('emptyRep.title');
+    const zu = document.createElement('button');
+    zu.type = 'button';
+    zu.className = 'rc-norep-close';
+    zu.textContent = '×';
+    zu.title = t('card.noRep.close');
+    zu.addEventListener('click', hideNoRepertoireCard);
+    kopf.append(titel, zu);
+    const text = document.createElement('div');
+    text.textContent = t('card.noRep.body');
+    const auf = document.createElement('button');
+    auf.type = 'button';
+    auf.className = 'rc-norep-open';
+    auf.textContent = t('card.noRep.open');
+    auf.addEventListener('click', () => {
+      try { chrome.runtime.sendMessage({ type: 'rc-open-popup' }, () => { void chrome.runtime.lastError; }); }
+      catch (e) { /* Erweiterung neu geladen: Seite neu laden */ }
+    });
+    card.append(kopf, text, auf);
+    wrap.insertBefore(card, wrap.firstChild);
   }
 
   function removeFloatingControls() {
@@ -212,5 +255,6 @@
     },
     buildGamePgn, copyGamePgn, detectSiteTheme, ensureFloatingWrap, injectFloatingButton, syncChessableButton,
     injectCopyButton, syncSaveButton, removeFloatingControls, refreshFloatingButton,
+    showNoRepertoireCard, hideNoRepertoireCard,
   };
 })();

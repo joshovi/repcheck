@@ -19,14 +19,16 @@ const ROOT = path.join(__dirname, '..');
 const { finde } = require('./helpers/quelle.js');
 
 const PRUEF_BLOCK = finde('// ─── Main Check Logic', '// ─── Lazy bootstrap');
-const ANALYZE = finde('async function rookhubAnalyzeGame(', '// Schickt die SAN-Zugliste');
+// Seit v1.85.0 laufen die Aufrufe über authed()/httpError() (lib/rookhub-client.js sendAuthed: Token ODER Gast).
+const ANALYZE = finde('// Anfrage mit Token ODER Gast', '// Schickt die SAN-Zugliste');
+const Rookhub = require('../extension/lib/rookhub-client.js');
 
 const t = (key, params) => rcTranslate('de', key, params);
 
 function aufbau({ moves = ['e4', 'c5'], cfg = { url: 'https://rookhub.example/', token: 'rkh_x' },
   antwort = { status: 401, ok: false }, lokal = null } = {}) {
   const knopf = { id: 'repcheck-floating', textContent: '♟', title: t('tools.check') };
-  const ruf = { markiert: [], timer: [], proxy: [] };
+  const ruf = { markiert: [], timer: [], proxy: [], karte: 0, karteWeg: 0 };
   const stubs = {
     t,
     document: { getElementById: (id) => (id === 'repcheck-floating' ? knopf : null) },
@@ -36,6 +38,10 @@ function aufbau({ moves = ['e4', 'c5'], cfg = { url: 'https://rookhub.example/',
     lastGameMovesKey: '',
     loadRookhubConfig: async () => cfg,
     rookhubProxy: async (req) => { ruf.proxy.push(req); return antwort; },
+    self: { RepCheckRookhub: Rookhub },
+    chrome: { storage: { local: { get: (k, cb) => cb({}), set: (o, cb) => cb && cb(), remove: (k, cb) => cb && cb() } } },
+    showNoRepertoireCard: () => { ruf.karte++; },
+    hideNoRepertoireCard: () => { ruf.karteWeg++; },
     repertoirePositions: lokal,
     analyzeGame: () => ({ deviation: 1, gaps: [] }),
     highlightDeviation: (...args) => { ruf.markiert.push(args); },
@@ -100,6 +106,46 @@ test('401 mit lokalem Repertoire: Rückfall aufs lokale Set, kein ✗', async ()
   assert.strictEqual(knopf.textContent, '♟');
   assert.strictEqual(ruf.markiert.length, 1, 'Ergebnis aus dem lokalen Set markiert');
   assert.strictEqual(ruf.markiert[0][0], 1);
+});
+
+// Leerzustand (v1.85.0): kein markiertes Repertoire → bleibende Karte statt ✗ (neuer Server mit code, alter nur mit 0 Dateien).
+for (const [name, body] of [
+  ['code no_repertoire', { code: 'no_repertoire', deviation: -1, gaps: [], repertoireFileCount: 0 }],
+  ['alte RookHub: repertoireFileCount 0', { deviation: -1, gaps: [], repertoireFileCount: 0 }],
+]) {
+  test('kein markiertes Repertoire (' + name + '): Karte statt ✗, keine Markierung', async () => {
+    const { api, knopf, ruf } = aufbau({ antwort: { status: 200, ok: true, body } });
+    await api.runCheck();
+    assert.strictEqual(ruf.karte, 1, 'Karte gezeigt');
+    assert.strictEqual(knopf.textContent, '♟', 'kein ✗');
+    assert.deepStrictEqual(ruf.markiert, []);
+    assert.strictEqual(ruf.timer.length, 0);
+  });
+}
+
+test('kein markiertes Repertoire, aber lokales Set: Rückfall aufs lokale Set, keine Karte', async () => {
+  const { api, ruf } = aufbau({ antwort: { status: 200, ok: true, body: { code: 'no_repertoire', repertoireFileCount: 0 } }, lokal: new Set(['x']) });
+  await api.runCheck();
+  assert.strictEqual(ruf.karte, 0);
+  assert.strictEqual(ruf.markiert.length, 1);
+});
+
+test('Gast auf älterer RookHub (403 guest_account): übersetzter Grund am Knopf', async () => {
+  const { api, knopf } = aufbau({ cfg: { url: 'https://rookhub.example', token: 'rkh_g', guest: true },
+    antwort: { status: 403, ok: false, body: { code: 'guest_account' } } });
+  await api.runCheck();
+  assert.strictEqual(knopf.textContent, '✗');
+  assert.strictEqual(knopf.title, t('status.error', { error: t('guest.err.account') }));
+});
+
+test('Gast: Prüfung schickt den Gast-Token (Bearer) an analyze-game', async () => {
+  const { api, ruf } = aufbau({ cfg: { url: 'https://rookhub.example', token: 'rkh_g', guest: true },
+    antwort: { status: 200, ok: true, body: { deviation: -1, gaps: [], inRepertoire: [0], repertoireFileCount: 2 } } });
+  await api.runCheck();
+  assert.strictEqual(ruf.proxy[0].url, 'https://rookhub.example/api/extension/analyze-game');
+  assert.strictEqual(ruf.proxy[0].headers.Authorization, 'Bearer rkh_g');
+  assert.strictEqual(ruf.markiert.length, 1);
+  assert.strictEqual(ruf.karteWeg, 1, 'eine alte Karte verschwindet bei Erfolg');
 });
 
 test('Erfolg: Markierung in der Zugliste, der Knopf bleibt ♟', async () => {

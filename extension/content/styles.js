@@ -141,6 +141,32 @@
       #repcheck-floating-wrap[data-theme="light"] #repcheck-save-game:hover {
         background: rgba(238,238,238,0.98);
       }
+      /* Leerzustand der Pruefung (v1.85.0): kleine bleibende Karte ueber den Knoepfen, dieselbe dezente Pille. */
+      #repcheck-norep-card {
+        max-width: 250px;
+        box-sizing: border-box;
+        padding: 8px 10px;
+        border-radius: 6px;
+        border: 1px solid rgba(255,255,255,0.10);
+        border-left: 3px solid #e0a800;
+        background: rgba(36,36,36,0.95);
+        color: #d8d8d8;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.30);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      #repcheck-norep-card .rc-norep-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 4px; }
+      #repcheck-norep-card .rc-norep-close { border: none; background: transparent; color: inherit; font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer; opacity: 0.7; }
+      #repcheck-norep-card .rc-norep-close:hover { opacity: 1; }
+      #repcheck-norep-card .rc-norep-open {
+        margin-top: 6px; cursor: pointer; font: inherit; padding: 3px 8px; border-radius: 4px;
+        border: 1px solid currentColor; background: transparent; color: inherit;
+      }
+      #repcheck-floating-wrap[data-theme="light"] #repcheck-norep-card {
+        background: rgba(255,255,255,0.97); color: #2a2a2a; border-color: rgba(0,0,0,0.10); border-left-color: #e0a800;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+      }
       /* Seit v1.14.0: KEINE site-spezifischen Button-Farben mehr — chess.com
          und Lichess teilen sich dasselbe dezente Dark/Light-Styling oben. */
 

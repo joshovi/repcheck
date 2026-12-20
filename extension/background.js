@@ -481,6 +481,26 @@ async function applyInstallDetails(details) {
 
 chrome.runtime.onInstalled.addListener((details) => { applyInstallDetails(details); });
 
+// Leerzustand der Prüfung (v1.85.0): die Karte auf chess.com/lichess öffnet das Popup — chrome.action.openPopup, wo der
+// Browser das ohne Klick auf das Symbol erlaubt (Chrome ≥ 127); sonst (Firefox ohne Nutzergeste, ältere Chrome) die
+// Willkommensseite bei #usage, die die Kurs-Wege erklärt. Absender-Prüfung wie beim Fetch-Proxy.
+async function openPopupOrWelcome() {
+  try {
+    if (chrome.action && typeof chrome.action.openPopup === 'function') {
+      await chrome.action.openPopup();
+      return true;
+    }
+  } catch (e) { /* kein Popup ohne Geste → Willkommensseite */ }
+  openWelcome('usage');
+  return false;
+}
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.type !== 'rc-open-popup') return false;
+  if (!sender || sender.id !== chrome.runtime.id) return false;
+  openPopupOrWelcome().then((popup) => sendResponse({ ok: true, popup }));
+  return true;
+});
+
 // Der Hinweis auf chessable.com öffnet die Willkommensseite über den Worker — ein Content-Script darf
 // chrome.tabs nicht selbst benutzen.
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
