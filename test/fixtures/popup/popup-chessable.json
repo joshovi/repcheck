@@ -257,7 +257,9 @@
    "className": "status loaded"
   },
   "vd-all": {},
-  "vd-auto": {},
+  "vd-auto": {
+   "checked": true
+  },
   "vd-cancel": {},
   "vd-cancelall": {},
   "vd-clear": {},
@@ -435,7 +437,9 @@
    "className": "status loaded"
   },
   "vd-all": {},
-  "vd-auto": {},
+  "vd-auto": {
+   "checked": true
+  },
   "vd-cancel": {},
   "vd-cancelall": {},
   "vd-clear": {},
@@ -632,7 +636,9 @@
    "className": "status empty"
   },
   "vd-all": {},
-  "vd-auto": {},
+  "vd-auto": {
+   "checked": true
+  },
   "vd-cancel": {},
   "vd-cancelall": {},
   "vd-clear": {},

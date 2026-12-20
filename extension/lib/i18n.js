@@ -534,7 +534,7 @@ const RC_MESSAGES = {
     'video.clearList': 'Clear list',
     'video.resume': 'Continue',
     'video.auto': 'Save videos automatically while watching',
-    'video.autoHint': 'Off by default: without it, videos are only loaded when you click a button. Loading runs at playback speed and sends the video to your RookHub.',
+    'video.autoHint': 'On by default: without it, videos are only loaded when you click a button. Loading runs at playback speed and sends the video to your RookHub.',
     'video.autoQueued': 'Saving automatically ({added} queued)',
   },
 
@@ -1037,7 +1037,7 @@ const RC_MESSAGES = {
     'video.clearList': 'Liste leeren',
     'video.resume': 'Fortsetzen',
     'video.auto': 'Videos beim Anschauen automatisch sichern',
-    'video.autoHint': 'Standardmäßig aus: ohne den Haken lädt RepCheck ein Video nur nach einem Klick. Geladen wird in Abspielgeschwindigkeit, das Video geht an dein RookHub.',
+    'video.autoHint': 'Standardmäßig an: ohne den Haken lädt RepCheck ein Video nur nach einem Klick. Geladen wird in Abspielgeschwindigkeit, das Video geht an dein RookHub.',
     'video.autoQueued': 'Wird automatisch gesichert ({added} eingereiht)',
   },
 
@@ -1542,7 +1542,7 @@ const RC_MESSAGES = {
     'video.clearList': 'Očisti popis',
     'video.resume': 'Nastavi',
     'video.auto': 'Automatski spremi videozapise tijekom gledanja',
-    'video.autoHint': 'Zadano isključeno: bez kvačice RepCheck učitava video samo nakon klika. Učitava se brzinom reprodukcije, a video ide u tvoj RookHub.',
+    'video.autoHint': 'Zadano uključeno: bez kvačice RepCheck učitava video samo nakon klika. Učitava se brzinom reprodukcije, a video ide u tvoj RookHub.',
     'video.autoQueued': 'Automatski se sprema ({added} u redu)',
   },
 };

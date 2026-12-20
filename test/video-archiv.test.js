@@ -365,7 +365,8 @@ test('Warteschlange: keine Duplikate, Auto-Regeln, Player-Nachrichten', () => {
   assert.strictEqual(g.shouldFire('/a'), false);
   g.forget('/a');
   assert.strictEqual(g.shouldFire('/a'), true);
-  assert.strictEqual(Queue.autoEnabled(undefined), false, 'Opt-in: ohne gespeicherten Wert aus');
+  assert.strictEqual(Queue.autoEnabled(undefined), true, 'Standard an: ohne gespeicherten Wert an');
+  assert.strictEqual(Queue.autoEnabled(null), true);
   assert.strictEqual(Queue.autoEnabled(false), false);
   assert.strictEqual(Queue.autoEnabled(true), true);
   assert.strictEqual(Queue.vimeoEvent('https://player.vimeo.com', '{"event":"play"}'), 'play');

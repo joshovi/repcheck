@@ -113,8 +113,17 @@ test('Keine Kursseite: keine Leiste, nichts zu tun', async () => {
   assert.strictEqual(info.onCourse, false);
 });
 
-test('Automatisch ist Standard AUS: Abspielen ohne gespeichertes rcVideoAuto reiht nichts ein', async () => {
+test('Automatisch ist Standard AN: Abspielen ohne gespeichertes rcVideoAuto reiht ein', async () => {
   const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1);
+  await ruhe();
+  w.vimeo('{"event":"play","data":{"seconds":0}}');
+  await warten(w, 1);
+  assert.strictEqual(w.nachrichten[0].auto, true);
+  assert.strictEqual(w.nachrichten[0].items[0].vimeoId, '879509094');
+});
+
+test('Automatisch abgeschaltet (gespeichertes false): Abspielen reiht nichts ein', async () => {
+  const w = welt('/non-opening-courses/' + C + '/chapters/' + K1 + '/lessons/' + L1, { store: { rcVideoAuto: false } });
   await ruhe();
   w.vimeo('{"event":"play","data":{"seconds":0}}');
   await ruhe();

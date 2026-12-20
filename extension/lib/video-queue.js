@@ -4,11 +4,11 @@
 (function (root) {
   'use strict';
 
-  const AUTO_KEY = 'rcVideoAuto';     // chrome.storage.local: nur ein gespeichertes true = an; fehlt = AUS (Opt-in, Store-Nutzer laden nicht ungefragt)
+  const AUTO_KEY = 'rcVideoAuto';     // chrome.storage.local: Standard AN (seit v1.88.2, Wunsch des Users 20.12.); nur ein gespeichertes false schaltet aus
 
   const keyOf = (it) => String(it && it.source) + ':' + String(it && it.vimeoId);
 
-  function autoEnabled(value) { return value === true; }
+  function autoEnabled(value) { return value !== false; }
 
   /**
    * Was von items neu in die Warteschlange gehört: gültig (Quelle chessly/chessable, Vimeo-Id nur Ziffern), nicht schon

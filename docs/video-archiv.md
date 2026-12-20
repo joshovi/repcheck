@@ -25,7 +25,7 @@ Fehlerliste „Vimeo HTTP 403", ist das die Ursache — dann Chrome benutzen.
 - Dieselben Knöpfe und der Fortschritt stehen im Popup (Abschnitt „Videos sichern"): laufendes Video mit Prozent, gesendeten
   MB, Auflösung und Restzeit, Warteschlange mit geschätzter Gesamtzeit, Fehler, **Video abbrechen**, **Alle abbrechen**,
   **Fehlgeschlagene erneut**, **Liste leeren**, **Fortsetzen**.
-- **Automatisch beim Anschauen** (Schalter im Popup „Videos beim Anschauen automatisch sichern", `rcVideoAuto`, **Standard AUS** — nur ein gespeichertes `true` schaltet ein; Store-Nutzer sollen nicht ungefragt Videos laden):
+- **Automatisch beim Anschauen** (Schalter im Popup „Videos beim Anschauen automatisch sichern", `rcVideoAuto`, **Standard AN** seit v1.88.2 (Wunsch des Users 20.12.2026) — fehlt der Wert, ist die Automatik an; nur ein gespeichertes `false` schaltet aus):
   sobald der eingebettete Vimeo-Player „play"/„playProgress" an die Seite meldet (die Leiste abonniert diese Ereignisse per
   postMessage), wird die geöffnete Lektion bzw. das Kapitel eingereiht — je Seite einmal. Kommt nie eine Player-Nachricht an,
   reicht als Rückfall: Lektion mit eingebettetem Video 20 s geöffnet. Keine Duplikate (`lib/video-queue.js`): nicht, was schon

@@ -172,17 +172,17 @@
     return true;
   }
 
-  // ---- Automatisch sichern beim Anschauen (Einstellung rcVideoAuto, Standard AUS — nur ein gespeichertes true schaltet ein) ----
+  // ---- Automatisch sichern beim Anschauen (Einstellung rcVideoAuto, Standard AN seit v1.88.2 — nur ein gespeichertes false schaltet aus) ----
   // Der Vimeo-Player meldet sich per postMessage bei der Elternseite („ready"); wir abonnieren „play"/„playProgress" und
   // reihen beim ersten Abspielen die geöffnete Lektion bzw. das Kapitel ein (je Seite einmal, Schranke createAutoGate;
   // Duplikate fängt außerdem der Hintergrund ab: Warteschlange, laufendes, zuletzt gesicherte/fehlgeschlagene, RookHub known).
   // Kommt nie eine Player-Nachricht an, reicht als Rückfall: Lektion mit eingebettetem Video 20 s geöffnet.
-  let autoAn = false, vimeoGehoert = false, offenSeit = Date.now();
+  let autoAn = Q.autoEnabled(undefined), vimeoGehoert = false, offenSeit = Date.now();
   const gate = Q.createAutoGate();
   try {
     chrome.storage.local.get(Q.AUTO_KEY, (r) => { autoAn = Q.autoEnabled(r && r[Q.AUTO_KEY]); });
     chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[Q.AUTO_KEY]) autoAn = Q.autoEnabled(ch[Q.AUTO_KEY].newValue); });
-  } catch (e) { /* Standard aus */ }
+  } catch (e) { /* Standard an */ }
 
   function abonnieren(win) {
     for (const value of ['play', 'playProgress']) {
