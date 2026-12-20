@@ -16,6 +16,9 @@ const VD_PROG = document.getElementById('vd-prog');
 const VD_ETA = document.getElementById('vd-eta');
 const VD_INFO = document.getElementById('vd-info');
 const VD_MINI = document.getElementById('vd-mini');
+const VD_QUEUE = document.getElementById('vd-queue');
+let vdQueueOpen = false;   // ▸/▾ Warteschlange (v1.88.8), gemerkt in rcVdQueueOpen
+try { chrome.storage.local.get('rcVdQueueOpen', (r) => { vdQueueOpen = !!(r && r.rcVdQueueOpen); vdRender(); }); } catch (e) { /* zu */ }
 const VD_PAUSE = document.getElementById('vd-pause');
 const VD_CANCEL = document.getElementById('vd-cancel');
 const VD_LIVE = document.getElementById('vd-live');
@@ -60,6 +63,71 @@ function vdGrund(b) {
   if (b && b.status && (b.status < 200 || b.status >= 300) && b.reason === 'http') return String(b.status);
   const namen = { html: 'HTML', challenge: 'Captcha/Cloudflare', login: 'Login', json: 'JSON', format: 'Format', empty: '∅', content_type: 'Content-Type' };
   return (b && (namen[b.reason] || b.reason)) || '?';
+}
+
+/** Gesamtzeit (v1.88.8): Restzeit des laufenden Videos + Summe der bekannten Dauern; „ca. 5 h 40 min (+ 3 ohne Angabe)". */
+function vdDauer(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h ? t('video.durHM', { h, m }) : t('video.durM', { m: Math.max(1, m) });
+}
+function vdGesamt(cur, q) {
+  let sek = 0, ohne = 0;
+  if (cur) {
+    const rest = cur.etaSec != null ? Number(cur.etaSec) : (Number(cur.totalSec || (cur.item && cur.item.durationSec)) || 0) - (Number(cur.loadedSec) || 0);
+    if (rest > 0) sek += rest; else if (!(cur.totalSec || (cur.item && cur.item.durationSec))) ohne++;
+  }
+  for (const it of q) { const d = Number(it && it.durationSec); if (d > 0) sek += d; else ohne++; }
+  return { sek, ohne };
+}
+function vdLiveText(cur, q, fertig) {
+  let s = t('video.liveQueue', { count: q.length });
+  const g = vdGesamt(cur, q);
+  if (g.sek > 0) s += ' · ' + t('video.liveTotal', { total: vdDauer(g.sek) }) + (g.ohne ? ' ' + t('video.liveUnknown', { count: g.ohne }) : '');
+  else if (g.ohne && q.length) s += ' · ' + t('video.liveAllUnknown');
+  return s + ' · ' + t('video.liveDone', { done: fertig.length });
+}
+const vdKeyOf = (it) => String(it && it.source) + ':' + String(it && it.vimeoId);
+function vdTitel(it) { return [it.courseTitle, it.chapterTitle, it.lessonTitle || it.title].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(' · ') || ('Vimeo ' + it.vimeoId); }
+function vdKnopf(text, titel, fn) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = text; b.title = titel; b.setAttribute('aria-label', titel);
+  b.addEventListener('click', fn);
+  return b;
+}
+// Ausgeklappte Liste: eingereihte Videos in Reihenfolge (✕ entfernen, ↑ als Nächstes), darunter Fehlgeschlagene (erneut).
+function vdQueueRender(q, fehler) {
+  const zeigen = vdQueueOpen && (q.length || fehler.length);
+  VD_QUEUE.style.display = zeigen ? 'block' : 'none';
+  if (!zeigen) { VD_QUEUE.replaceChildren(); return; }
+  const zeilen = [];
+  q.forEach((it, i) => {
+    const z = document.createElement('div'); z.className = 'vd-q';
+    const ti = document.createElement('span'); ti.className = 'vd-q-title'; ti.textContent = vdTitel(it); ti.title = ti.textContent;
+    const me = document.createElement('span'); me.className = 'vd-q-meta';
+    me.textContent = (it.source === 'chessable' ? 'Chessable' : 'Chessly') + (Number(it.durationSec) > 0 ? ' · ' + vdKurz(it.durationSec).replace(/^~/, '') : '');
+    z.append(ti, me);
+    if (i > 0) z.appendChild(vdKnopf('↑', t('video.q.first'), async () => { vdState = await vdWorker('moveFirst', { key: vdKeyOf(it) }); vdRender(); }));
+    z.appendChild(vdKnopf('✕', t('video.q.remove'), async () => { vdState = await vdWorker('remove', { key: vdKeyOf(it) }); vdRender(); }));
+    zeilen.push(z);
+  });
+  if (fehler.length) {
+    const h = document.createElement('div'); h.className = 'vd-q-head'; h.textContent = t('video.q.failed', { count: fehler.length });
+    zeilen.push(h);
+    for (const e of fehler.slice().reverse()) {
+      const z = document.createElement('div'); z.className = 'vd-q err';
+      const ti = document.createElement('span'); ti.className = 'vd-q-title'; ti.textContent = (e.item ? vdTitel(e.item) : (e.title || e.vimeoId)); ti.title = ti.textContent + ' — ' + (e.error || '');
+      z.appendChild(ti);
+      if (e.item) z.appendChild(vdKnopf(t('video.q.retry'), t('video.q.retry'), async () => { await vdWorker('retryOne', { key: vdKeyOf(e.item) }); vdState = await vdWorker('state'); vdRender(); }));
+      zeilen.push(z);
+    }
+  }
+  VD_QUEUE.replaceChildren(...zeilen);
+}
+function vdQueueToggle() {
+  vdQueueOpen = !vdQueueOpen;
+  try { chrome.storage.local.set({ rcVdQueueOpen: vdQueueOpen }); } catch (e) { /* nur jetzt */ }
+  vdRender();
 }
 
 /** Restzeit kurz: „~1:27 h" bzw. „~12 min". */
@@ -122,7 +190,9 @@ function vdRender() {
     vdZeig(VD_INFO, !!VD_ETA.textContent);
     vdZeig(VD_PAUSE, !!st.running);
   }
-  VD_LIVE.textContent = aktiv ? t('video.live', { count: q.length, done: fertig.length }) : t('video.none');
+  VD_LIVE.textContent = aktiv ? (q.length || fehler.length ? (vdQueueOpen ? '▾ ' : '▸ ') : '') + vdLiveText(cur, q, fertig) : t('video.none');
+  VD_LIVE.setAttribute('aria-expanded', vdQueueOpen ? 'true' : 'false');
+  vdQueueRender(q, fehler);
   vdZeig(VD_MINE, !!vdMineUrl);
 
   const extra = [];
@@ -193,7 +263,10 @@ VD_ALL.addEventListener('click', () => vdKlick('saveAll'));
 VD_PAUSE.addEventListener('click', async () => { vdState = await vdWorker('pause'); vdRender(); });
 // Abbrechen stoppt seit v1.88.6 auch ein noch laufendes Einlesen des Kurses auf der Seite („Ganzer Kurs" reiht schon beim Lesen ein).
 VD_CANCEL.addEventListener('click', async () => { vdToPage('stop'); vdState = await vdWorker('cancel'); vdRender(); });
-VD_CANCELALL.addEventListener('click', async () => { vdToPage('stop'); vdState = await vdWorker('cancelAll'); vdRender(); });
+// „Warteschlange leeren" (v1.88.8): nur die wartenden Videos; das laufende hat sein eigenes „Abbrechen".
+VD_CANCELALL.addEventListener('click', async () => { vdToPage('stop'); vdState = await vdWorker('clearQueue'); vdRender(); });
+VD_LIVE.addEventListener('click', vdQueueToggle);
+VD_LIVE.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { if (e.preventDefault) e.preventDefault(); vdQueueToggle(); } });
 VD_RETRY.addEventListener('click', async () => { await vdWorker('retry'); vdState = await vdWorker('state'); vdRender(); });
 VD_CLEAR.addEventListener('click', async () => { vdState = await vdWorker('clearList'); vdRender(); });
 VD_RESUME.addEventListener('click', async () => { vdState = await vdWorker('resume'); vdRender(); });

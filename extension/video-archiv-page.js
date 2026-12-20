@@ -196,6 +196,7 @@
         source: 'chessable', vimeoId: l.vimeoId, courseId: ref.bid, courseTitle: course.title || l.courseTitle,
         chapterId: chs[i].lid, chapterTitle: title, chapterNo: chs[i].no, title, markers: l.markers,
       };
+      if (l.durationSec) it.durationSec = l.durationSec;
       items.push(it);
       await einreihen([it]);   // Kapitel gelesen → gleich einreihen
       fortschritt(i + 1, chs.length);

@@ -78,6 +78,20 @@ ein `enqueue` — das erste Video lädt schon, während der Rest gelesen wird. P
 eingereiht", am Ende „Letzter Klick: …" mit der Summe. „Abbrechen"/„Alle abbrechen" im Popup stoppen auch das Einlesen
 (`{type:'rc-video-page', action:'stop'}`).
 
+## Warteschlange im Popup (seit v1.88.8)
+
+- Zeile „▸ Warteschlange: 26 · ca. 5 h 40 min + 3 ohne Angabe · gesichert: 1" klappt auf (Zustand `rcVdQueueOpen`): die
+  eingereihten Videos in Reihenfolge (Kurs · Kapitel · Lektion, Quelle, Dauer), je Zeile **✕** (`{action:'remove', key}`) und
+  **↑** als Nächstes (`moveFirst`); darunter Fehlgeschlagene mit **erneut** (`retryOne`). Eigene Scrollbox (max. 160 px).
+  Das laufende Video wird dort nie angefasst (eigenes Abbrechen).
+- „Warteschlange leeren" (`clearQueue`) leert nur die wartenden Videos, „Erledigte-Liste leeren" (`clearList`) Erledigte und
+  Fehlgeschlagene.
+- Gesamtzeit = Restzeit des laufenden Videos + Summe der bekannten Dauern. **Dauern liefern die Kursdaten von chessly**
+  (2.0: `videoDurationSec`/`durationSec` der Lektion bzw. Study; old.chessly: `VideoDurationSec`). **Chessables `getList`
+  liefert bisher keine Dauer** (`videoInformation` nur providerId/providerName/id; ein künftiges Feld `duration`/
+  `durationSec`/`length` würde übernommen). Ohne Dauer zählt ein Video als „ohne Angabe", bis es an der Reihe ist (die
+  Vimeo-Config, die ohnehin geladen wird, liefert sie dann). Kein zusätzlicher Vimeo-Abruf nur für die Dauer.
+
 ## Wie es arbeitet
 
 - **Liegt schon auf RookHub?** Vor dem Download (nach der Vimeo-Config, die ohnehin den Zugriff zeigt)

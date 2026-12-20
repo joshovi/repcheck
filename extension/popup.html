@@ -60,6 +60,17 @@
   .vd-info { display: inline-block; font-size: 12px; line-height: 1; color: #57606a; cursor: help; border-radius: 50%; }
   .vd-info:focus { outline: 2px solid #1976d2; outline-offset: 1px; }
   .vd-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+  /* Warteschlange ausklappbar (v1.88.8): eigene Scrollbox nur für die Liste. */
+  .vd-live { cursor: pointer; user-select: none; }
+  .vd-queue { max-height: 160px; overflow-y: auto; border: 1px solid #e3e8ef; border-radius: 4px; background: #fff; margin: 4px 0; }
+  .vd-q { display: flex; align-items: center; gap: 6px; padding: 3px 6px; font-size: 12px; border-top: 1px solid #f0f2f4; }
+  .vd-q:first-child { border-top: none; }
+  .vd-q .vd-q-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #2c3e50; }
+  .vd-q .vd-q-meta { color: #8c959f; font-size: 11px; white-space: nowrap; }
+  .vd-q.err .vd-q-title { color: #b71c1c; }
+  .vd-q-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #7a8a9a; padding: 4px 6px 2px; }
+  .vd-q button { border: none; background: none; padding: 0 2px; cursor: pointer; color: #57606a; font-size: 12px; }
+  .vd-q button:hover { color: #222; }
   .linkbtn { border: none; background: none; padding: 0; color: #1976d2; cursor: pointer; font-size: 12px; }
   .linkbtn:hover { text-decoration: underline; }
   a { color: #1976d2; text-decoration: none; }
@@ -205,13 +216,14 @@
       <button id="vd-cancel" class="linkbtn" type="button" data-i18n="video.abort">Abbrechen</button>
     </div>
   </div>
-  <div class="vd-line"><span id="vd-live"></span><a href="#" id="vd-mine" style="display:none;" data-i18n="video.myVideos">Meine Videos ↗</a></div>
+  <div class="vd-line"><span id="vd-live" class="vd-live" role="button" tabindex="0" aria-expanded="false"></span><a href="#" id="vd-mine" style="display:none;" data-i18n="video.myVideos">Meine Videos ↗</a></div>
+  <div id="vd-queue" class="vd-queue" style="display:none;"></div>
   <div id="vd-extra" class="small-note" style="white-space:pre-line;margin-top:4px;"></div>
   <div class="vd-tools">
     <button id="vd-resume" class="linkbtn" type="button" style="display:none;" data-i18n="video.resume">Fortsetzen</button>
-    <button id="vd-cancelall" class="linkbtn" type="button" style="display:none;" data-i18n="video.cancelAll">Alle abbrechen</button>
+    <button id="vd-cancelall" class="linkbtn" type="button" style="display:none;" data-i18n="video.clearQueue">Warteschlange leeren</button>
     <button id="vd-retry" class="linkbtn" type="button" style="display:none;" data-i18n="video.retry">Fehlgeschlagene erneut</button>
-    <button id="vd-clear" class="linkbtn" type="button" style="display:none;" data-i18n="video.clearList">Liste leeren</button>
+    <button id="vd-clear" class="linkbtn" type="button" style="display:none;" data-i18n="video.clearDone">Erledigte-Liste leeren</button>
   </div>
 </div>
 <div id="chessable-import" class="repertoires" style="display:none;">

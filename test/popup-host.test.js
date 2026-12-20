@@ -31,7 +31,7 @@ const text = (el) => [el.textContent || ''].concat((el.kinder || []).map((k) => 
 
 async function popup({ url, storage, markiert, videoState }) {
   const elemente = {};
-  const log = { executeScript: 0, closed: 0 };
+  const log = { executeScript: 0, closed: 0, worker: [] };
   const chrome = {
     storage: {
       local: {
@@ -50,6 +50,7 @@ async function popup({ url, storage, markiert, videoState }) {
         else if (msg.type === 'rookhub-fetch') a = { ok: true, status: 204, body: null };
         else if (msg.type === 'rc-video' && msg.action === 'available') a = { available: true, reason: 'ok' };
         else if (msg.type === 'rc-video' && msg.action === 'state') a = videoState || { running: false, queue: [], current: null, done: [], errors: [] };
+        else if (msg.type === 'rc-video') { log.worker.push(msg); a = videoState; }
         else if (msg.type === 'rookhub-pair-state') a = { state: 'idle' };
         if (cb) setImmediate(() => cb(a));
       },
@@ -135,4 +136,47 @@ test('Videos: Pausier-Schutz deutlich (roter Kasten, Anbieter + Status), Fortset
   assert.strictEqual(lauf.el('vd-info')['aria-label'], lauf.el('vd-info').title);
   assert.ok(!/video\.note/.test(lies('popup.html')), 'alte Fußzeile entfernt');
   assert.match(lies('popup.html'), /id="vd-info"[^>]*tabindex="0"/);
+});
+
+test('Warteschlange ausklappbar (v1.88.8): Gesamtzeit, Liste mit ✕/↑, Fehlgeschlagene mit „erneut", Zustand gemerkt', async () => {
+  const q = [
+    { source: 'chessly', vimeoId: '2', courseTitle: 'Kurs', chapterTitle: 'Kapitel 1', lessonTitle: 'Lektion A', durationSec: 3600 },
+    { source: 'chessable', vimeoId: '3', courseTitle: 'Kurs B', chapterTitle: 'Kapitel 2', title: 'Kapitel 2' },
+    { source: 'chessly', vimeoId: '4', lessonTitle: 'Lektion C', durationSec: 600 },
+  ];
+  const st = { running: true, queue: q, current: { item: { source: 'chessly', vimeoId: '1', title: 'A' }, phase: 'download', etaSec: 1200, totalSec: 1800, loadedSec: 600 }, done: [{}],
+    errors: [{ item: { source: 'chessly', vimeoId: '9', lessonTitle: 'Kaputt' }, vimeoId: '9', error: 'HTTP 404' }] };
+  const storage = Object.assign({}, GAST);
+  const p = await popup({ url: 'https://chessly.com/courses/x', storage, videoState: st });
+  const live = p.el('vd-live');
+  assert.match(live.textContent, /^▸ Warteschlange: 3 · ca\. 1 h 30 min \+ 1 ohne Angabe · gesichert: 1$/);
+  assert.strictEqual(p.el('vd-queue').style.display, 'none');
+  live.klick();
+  await p.ruhe();
+  assert.strictEqual(storage.rcVdQueueOpen, true);
+  assert.match(live.textContent, /^▾ /);
+  const liste = p.el('vd-queue');
+  assert.strictEqual(liste.style.display, 'block');
+  const zeilen = liste.kinder.filter((z) => z.className === 'vd-q');
+  assert.strictEqual(zeilen.length, 3);
+  assert.strictEqual(zeilen[0].kinder[0].textContent, 'Kurs · Kapitel 1 · Lektion A');
+  assert.match(zeilen[0].kinder[1].textContent, /Chessly · 1:00 h/);
+  assert.strictEqual(zeilen[0].kinder.filter((k) => k.textContent === '↑').length, 0, 'erster Eintrag ohne ↑');
+  zeilen[1].kinder.find((k) => k.textContent === '↑').klick();
+  zeilen[2].kinder.find((k) => k.textContent === '✕').klick();
+  await p.ruhe();
+  assert.deepStrictEqual(p.log.worker.filter((m) => m.action !== 'available').map((m) => [m.action, m.key]), [['moveFirst', 'chessable:3'], ['remove', 'chessly:4']]);
+  const err = liste.kinder.find((z) => z.className === 'vd-q err');
+  err.kinder.find((k) => k.textContent === 'erneut').klick();
+  await p.ruhe();
+  assert.ok(p.log.worker.some((m) => m.action === 'retryOne' && m.key === 'chessly:9'));
+  const I18n = require('../extension/lib/i18n.js');
+  assert.match(lies('popup.html'), /id="vd-cancelall"[^>]*data-i18n="video.clearQueue"/);
+  assert.match(lies('popup.html'), /id="vd-clear"[^>]*data-i18n="video.clearDone"/);
+  assert.strictEqual(I18n.rcTranslate('de', 'video.clearQueue'), 'Warteschlange leeren');
+  assert.strictEqual(I18n.rcTranslate('de', 'video.clearDone'), 'Erledigte-Liste leeren');
+  p.el('vd-cancelall').klick();
+  await p.ruhe();
+  assert.ok(p.log.worker.some((m) => m.action === 'clearQueue'), 'Warteschlange leeren bricht das laufende Video nicht ab');
+  assert.ok(!p.log.worker.some((m) => m.action === 'cancelAll'));
 });

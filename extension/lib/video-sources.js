@@ -175,7 +175,13 @@
         if (markers[i].endSec == null && markers[i + 1].startSec > markers[i].startSec) markers[i].endSec = markers[i + 1].startSec;
       }
     }
-    return { vimeoId, chapterTitle: name(l.title) || null, courseTitle: name(l.name) || null, markers };
+    // Dauer (v1.88.8): Chessables getList hat in den bisher gesehenen Antworten KEINE Videodauer (videoInformation nur
+    // providerId/providerName/id); falls ein Feld auftaucht, wird es genommen, sonst zählt die Dauer erst, wenn das Video an
+    // der Reihe ist (Vimeo-Config). Kein zusätzlicher Abruf nur für die Dauer.
+    const dur = [vi && vi.duration, vi && vi.durationSec, vi && vi.length, l.videoDuration, l.videoDurationSec].map(Number).find((d) => Number.isFinite(d) && d > 0);
+    const out = { vimeoId, chapterTitle: name(l.title) || null, courseTitle: name(l.name) || null, markers };
+    if (dur) out.durationSec = dur;
+    return out;
   }
 
   // ---- Seite: eingebettetes Vimeo-Video (Rückfall, wenn die API nichts liefert) ----

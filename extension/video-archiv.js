@@ -597,6 +597,31 @@
         if (busy && st.current) cancel = 'pause';
         return load();
       }
+      // Warteschlange bearbeiten (v1.88.8, Popup „▸ Warteschlange"): einzelnen Eintrag entfernen bzw. als Nächstes vorziehen,
+      // nur die Warteschlange leeren (das laufende Video hat sein eigenes Abbrechen), einen Fehlgeschlagenen erneut versuchen.
+      // Alles über mutate; das laufende Video (current) wird hier nie angefasst.
+      if (a === 'remove' || a === 'moveFirst') {
+        const k = String(msg.key || '');
+        return mutate((s) => {
+          const i = s.queue.findIndex((x) => keyOf(x) === k);
+          if (i < 0) return false;
+          const [it] = s.queue.splice(i, 1);
+          if (a === 'moveFirst') s.queue.unshift(it);
+        });
+      }
+      if (a === 'clearQueue') return mutate((s) => { if (!s.queue.length) return false; s.queue = []; });
+      if (a === 'retryOne') {
+        const k = String(msg.key || '');
+        let item = null;
+        await mutate((s) => {
+          const e = s.errors.find((x) => x.item && keyOf(x.item) === k);
+          if (!e) return false;
+          item = Object.assign({}, e.item, { _resume: e.resume || null });
+          s.errors = s.errors.filter((x) => x !== e);
+        });
+        if (item) return enqueue([item]);
+        return load();
+      }
       if (a === 'providerBlocked') {
         // Pausier-Schutz beim Einlesen der Kursdaten (video-archiv-page.js, v1.88.6): Warteschlange sofort anhalten, Stand
         // behalten, melden. Kein automatisches Wiederaufnehmen.

@@ -770,3 +770,30 @@ test('Lauf (v1.88.6): enqueue während eines laufenden Videos — Fortschritts-S
   assert.strictEqual(st.queue.length, 0);
   assert.strictEqual(st.done.length, 29, 'alle abgearbeitet');
 });
+
+test('Warteschlange bearbeiten (v1.88.8): entfernen, vorziehen, nur Warteschlange leeren, einen Fehlgeschlagenen erneut', async () => {
+  const w = welt();
+  const cur = { item: ITEM, phase: 'download' };
+  w.store.rcVideoArchiv = { running: false, stopReason: 'paused', queue: [ITEM2, ITEM3], current: cur, done: [], errors: [{ item: Object.assign({}, ITEM, { vimeoId: '2000000009' }), vimeoId: '2000000009', source: 'chessly', error: 'x' }] };
+  let st = await w.archiv.handle({ action: 'moveFirst', key: 'chessly:2000000003' });
+  assert.deepStrictEqual(st.queue.map((x) => x.vimeoId), ['2000000003', '2000000002']);
+  st = await w.archiv.handle({ action: 'remove', key: 'chessly:2000000002' });
+  assert.deepStrictEqual(st.queue.map((x) => x.vimeoId), ['2000000003']);
+  st = await w.archiv.handle({ action: 'remove', key: 'chessly:1033725246' });
+  assert.strictEqual(st.current.item.vimeoId, '1033725246', 'das laufende Video bleibt (eigenes Abbrechen)');
+  st = await w.archiv.handle({ action: 'clearQueue' });
+  assert.strictEqual(st.queue.length, 0);
+  assert.ok(st.current, 'Warteschlange leeren lässt das laufende Video stehen');
+  const r = await w.archiv.handle({ action: 'retryOne', key: 'chessly:2000000009' });
+  assert.strictEqual(r.added, 1);
+  assert.strictEqual(w.store.rcVideoArchiv.errors.length, 0);
+  assert.deepStrictEqual(w.store.rcVideoArchiv.queue.map((x) => x.vimeoId), ['2000000009']);
+});
+
+test('Dauer aus den Kursdaten (v1.88.8): chessly liefert sie, Chessables getList (bisher) nicht', () => {
+  assert.strictEqual(Src.chesslyVideo({ videoVimeoId: '879509094', videoDurationSec: 611 }).durationSec, 611);
+  const ohne = Src.chessableListVideo({ list: { videoInformation: { providerName: 'vimeo', providerId: '1133955738', id: 1 }, title: 'Intro', data: [] } });
+  assert.strictEqual(ohne.durationSec, undefined);
+  const mit = Src.chessableListVideo({ list: { videoInformation: { providerName: 'vimeo', providerId: '1133955738', duration: 754 }, title: 'Intro', data: [] } });
+  assert.strictEqual(mit.durationSec, 754);
+});
