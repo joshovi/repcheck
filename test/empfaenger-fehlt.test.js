@@ -143,7 +143,13 @@ test('chessiverse-Popup: fehlender Empfänger im Tab → Welt einmal nachladen u
     ensureImportAccess: async () => true, downloadCoursePgn() {},
   });
   vm.runInContext(lies('extension/popup-chessiverse.js'), ctx);
-  await new Promise((r) => setTimeout(r, 20));
+  // Auf den Zustand warten statt fest 20 ms: send → setTimeout(0) → inject → send → setTimeout(0) sind zwei Timer-Runden
+  // nacheinander. Hing die Schleife (langsame Maschine, GC, parallele Tests) länger als 20 ms, liefen der erste
+  // Antwort-Timer und der 20-ms-Timer in derselben Runde ab, die zweite Antwort kam erst danach → cv-course leer
+  // (wackelte z. B. beim Commit von v1.88.5).
+  const bis = Date.now() + 10000;
+  while (!(ereignisse.length >= 3 && el('cv-course').textContent) && Date.now() < bis) await new Promise((r) => setTimeout(r, 1));
+  await new Promise((r) => setImmediate(r));
   assert.deepStrictEqual(ereignisse, [['send', 'state'], ['inject', 7, 'chessiverse-activity.js'], ['send', 'state']]);
   assert.strictEqual(el('cv-course').textContent, 'cvImport.course {"name":"Wayward"}');
   assert.strictEqual(el('cv-dl-lines').disabled, false);
