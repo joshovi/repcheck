@@ -156,3 +156,83 @@ test('Zusammenführen: Quizze bleiben, auch wenn ihre Zugfolge in einer anderen 
   assert.strictEqual(m.dropped, 0);
   assert.deepStrictEqual([...L2.lessonIdsInPgn(m.pgn)].sort(), [quiz.lessonId, 'd1000000-0000-4000-8000-000000000001'].sort());
 });
+
+
+// ---- v1.83.0: Zugfolge wie auf chessly.com (im Browser nachgesehen 20.12.2026) + Quizze als Auswahl in RookHub ----
+const quizAus = (pgn) => { const b = tag(pgn, 'RookHubQuiz'); return b ? JSON.parse(Buffer.from(b, 'base64').toString('utf8')) : null; };
+
+test('Drill: SolverColor aus studentColor (der erste Zug ist der des Gegners), Format 2, kein Info-Marker', () => {
+  const res = L2.legacyLessonToGames(JSON.stringify(LES.DRILL_AND_PRACTICE), opts);
+  assert.ok(res.games.length >= 1);
+  for (const g of res.games) {
+    assert.strictEqual(tag(g.pgn, 'SolverColor'), 'white');
+    assert.strictEqual(tag(g.pgn, 'ChesslyFormat'), '2');
+    assert.doesNotMatch(g.pgn, /\[%info\]/);
+    assert.match(g.pgn, /\b1\.\.\. Rd8\b/);   // Gegnerzug zuerst, Schwarz am Zug in der FEN
+  }
+});
+
+test('Study: Durchklicken wie auf chessly → [%info] am Anfang, kein SolverColor', () => {
+  const res = L2.legacyLessonToGames(JSON.stringify(LES.STUDY), opts);
+  for (const g of res.games) {
+    assert.match(g.pgn, /\n\n\{\[%info\]\} /);
+    assert.strictEqual(tag(g.pgn, 'SolverColor'), null);
+    assert.strictEqual(tag(g.pgn, 'ChesslyFormat'), '2');
+  }
+});
+
+test('SAN_QUIZ → Auswahlfrage mit SAN + Zusatz, Zug je Antwort, Rückmeldung und Pfeilen', () => {
+  const g = L2.legacyLessonToGames(JSON.stringify(LES.SAN_QUIZ), opts).games[0];
+  assert.strictEqual(tag(g.pgn, 'SolverColor'), 'white');
+  const q = quizAus(g.pgn);
+  assert.strictEqual(q.kind, 'choice');
+  assert.match(q.question, /Which capture/);
+  const richtig = q.options.filter((o) => o.correct);
+  assert.deepStrictEqual(richtig.map((o) => o.text), ['Rxc5, capturing with the rook.']);
+  assert.strictEqual(richtig[0].move, 'c1c5');
+  assert.deepStrictEqual(richtig[0].shapes.filter((s) => s.d).map((s) => s.o + s.d + s.b), ['c5d5green', 'e3e8green']);
+  assert.ok(richtig[0].shapes.some((s) => s.o === 'd5' && !s.d && s.b === 'red'));
+  assert.deepStrictEqual(q.options.filter((o) => !o.correct).map((o) => o.text).sort(), ['Rab1, attacking the queen first.', 'dxc5, creating a passed pawn.']);
+  assert.match(q.options.find((o) => o.text.startsWith('dxc5')).feedback, /passed pawn/);
+});
+
+test('VANILLA_QUIZ → Auswahlfrage mit Textantworten; Frage-Pfeile', () => {
+  const g = L2.legacyLessonToGames(JSON.stringify(LES.VANILLA_QUIZ), opts).games[0];
+  const q = quizAus(g.pgn);
+  assert.strictEqual(q.kind, 'choice');
+  assert.deepStrictEqual(q.options.map((o) => [o.text, o.correct]), [["It doesn't.", true], ['It does win a piece!', false]]);
+  assert.ok(q.options.every((o) => o.move === undefined));
+  assert.deepStrictEqual(q.shapes.map((s) => s.o + (s.d || '') + s.b), ['c7c6red', 'd5e7green', 'c6green']);
+  assert.match(q.question, /\n\nLet's calculate/);   // Absätze bleiben
+});
+
+test('SPOTTER_QUIZ → Felder anklicken; MOVE_QUIZ bleibt Zugaufgabe ohne Quiz-Kopfzeile', () => {
+  const s = quizAus(L2.legacyLessonToGames(JSON.stringify(LES.SPOTTER_QUIZ), opts).games[0].pgn);
+  assert.strictEqual(s.kind, 'squares');
+  assert.deepStrictEqual(s.squares, ['d4', 'd2', 'g1', 'h2']);
+  assert.match(s.feedbackCorrect, /Awesome/);
+  assert.match(s.feedbackWrong, /safe square/);
+  const m = L2.legacyLessonToGames(JSON.stringify(LES.MOVE_QUIZ), opts).games[0].pgn;
+  assert.strictEqual(tag(m, 'RookHubQuiz'), null);
+  assert.strictEqual(tag(m, 'SolverColor'), 'black');
+});
+
+test('Base64 der Quiz-Kopfzeile ist UTF-8 (Umlaute, Gedankenstrich)', () => {
+  const les = JSON.parse(JSON.stringify(LES.VANILLA_QUIZ));
+  les.quiz.question = 'Läuft — ja? ♞';
+  const q = quizAus(L2.legacyLessonToGames(JSON.stringify(les), opts).games[0].pgn);
+  assert.strictEqual(q.question, 'Läuft — ja? ♞');
+});
+
+test('Format 2: Drill-Linien fallen nicht weg, weil die Study dieselben Züge zeigt; alte Lektionen gelten als nicht geholt', () => {
+  const kopf = (id, typ, fmt) => '[Event "K"]\n[ChesslyLessonId "' + id + '"]\n[ChesslyLessonType "' + typ + '"]' + (fmt ? '\n[ChesslyFormat "2"]' : '');
+  const study = kopf('s1', 'Study', true) + '\n\n{[%info]} 1. e4 e5 2. Nf3 *';
+  const drill = kopf('d1', 'Drill', true) + '\n[SolverColor "black"]\n\n1. e4 e5 *';
+  const m = Ly.mergeCoursePgn('', [{ lessonId: 's1', games: [{ pgn: study }] }, { lessonId: 'd1', games: [{ pgn: drill }] }], ['s1', 'd1']);
+  assert.strictEqual(m.games, 2);
+  // altes Format: wie bisher zusammengefasst
+  const alt = Ly.mergeCoursePgn('', [{ lessonId: 's1', games: [{ pgn: kopf('s1', 'Study') + '\n\n1. e4 e5 2. Nf3 *' }] }, { lessonId: 'd1', games: [{ pgn: kopf('d1', 'Drill') + '\n\n1. e4 e5 *' }] }], ['s1', 'd1']);
+  assert.strictEqual(alt.games, 1);
+  const ids = L2.legacyLessonIdsInPgn(alt.pgn + '\n\n' + kopf('q1', 'Quiz', true) + '\n\n*\n');
+  assert.deepStrictEqual([...ids], ['q1']);
+});

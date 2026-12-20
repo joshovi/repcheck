@@ -664,8 +664,97 @@
       const b = new Chess();
       if (typeof b.load === 'function' && !b.load(fenTeile(fen).join(' '))) return null;
       const m = b.move(String(san || '').trim(), { sloppy: true });
-      return m ? { fen: b.fen(), san: m.san } : null;
+      return m ? { fen: b.fen(), san: m.san, uci: m.from + m.to + (m.promotion || '') } : null;
     } catch (e) { return null; }
+  }
+
+  // ---- Quiz für RookHub (v1.83.0): Kopfzeile [RookHubQuiz] = Base64(UTF-8-JSON) ----
+  // RookHub ≥ 1.176.0 stellt SAN_/VANILLA_QUIZ als Auswahlfrage und SPOTTER_QUIZ als „Felder anklicken" dar (BookPuzzle.Quiz).
+  // Form: { v: 1, kind: 'choice'|'squares', question, shapes, options: [{ text, correct, feedback, shapes, move? }],
+  //         squares: [..], feedbackCorrect, feedbackWrong, shapesCorrect, shapesWrong }. Shapes wie BookPuzzle.MoveShapes
+  // ({ o, d?, b }): threats rot, opportunities grün.
+  const QUIZ_TAG = 'RookHubQuiz';
+  const FORMAT_TAG = 'ChesslyFormat';
+  const LEGACY_FORMAT = 2;
+  const SQ_RE = /^[a-h][1-8]$/;
+  function quizText(s) { return String(s == null ? '' : s).replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim(); }
+  function quizShapes(arrows, highlights) {
+    const out = [];
+    const pfeil = (x, b) => {
+      const m = /^([a-h][1-8])\s*-?\s*([a-h][1-8])$/i.exec(String(x || '').trim());
+      if (m) out.push({ o: m[1].toLowerCase(), d: m[2].toLowerCase(), b });
+    };
+    const feld = (x, b) => { const s = String(x || '').trim().toLowerCase(); if (SQ_RE.test(s)) out.push({ o: s, b }); };
+    const a = arrows && typeof arrows === 'object' ? arrows : {};
+    const h = highlights && typeof highlights === 'object' ? highlights : {};
+    for (const x of (Array.isArray(a.threats) ? a.threats : [])) pfeil(x, 'red');
+    for (const x of (Array.isArray(a.opportunities) ? a.opportunities : [])) pfeil(x, 'green');
+    for (const x of (Array.isArray(h.threats) ? h.threats : [])) feld(x, 'red');
+    for (const x of (Array.isArray(h.opportunities) ? h.opportunities : [])) feld(x, 'green');
+    return out;
+  }
+  // Eigene Umsetzung: in jeder Welt (Content-Script, Node-Test, vm ohne btoa/Buffer) gleich.
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  function base64Utf8(s) {
+    const bytes = [];
+    for (const ch of String(s)) {
+      const c = ch.codePointAt(0);
+      if (c < 0x80) bytes.push(c);
+      else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : '=') + (i + 2 < bytes.length ? B64[n & 63] : '=');
+    }
+    return out;
+  }
+
+  /** Quiz-Lektion → RookHub-Quizobjekt (oder null für MOVE_QUIZ/Unbekanntes). fragFen = Stellung nach dem contextMove. */
+  function quizObjekt(lesson, fragFen, Chess) {
+    const q = lesson.quiz || {};
+    const typ = String(lesson.type || '').toUpperCase();
+    const fb = (a) => (a && a.feedback && typeof a.feedback === 'object' ? a.feedback : {});
+    const answers = (Array.isArray(q.answers) ? q.answers : []).filter((a) => a && typeof a.text === 'string');
+    const distractors = (Array.isArray(q.distractors) ? q.distractors : []).filter((a) => a && typeof a.text === 'string');
+    const basis = { v: 1, question: quizText(q.question), shapes: quizShapes(q.arrows, q.highlights) };
+    if (typ === 'SAN_QUIZ' || typ === 'VANILLA_QUIZ') {
+      const option = (a, correct) => {
+        const text = a.text.trim();
+        const o = { text: typ === 'SAN_QUIZ' && a.comment ? text + ', ' + quizText(a.comment) : text, correct,
+          feedback: quizText(fb(a).text), shapes: quizShapes(fb(a).arrows, fb(a).highlights) };
+        if (typ === 'SAN_QUIZ' && fragFen) { const z = spielbarIn(Chess, fragFen, text); if (z && z.uci) o.move = z.uci; }
+        return o;
+      };
+      const options = answers.map((a) => option(a, true)).concat(distractors.filter((d) => d.text.trim() !== '*').map((d) => option(d, false)));
+      if (!options.length || !options.some((o) => o.correct)) return null;
+      return Object.assign(basis, { kind: 'choice', options });
+    }
+    if (typ === 'SPOTTER_QUIZ') {
+      const a = answers[0];
+      const squares = a ? [...new Set(a.text.split(/[^a-h1-8]+/i).map((x) => x.toLowerCase()).filter((x) => SQ_RE.test(x)))] : [];
+      if (!squares.length) return null;
+      const sonst = distractors.find((d) => d.text.trim() === '*');
+      return Object.assign(basis, { kind: 'squares', squares, feedbackCorrect: quizText(fb(a).text), shapesCorrect: quizShapes(fb(a).arrows, fb(a).highlights),
+        feedbackWrong: sonst ? quizText(fb(sonst).text) : '', shapesWrong: sonst ? quizShapes(fb(sonst).arrows, fb(sonst).highlights) : [] });
+    }
+    return null;
+  }
+
+  function farbeAmZug(fen) { const t = fenTeile(fen); return t[1] === 'b' ? 'black' : 'white'; }
+
+  /** Kopfzeile [ChesslyFormat] einer Partie (0 = alt, vor v1.83.0). */
+  function formatOf(game) { const m = /^\s*\[ChesslyFormat\s+"(\d+)"\]/m.exec(String(game || '')); return m ? Number(m[1]) : 0; }
+
+  /**
+   * Wie lessonIdsInPgn, aber für Nicht-Eröffnungskurse: nur Partien im aktuellen Format (v1.83.0: Zugfolge, Quiz) zählen als
+   * geholt — ältere Lektionen holt „Kurs holen" neu, damit RookHub Zugfolge und Auswahlfragen bekommt.
+   */
+  function legacyLessonIdsInPgn(pgn) {
+    const aktuell = Ly.splitGames(pgn).filter((g) => formatOf(g) >= LEGACY_FORMAT);
+    return Ly.lessonIdsInPgn(aktuell.join('\n\n'));
   }
 
   /**
@@ -716,11 +805,16 @@
       const k = Ly.nodeComment({ Comments: [{ Text: q.question || '', Arrows: grossMarken(q.arrows), Highlights: grossMarken(q.highlights) }] }, extra);
       if (k) tokens.push('{ ' + k + ' }');
     }
+    // Wer antwortet: die Seite, die nach dem contextMove am Zug ist (RookHub spielt den Gegnerzug vor, v1.83.0).
+    const amZug = farbeAmZug(fragFen || startFen);
+    const quiz = quizObjekt(lesson, fragFen, Chess);
     const kopf = [
       ['Event', o.courseName || '?'], ['Site', o.courseId ? legacySiteUrl(o.courseId) : ''], ['Date', '????.??.??'],
       ['Round', o.pos != null ? String(o.pos) : ''], ['White', nameOf(lesson.name) || 'Quiz'], ['Black', nameOf(o.chapterName)],
       ['Result', '*'], [ID_TAG, lower(lesson.id)], ['ChesslyLessonType', 'Quiz'], ['ChesslyQuizType', typ],
-    ].concat(istGrundstellung(startFen) ? [] : [['SetUp', '1'], ['FEN', startFen]]);
+      ['SolverColor', amZug], [FORMAT_TAG, String(LEGACY_FORMAT)],
+    ].concat(quiz ? [[QUIZ_TAG, base64Utf8(JSON.stringify(quiz))]] : [],
+      istGrundstellung(startFen) ? [] : [['SetUp', '1'], ['FEN', startFen]]);
     return { pgn: kopfzeilen(kopf) + '\n\n' + (tokens.length ? tokens.join(' ') + ' ' : '') + '*', moves };
   }
 
@@ -749,7 +843,16 @@
     const res = Ly.lessonToGames(alt, { courseName: o.courseName, courseId: null, moduleName: o.chapterName, pos: o.pos, model: o.model, Chess: o.Chess });
     if (!res) return null;
     const site = o.courseId ? legacySiteUrl(o.courseId) : '';
-    for (const g of res.games) if (site) g.pgn = setzeKopf(g.pgn, 'Site', site);
+    // v1.83.0 (chessly-Verhalten, im Browser nachgesehen 20.12.2026): Drill = der Gegnerzug wird vorgespielt, der Lernende
+    // spielt studentColor → [SolverColor]; Study = Durchklicken mit „Weiter", nichts zu lösen → Info-Linie ([%info]).
+    const solver = typ === 'DRILL_AND_PRACTICE' && /^[wb]$/i.test(String(teil.studentColor || ''))
+      ? (String(teil.studentColor).toLowerCase() === 'w' ? 'white' : 'black') : null;
+    for (const g of res.games) {
+      if (site) g.pgn = setzeKopf(g.pgn, 'Site', site);
+      if (solver) g.pgn = setzeKopf(g.pgn, 'SolverColor', solver);
+      g.pgn = setzeKopf(g.pgn, FORMAT_TAG, String(LEGACY_FORMAT));
+      if (typ === 'STUDY' && !g.model) g.pgn = g.pgn.replace(/\n\n/, '\n\n{[%info]} ');
+    }
     return res;
   }
 
@@ -813,7 +916,7 @@
     QUIZ_TYPES, LEGACY_FETCHABLE, LEGACY_ENDPOINTS, legacyCourseFromPath, courseRefFromPath, classifyLegacyUrl,
     legacyCatalogUrl, legacyCourseUrl, legacyChaptersUrl, legacyLessonsUrl, legacyLessonUrl, legacySiteUrl,
     parseLegacyCatalog, parseLegacyCourse, parseLegacyChapters, parseLegacyLessons, legacyTree, checkLegacyResponse,
-    legacyLessonToGames, legacyKindOf,
+    legacyLessonToGames, legacyKindOf, legacyLessonIdsInPgn, QUIZ_TAG, FORMAT_TAG, LEGACY_FORMAT,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckChessly2 = api;

@@ -324,6 +324,19 @@ Abschnitt „chessly.com non-opening-courses" (Chrome mit Abo, 19.12.). Echte An
   Eröffnungskurse bleiben Repertoire (kein `target`).
 - Tests: `test/chessly2-nonopening.test.js` (Lib gegen echte Antworten), `test/chessly2-welt.test.js` (Kurs holen, inkrementell, Mitschnitt,
   Alle Kurse).
+- **Zugfolge + Quiz-Auswahl** (v1.83.0, braucht RookHub ≥ 1.176.0; gemeldet 20.12.2026: Kurs „immer einen Zug zu früh", Quizze ohne
+  Antwortwahl). Chessly spielt bei Drills/Quizzen den Gegnerzug (`contextMove` bzw. erster Drill-Zug, `withFirstAutoMove`) selbst; der
+  Lernende spielt die andere Seite. Deshalb: `[SolverColor "white|black"]` (Drill: `studentColor`, Quiz: Seite am Zug nach dem
+  contextMove) → RookHub spielt den ersten Zug vor (StartPly 0). Studies sind auf Chessly reines Durchklicken → `{[%info]}` am Anfang
+  (RookHub: Info-Linie). SAN_/VANILLA_QUIZ → `[RookHubQuiz "<Base64 von UTF-8-JSON>"]` `{v:1, kind:'choice', question, shapes, options:
+  [{text, correct, feedback, shapes, move?}]}` (Pfeile/Markierungen als `{o,d,b}`, Threats rot, Opportunities grün; SAN-Antwort mit UCI-Zug),
+  SPOTTER_QUIZ → `kind:'squares'` mit `squares`/`feedbackCorrect`/`feedbackWrong`; MOVE_QUIZ bleibt Zugaufgabe (mit SolverColor).
+  Base64 selbst gebaut (`base64Utf8`; in der vm-Welt gibt es weder btoa noch Buffer). Alle Partien tragen `[ChesslyFormat "2"]`:
+  `legacyLessonIdsInPgn` zählt nur Lektionen in diesem Format als vorhanden — ein erneutes „Kurs holen" holt alte Lektionen also neu, und
+  RookHub aktualisiert die Linien gleicher LineId in-place (Fortschritt bleibt). `mergeCoursePgn` vergleicht Format-2-Partien nur innerhalb
+  derselben Lektionsart (ein Drill ist keine Dublette einer Study mehr — er wird anders gespielt).
+- **Fortschritt „Lektion n/N"** (v1.83.0): bei Nicht-Eröffnungskursen zählt der Lauf alle Lektionen (Studies, Drills, Quizze; „Tactics
+  Masterclass" 447), Anzeige `clImport2.progressLessons` statt „Study n/N".
 
 ## Verbinden optional (v1.81.0, Wunsch 19.12.2026)
 
@@ -362,6 +375,12 @@ Verbinden ist empfohlen, aber für „Kurs holen"/„Mitschnitt importieren" (al
 - **Zu alte RookHub-Instanz** (v1.80.2): ein 404 auf `POST guest`, `guest/merge` oder `course-pgn` OHNE `code: 'not_imported'`
   heißt, der Endpunkt fehlt → `tooOldError` mit `err.rookhubTooOld` („braucht eine neuere RookHub-Version“, übersetzt),
   das Popup zeigt den Schlüssel in `#import-note`. Nur 404 + `not_imported` (RookHub ≥ 1.172.1) ist `download.none`.
+- **RookHub startet neu** (v1.83.0, gemeldet 20.12.2026: „Alle Kurse holen" brach bei Kurs 61/73 mit „invalid json" ab, als die API
+  wegen eines Deploys ~20 s weg war und der Proxy 502 + HTML lieferte). Import-Clients (`create({ auth: 'import' })`, oder
+  `retryTransient: true`) wiederholen 502/503/504, Nicht-JSON bei Status 0/≥ 500 und Netzfehler nach `TRANSIENT_RETRY_MS`
+  (2/5/10/20/40 s) und melden jeden Versuch über `onRetry({ seconds, attempt, max, status })` (Chessly 2.0: Status `rookhub.retrying`);
+  danach `err.rookhubUnavailable` mit Statuscode. Nicht wiederholt: 200 mit HTML (falsche Adresse → weiter „invalid json", daran hängt
+  `popup.conn.errNotRookhub`), 4xx, 500, Zeitüberschreitung. Test: `test/rookhub-client.test.js`.
 - **Hintergrund nicht erreichbar** (v1.81.2, gemeldet 19.12.2026 mit 1.81.0 beim Download auf chessiverse, Browser unbekannt): „Could not
   establish connection. Receiving end does not exist." = `runtime.sendMessage` ohne Empfänger (Worker/Event-Page läuft nicht oder startet
   gerade — nach Update, Absturz des Erweiterungsprozesses, Aufwachen). Ursache beim Melder nicht nachgestellt. `sendWithWake` in

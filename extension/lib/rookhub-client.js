@@ -115,6 +115,36 @@
     return sendWithWake(apiOf(chromeApi), msg, t);
   }
 
+  // ─── RookHub kurz weg (v1.83.0) ────────────────────────────────────────────────────────────────────────
+  // Startet die RookHub-API neu (Deploy, ~20 s), antwortet der Proxy mit 502/503/504 und einer HTML-Seite; der Worker
+  // meldete dann „invalid json" und „Alle Kurse holen" brach mitten im Lauf ab (gemeldet 20.12.2026, Kurs 61/73). Die
+  // Import-Clients (auth 'import') wiederholen solche Antworten jetzt mit wachsender Pause (zusammen ~77 s plus die
+  // Anfragen selbst) und melden jeden Versuch über onRetry; erst danach ein Fehler, der den Statuscode nennt.
+  // Nicht vorübergehend: 2xx mit Nicht-JSON (falsche Adresse, keine RookHub-Instanz) und Zeitüberschreitungen.
+  const TRANSIENT_STATUS = [502, 503, 504];
+  // Pausen vor dem 2.…6. Versuch; der Test setzt sie auf 0 (dasselbe Array-Objekt ist exportiert).
+  const TRANSIENT_RETRY_MS = [2000, 5000, 10000, 20000, 40000];
+  const NETWORK_ERR_RE = /failed to fetch|networkerror|network error|load failed/i;
+  function isTransient(resp) {
+    if (!resp || resp.ok) return false;
+    const status = resp.status || 0;
+    if (TRANSIENT_STATUS.indexOf(status) >= 0) return true;
+    if (resp.error === 'invalid json') return status === 0 || status >= 500;
+    return status === 0 && NETWORK_ERR_RE.test(String(resp.error || ''));
+  }
+  async function sendRetrying(send, msg, onRetry) {
+    for (let i = 0; ; i++) {
+      const resp = await send(msg);
+      if (!isTransient(resp) || i >= TRANSIENT_RETRY_MS.length) return resp;
+      const ms = TRANSIENT_RETRY_MS[i];
+      if (typeof onRetry === 'function') {
+        try { onRetry({ seconds: Math.round(ms / 1000), attempt: i + 1, max: TRANSIENT_RETRY_MS.length, status: (resp && resp.status) || 0 }); }
+        catch (e) { /* Anzeige ist Nebensache */ }
+      }
+      await pause(ms);
+    }
+  }
+
   // ─── Gastprofil (v1.80.0) ───────────────────────────────────────────────────────────────────────────────
   // Ohne Verbindung holt RepCheck Kurse trotzdem: nach einer einmaligen Zustimmung (`rcGuestConsent`, nur
   // 'granted' wird gemerkt — eine Ablehnung fragt beim nächsten Versuch wieder) legt POST /api/extension/guest
@@ -330,10 +360,13 @@
     else if (status === 401) message = tr('err.tokenInvalid');
     // Gast-Token an einem Endpunkt, der ein echtes Konto braucht (Partie speichern, Teilen …).
     else if (status === 403 && resp.body && resp.body.code === 'guest_account') message = tr('guest.err.account');
+    // Proxy-Fehlerseite (RookHub startet neu / ist weg): verständlich mit Statuscode statt „invalid json".
+    else if (isTransient(resp)) message = tr('err.rookhubUnavailable', { status: status || '–' });
     else message = (resp.body && typeof resp.body.message === 'string' && resp.body.message) || resp.error || tr('err.http', { status });
     const err = new Error(message);
     err.status = status;
     err.tokenInvalid = status === 401;
+    if (isTransient(resp)) err.rookhubUnavailable = true;
     if (status === 403 && resp && resp.body && resp.body.code === 'guest_account') err.guestAccount = true;
     return err;
   }
@@ -347,6 +380,11 @@
 
     function send(msg) {
       return sendWithWake(chromeApi(), msg, t);
+    }
+    // Import-Wege (lange Läufe) überstehen einen Neustart von RookHub; andere Aufrufer melden sofort.
+    const retrying = o.auth === 'import' || o.retryTransient === true;
+    function sendR(msg) {
+      return retrying ? sendRetrying(send, msg, o.onRetry) : send(msg);
     }
 
     // Wirft bei fehlender Verbindung (`notConnected`), Laufzeitfehler und HTTP-Fehler (`status`, `tokenInvalid`);
@@ -364,12 +402,12 @@
       try { cfg = await ensureImportConfig(chromeApi(), { t, ask: o.ask }); }
       catch (e) { if (contextInvalidated(chromeApi(), e)) throw reloadError(); throw e; }
       let resp;
-      try { resp = await send(buildMessage(cfg, path, ro)); }
+      try { resp = await sendR(buildMessage(cfg, path, ro)); }
       catch (e) { if (contextInvalidated(chromeApi(), e)) throw reloadError(); throw e; }
       if (resp && resp.status === 401 && cfg.guest) {
         await clearGuest(chromeApi(), cfg.token);
         cfg = await ensureImportConfig(chromeApi(), { t, ask: o.ask, recreate: true });
-        resp = await send(buildMessage(cfg, path, ro));
+        resp = await sendR(buildMessage(cfg, path, ro));
       }
       if (!resp || !resp.ok) throw responseError(resp, t);
       return resp.body;
@@ -387,7 +425,7 @@
         throw err;
       }
       let resp;
-      try { resp = await send(buildMessage(cfg, path, ro)); }
+      try { resp = await sendR(buildMessage(cfg, path, ro)); }
       catch (e) { if (contextInvalidated(chromeApi(), e)) throw reloadError(); throw e; }
       if (!resp || !resp.ok) throw responseError(resp, t);
       return resp.body;
@@ -400,7 +438,7 @@
     DEFAULT_URL, GUEST_KEY, GUEST_CONSENT_KEY, baseUrl, contextInvalidated, isConnected, readConfig, buildMessage,
     responseError, create, sameOrigin, hostOf, guestTargetUrl, guestFor, readGuest, clearGuest, readImportConfig,
     clientLabel, createGuest, ensureImportConfig, mergeGuest, pgnFormat, pgnFileName, fetchCoursePgn, saveTextFile,
-    isNoReceiver, sendWithWake, WAKE_RETRY_MS,
+    isNoReceiver, sendWithWake, WAKE_RETRY_MS, isTransient, sendRetrying, TRANSIENT_RETRY_MS,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckRookhub = api;

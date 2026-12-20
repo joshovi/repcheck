@@ -44,7 +44,11 @@
     });
   } catch (e) { /* bleibt en */ }
 
-  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({ t, chrome: typeof chrome !== 'undefined' ? chrome : undefined, auth: 'import' }) : null;
+  const Rookhub = self.RepCheckRookhub ? self.RepCheckRookhub.create({
+    t, chrome: typeof chrome !== 'undefined' ? chrome : undefined, auth: 'import',
+    // RookHub startet neu (Deploy): Lauf wartet und sagt das, statt mit „invalid json" abzubrechen (v1.83.0).
+    onRetry: ({ seconds, attempt, max, status }) => { try { S.status = t('rookhub.retrying', { seconds, attempt, max, status: status || '–' }); } catch (e) { /* Anzeige */ } },
+  }) : null;
 
   // Pause zwischen zwei Abrufen: dieselbe Einstellung wie bei Chessable (nur nach oben verstellbar), live nachgeführt.
   let crawlDelay = Crawl ? Crawl.normalizeCrawlDelay(null) : { minMs: 2500, maxMs: 3500 };
@@ -362,7 +366,8 @@
       if (n.stopped) return { stopped: true, saved: 0 };
       if (n.auth || n.unexpected) return n;
     }
-    const skip = L2.lessonIdsInPgn(basePgn);
+    // Nicht-Eröffnungskurse: Lektionen im alten Format (vor v1.83.0) gelten als nicht geholt → neu holen (Zugfolge, Quiz).
+    const skip = legacy ? L2.legacyLessonIdsInPgn(basePgn) : L2.lessonIdsInPgn(basePgn);
     const studies = tree.studies.filter((s) => s.fetchable);
     const todo = studies.filter((s) => !skip.has(s.id));
     if (!studies.length) return { done: true, empty: true, saved: 0 };
@@ -405,7 +410,8 @@
       },
       toGame: (text, s) => zuPartien(text, s, cid),
       shouldStop: () => S.stop,
-      onProgress: ({ done, total }) => { S.progress = (vorspann || '') + t('clImport2.progress', { done, total }); S.status = ''; },
+      // Nicht-Eröffnungskurse zählen Lektionen (Study, Drill, Quiz), nicht Studies (v1.83.0).
+      onProgress: ({ done, total }) => { S.progress = (vorspann || '') + t(legacy ? 'clImport2.progressLessons' : 'clImport2.progress', { done, total }); S.status = ''; },
       onThrottle: ({ status, ms, attempt, max }) => { S.status = t('clImport.throttled', { status, seconds: Math.round(ms / 1000), attempt, max }); },
       save: async (games) => {
         S.status = t('ccImport.saving');

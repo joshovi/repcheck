@@ -221,3 +221,54 @@ test('Client: chrome wird ausdrücklich mitgegeben, und „kein API-Objekt" ist 
   assert.strictEqual(Rookhub.contextInvalidated({ runtime: {} }), true, 'abgehängt: API da, aber ohne id');
   assert.strictEqual(Rookhub.contextInvalidated({ runtime: { id: 'x' } }), false);
 });
+
+// RookHub startet neu (v1.83.0, gemeldet 20.12.2026): „Alle Kurse holen" brach bei Kurs 61/73 mit „invalid json" ab, als der
+// Proxy während eines Deploys 502 + HTML lieferte. Import-Clients wiederholen 502/503/504 und Nicht-JSON-Fehlerseiten.
+test('Import-Client: 502/HTML wird mit Pause wiederholt und meldet jeden Versuch', async () => {
+  const alt = Rookhub.TRANSIENT_RETRY_MS.slice();
+  Rookhub.TRANSIENT_RETRY_MS.fill(0);
+  try {
+    let n = 0;
+    const antworten = [
+      { ok: false, status: 502, error: 'invalid json' },
+      { ok: false, status: 503, body: null },
+      { ok: true, status: 200, body: { saved: 3 } },
+    ];
+    const { chrome, gesendet } = fakeChrome({ antwort: () => antworten[n++] });
+    const versuche = [];
+    const c = Rookhub.create({ t, chrome, auth: 'import', onRetry: (i) => versuche.push(i) });
+    const body = await c.request('/api/extension/course-import', { body: { pgn: 'x' } });
+    assert.deepStrictEqual(body, { saved: 3 });
+    assert.strictEqual(gesendet.length, 3);
+    assert.deepStrictEqual(versuche.map((v) => [v.attempt, v.status, v.max]), [[1, 502, 5], [2, 503, 5]]);
+  } finally { alt.forEach((v, i) => { Rookhub.TRANSIENT_RETRY_MS[i] = v; }); }
+});
+
+test('Import-Client: endgültig nicht erreichbar → verständliche Meldung mit Statuscode statt „invalid json"', async () => {
+  const alt = Rookhub.TRANSIENT_RETRY_MS.slice();
+  Rookhub.TRANSIENT_RETRY_MS.fill(0);
+  try {
+    const { chrome, gesendet } = fakeChrome({ antwort: { ok: false, status: 502, error: 'invalid json' } });
+    const c = Rookhub.create({ t, chrome, auth: 'import' });
+    await assert.rejects(c.request('/api/extension/course-import', { body: {} }), (e) => {
+      assert.strictEqual(e.message, 'err.rookhubUnavailable {"status":502}');
+      assert.strictEqual(e.status, 502);
+      assert.strictEqual(e.rookhubUnavailable, true);
+      return true;
+    });
+    assert.strictEqual(gesendet.length, 1 + Rookhub.TRANSIENT_RETRY_MS.length);
+  } finally { alt.forEach((v, i) => { Rookhub.TRANSIENT_RETRY_MS[i] = v; }); }
+});
+
+test('Nicht vorübergehend: 200 mit HTML (falsche Adresse), 400, 500 und Clients ohne Import-Weg werden nicht wiederholt', async () => {
+  assert.strictEqual(Rookhub.isTransient({ ok: false, status: 200, error: 'invalid json' }), false);
+  assert.strictEqual(Rookhub.isTransient({ ok: false, status: 400, body: { message: 'x' } }), false);
+  assert.strictEqual(Rookhub.isTransient({ ok: false, status: 500, body: null }), false);
+  assert.strictEqual(Rookhub.isTransient({ ok: false, error: 'timeout after 300 s' }), false);
+  assert.strictEqual(Rookhub.isTransient({ ok: false, error: 'Failed to fetch' }), true);
+  assert.strictEqual(Rookhub.isTransient({ ok: false, status: 504 }), true);
+  assert.strictEqual(Rookhub.responseError({ ok: false, status: 200, error: 'invalid json' }, t).message, 'invalid json');
+  const { chrome, gesendet } = fakeChrome({ antwort: { ok: false, status: 502, error: 'invalid json' } });
+  await assert.rejects(Rookhub.create({ t, chrome }).request('/api/extension/repertoires'));
+  assert.strictEqual(gesendet.length, 1);
+});

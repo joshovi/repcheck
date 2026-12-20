@@ -5,7 +5,7 @@ title: Privacy Policy
 
 # Privacy Policy — RepCheck — Opening Repertoire Deviation Checker
 
-**Stand**: 2026-12-19 · **Geprüft gegen Version der Erweiterung**: 1.82.0
+**Stand**: 2026-12-20 · **Geprüft gegen Version der Erweiterung**: 1.83.0
 
 ## Kurz gesagt
 - Die Erweiterung läuft auf chess.com, lichess.org, chessable.com, chessiverse.com, chessly.com und old.chessly.com. **Ohne RookHub-Verbindung** vergleicht sie auf chess.com/lichess rein lokal (Repertoire aus einem PGN-Ordner oder eingefügtem Text) und sendet nichts an RookHub. Ausnahmen gibt es nur nach deiner ausdrücklichen Zustimmung: trainierte Chessable-Linien (Abschnitt „Ohne Verbindung: trainierte Chessable-Linien") und — seit Version 1.80.0 — „Kurs holen" ohne Konto über ein anonymes Gastprofil (Abschnitt „Ohne Verbindung: Gastprofil").

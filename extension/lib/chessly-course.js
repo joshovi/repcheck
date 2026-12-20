@@ -516,7 +516,10 @@
     for (const e of eintraege) {
       // Musterpartien und Quizze (chessly.com non-opening-courses, v1.82.0: eine Aufgabe = eine Partie) bleiben, wie sie sind.
       e.model = /^(ModelGame|Quiz)$/.test(tagOf(e.pgn, 'ChesslyLessonType') || '');
-      e.key = e.model ? null : lineKeyOf(e.pgn);
+      // Nicht-Eröffnungskurse ab [ChesslyFormat "2"] (RepCheck 1.83.0): Study (Durchklicken) und Drill (Aufgabe) sind
+      // verschiedene Dinge — eine Drill-Linie fällt nicht weg, nur weil die Study dieselben Züge zeigt. Doppelte nur je Art.
+      const art = Number(tagOf(e.pgn, 'ChesslyFormat')) >= 2 ? (tagOf(e.pgn, 'ChesslyLessonType') || '') + '#' : '';
+      e.key = e.model ? null : art + lineKeyOf(e.pgn);
     }
     const linien = eintraege.filter((e) => !e.model);
     // Behalten: keine strikte Teilfolge einer anderen Linie und keine Wiederholung einer früheren.

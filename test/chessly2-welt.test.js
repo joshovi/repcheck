@@ -290,8 +290,8 @@ test('Nicht-Eröffnungskurs holen: Kapitel, Lektionslisten, je Study/Drill/Quiz 
 });
 
 test('Nicht-Eröffnungskurs inkrementell: schon in RookHub liegende Lektionen werden nicht geholt', async () => {
-  const vorhanden = '[Event "Tactics Masterclass"]\n[ChesslyLessonId "' + LES.STUDY.id + '"]\n[ChesslyLessonType "Study"]\n\n1. e4 *\n\n'
-    + '[Event "Tactics Masterclass"]\n[ChesslyLessonId "' + LES.VANILLA_QUIZ.id + '"]\n[ChesslyLessonType "Quiz"]\n\n*\n';
+  const vorhanden = '[Event "Tactics Masterclass"]\n[ChesslyLessonId "' + LES.STUDY.id + '"]\n[ChesslyLessonType "Study"]\n[ChesslyFormat "2"]\n\n1. e4 *\n\n'
+    + '[Event "Tactics Masterclass"]\n[ChesslyLessonId "' + LES.VANILLA_QUIZ.id + '"]\n[ChesslyLessonType "Quiz"]\n[ChesslyFormat "2"]\n\n*\n';
   const w = welt({ pfad: '/non-opening-courses/' + LC, rookhub: (m) => (m.method === 'GET' ? { ok: true, status: 200, body: { found: true, pgn: vorhanden } } : null) });
   w.send('crawl');
   const st = await w.fertig();
@@ -301,6 +301,21 @@ test('Nicht-Eröffnungskurs inkrementell: schon in RookHub liegende Lektionen we
   const p = posts(w)[0];
   assert.strictEqual(p.target, 'course');
   for (const id of [LES.STUDY.id, LES.VANILLA_QUIZ.id, LES.DRILL_AND_PRACTICE.id, LES.MOVE_QUIZ.id]) assert.ok(p.pgn.includes(id), id);
+});
+
+test('Nicht-Eröffnungskurs: Lektionen im alten Format (vor 1.83.0) werden neu geholt', async () => {
+  const alt = '[Event "Tactics Masterclass"]\n[ChesslyLessonId "' + LES.STUDY.id + '"]\n[ChesslyLessonType "Study"]\n\n1. e4 *\n\n'
+    + '[Event "Tactics Masterclass"]\n[ChesslyLessonId "' + LES.VANILLA_QUIZ.id + '"]\n[ChesslyLessonType "Quiz"]\n[ChesslyFormat "2"]\n\n*\n';
+  const w = welt({ pfad: '/non-opening-courses/' + LC, rookhub: (m) => (m.method === 'GET' ? { ok: true, status: 200, body: { found: true, pgn: alt } } : null) });
+  w.send('crawl');
+  const st = await w.fertig();
+  assert.strictEqual(st.ok, true, st.status);
+  const lektionen = w.chessly.map((c) => c.url).filter((u) => u.includes('/legacy/courses/lessons/'));
+  assert.ok(lektionen.includes(B + '/legacy/courses/lessons/' + LES.STUDY.id), 'alte Study neu geholt');
+  assert.ok(!lektionen.includes(B + '/legacy/courses/lessons/' + LES.VANILLA_QUIZ.id), 'aktuelles Quiz nicht');
+  const p = posts(w)[0];
+  assert.match(p.pgn, /\[ChesslyFormat "2"\]/);
+  assert.doesNotMatch(p.pgn, /\n1\. e4 \*/);   // die alte Study-Partie ist ersetzt
 });
 
 test('Nicht-Eröffnungskurs: Mitschnitt importieren ohne einen einzigen Abruf', async () => {
