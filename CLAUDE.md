@@ -526,6 +526,12 @@ RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
 - **Automatik ist Standard AN** (seit v1.88.2, Wunsch des Users 20.12.2026; bis v1.88.1 Opt-in): `rcVideoAuto` — fehlt der
   Wert, ist sie an; nur ein gespeichertes `false` schaltet aus (`autoEnabled`). Popup-Haken `#vd-auto` ist vorab gesetzt.
   Store-Texte (PRIVACY.md, docs/privacy.md, STORE-LISTING.md) nennen „standardmäßig an, im Popup abschaltbar". Die Knöpfe „Video sichern"/„Alle Videos des Kurses sichern" bleiben.
+- **v1.88.3**: (1) Chessable-Abschnitte ohne echte Zeitmarken (alle `videoStart` gleich, z. B. 0) gehen OHNE `startSec`
+  hinaus (RookHub ≥ 1.18x zeigt sie ohne Zeit, älteres RookHub wie bisher 0:00); fehlendes `endSec` = Start des nächsten
+  Abschnitts. (2) Von Hand erneut gesichert, aber schon im eigenen Konto (`known` bzw. lookup `mine`) → `POST videos/claim`
+  OHNE Nachweis mit den Metadaten; RookHub frischt damit Titel/Abschnitte des eigenen Videos auf. (3) Leiste: Ergebnis des
+  letzten Klicks („Letzter Klick: …“, `video.queued`) getrennt vom Live-Stand („Warteschlange jetzt: N“). (4) Lauf-Ende
+  verliert kein gleichzeitig eingereihtes Video mehr (`again`, frisch gelesener Stand); `state` weckt einen liegengebliebenen Lauf.
 - **Rechte**: neu `declarativeNetRequestWithHostAccess` (Sitzungsregel Id 9417 nur für `tabIds: [-1]` und
   vimeo.com/vimeocdn.com/akamaized.net, setzt Referer/Origin der Kursseite, nach dem Lauf entfernt). Keine neuen
   `host_permissions` (`https://*/*` deckt Vimeo), keine neuen `content_scripts.matches`.

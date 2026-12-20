@@ -284,7 +284,8 @@
       b.markers = item.markers.slice(0, 2000).map((m) => ({
         id: m.id != null ? String(m.id).slice(0, 100) : undefined,
         title: m.title ? String(m.title).slice(0, 300) : undefined,
-        startSec: Number(m.startSec) || 0,
+        // null = Abschnitt ohne Zeitmarke → Feld weglassen (RookHub ≥ 1.18x: ohne Zeit; älteres RookHub: 0 wie bisher)
+        startSec: m.startSec == null ? undefined : (Number(m.startSec) || 0),
         endSec: m.endSec != null && Number.isFinite(Number(m.endSec)) ? Number(m.endSec) : undefined,
       }));
     }

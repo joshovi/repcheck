@@ -32,6 +32,10 @@ Fehlerliste „Vimeo HTTP 403", ist das die Ursache — dann Chrome benutzen.
   in der Warteschlange oder in Arbeit ist; automatisch auch nicht, was kürzlich gesichert wurde oder fehlgeschlagen ist
   (fehlgeschlagene von Hand über „Fehlgeschlagene erneut"). Der Lauf geht im Hintergrund weiter, auch beim Lektionswechsel.
 - Vor dem Einreihen fragt die Erweiterung RookHub, welche Videos schon fertig da sind (`videos/known`) — die werden übersprungen.
+  Seit v1.88.3 schickt ein Klick von Hand für solche Videos die aktuellen Metadaten (Titel, Abschnitte) per `POST videos/claim`
+  ohne Nachweis; RookHub aktualisiert damit das eigene Video (so lassen sich falsche Abschnitte reparieren).
+- Chessable-Abschnitte (Varianten des Kapitels, `videoStart`/`videoEnd`): sind alle Startzeiten gleich (Chessable liefert dann
+  0), gibt es keine echten Zeitmarken — die Abschnitte gehen ohne `startSec` hinaus.
 
 ## Wie es arbeitet
 

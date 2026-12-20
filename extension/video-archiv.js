@@ -41,6 +41,7 @@
     const sleep = env.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
     const now = env.now || (() => Date.now());
     let busy = false;
+    let again = false;           // run() kam, während ein Lauf noch endete → danach erneut prüfen (v1.88.3)
     let cancel = null;           // 'current' | 'all' | null
     let lastSave = 0;
 
@@ -131,13 +132,19 @@
       return Array.from(h, (b) => (b < 16 ? '0' : '') + b.toString(16)).join('');
     }
 
+    // Liegt das Video schon im eigenen Konto, schickt ein erneutes Sichern nur die Metadaten (Titel, Abschnitte) über claim —
+    // RookHub aktualisiert damit das eigene Video (v1.88.3; ältere Instanzen antworten „schon vorhanden" ohne Änderung).
+    async function refreshMeta(item) {
+      try { await rookhub('POST', '/api/extension/videos/claim', { json: Hls.uploadBody(item) }); return true; } catch (e) { return false; }
+    }
+
     async function tryClaim(st, item, streams, body, totalSec) {
       let lk;
       try {
         lk = await rookhub('GET', '/api/extension/videos/lookup?source=' + encodeURIComponent(item.source) + '&vimeoId=' + encodeURIComponent(body.vimeoId));
       } catch (e) { return null; }
       if (!lk) return null;
-      if (lk.mine) return { videoId: lk.videoId || null, skipped: true };
+      if (lk.mine) { await refreshMeta(item); return { videoId: lk.videoId || null, skipped: true }; }
       if (!lk.available) return null;
       const cur = st.current;
       cur.phase = 'claim';
@@ -353,15 +360,21 @@
     const titelOf = (item) => item.title || item.lessonTitle || item.chapterTitle || ('Vimeo ' + item.vimeoId);
 
     async function run() {
-      if (busy) return;
+      if (busy) { again = true; return; }
       busy = true;
+      again = false;
       const stopKeep = env.keepAlive ? env.keepAlive() : null;
       try {
         for (;;) {
           const st = await load();
           if (!st.running) break;
           if (!st.current) {
-            if (!st.queue.length) { st.running = false; await save(st); break; }
+            if (!st.queue.length) {
+              // Frisch lesen: ein gleichzeitiges enqueue darf nicht von einem alten Stand überschrieben werden (v1.88.3).
+              const fresh = await load();
+              if (fresh.queue.length || fresh.current) continue;
+              fresh.running = false; await save(fresh); break;
+            }
             st.current = { item: st.queue.shift(), phase: 'start', startedAt: now() };
             await save(st);
           }
@@ -397,6 +410,8 @@
         try { await env.dnrClear(); } catch (e) { /* egal */ }
         if (stopKeep) stopKeep();
       }
+      // Kam währenddessen Neues dazu (enqueue/resume rief run(), als busy noch stand), gleich weiter.
+      if (again) { again = false; return run(); }
     }
 
     async function knownIds(source, ids) {
@@ -417,6 +432,8 @@
         if (ids.length) for (const k of await knownIds(source, ids)) known.add(source + ':' + k);
       }
       const add = fresh.filter((x) => !known.has(keyOf(x)));
+      // Von Hand erneut gesichert, liegt aber schon in RookHub → Metadaten auffrischen (z. B. Abschnitte reparieren).
+      if (!auto) for (const x of fresh.filter((y) => known.has(keyOf(y)))) await refreshMeta(x);
       const st2 = await load();           // könnte sich während der Abfrage geändert haben
       st2.queue = st2.queue.concat(add);
       st2.errors = st2.errors.filter((e) => !add.some((a) => keyOf(a) === (e.source + ':' + e.vimeoId)));
@@ -461,7 +478,7 @@
       const a = msg && msg.action;
       if (a === 'available') return available(!!msg.force);
       if (a === 'enqueue') return enqueue(msg.items, msg.referer, !!msg.auto);
-      if (a === 'state') return Object.assign(await load(), { busy });
+      if (a === 'state') { await wake(); return Object.assign(await load(), { busy }); }   // Popup/Leiste wecken einen liegengebliebenen Lauf
       if (a === 'cancel' || a === 'cancelAll') {
         const st = await load();
         if (a === 'cancelAll') { st.queue = []; await save(st); }
@@ -491,6 +508,7 @@
 
     // Nach dem Aufwachen des Workers (Browser-Neustart, Worker beendet): offenen Lauf fortsetzen.
     async function wake() {
+      if (busy) return;
       const st = await load();
       if (st.running && (st.current || st.queue.length)) run();
     }

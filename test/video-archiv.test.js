@@ -169,6 +169,17 @@ test('Quellen: chessly.com (Eröffnung + Legacy), old.chessly.com, chessable.com
   assert.strictEqual(Src.vimeoIdFromSrc('https://player.vimeo.com/video/1133999500?h=abc'), '1133999500');
 });
 
+test('Chessable-Abschnitte (v1.88.3): ohne echte Zeitmarken ohne Zeit, sonst Ende = nächster Start', () => {
+  const ohne = Src.chessableListVideo({ list: { videoInformation: { providerName: 'vimeo', providerId: '1133955738' }, title: 'Intro',
+    data: [{ id: 37487857, name: 'A', videoStart: 0 }, { id: 37487862, name: 'B', videoStart: 0 }, { id: 37487864, name: 'C', videoStart: '0' }] } });
+  assert.deepStrictEqual(ohne.markers.map((m) => [m.id, m.startSec, m.endSec]), [['37487857', null, undefined], ['37487862', null, undefined], ['37487864', null, undefined]]);
+  const body = Hls.uploadBody({ source: 'chessable', vimeoId: '1133955738', markers: ohne.markers });
+  assert.ok(body.markers.every((m) => !('startSec' in JSON.parse(JSON.stringify(m)))), 'startSec fehlt im Upload');
+  const mit = Src.chessableListVideo({ list: { videoInformation: { providerName: 'vimeo', providerId: '1133955738' },
+    data: [{ id: 2, name: 'B', videoStart: '1:05' }, { id: 1, name: 'A', videoStart: 0 }] } });
+  assert.deepStrictEqual(mit.markers.map((m) => [m.id, m.startSec, m.endSec]), [['1', 0, 65], ['2', 65, undefined]]);
+});
+
 test('Anzeige: Prozent, MB, Restzeit, Warteschlange, Fehler', () => {
   const t = (k, p) => k + (p ? ' ' + JSON.stringify(p) : '');
   const txt = Status.text({ running: true, current: { item: { title: 'Intro', vimeoId: '1' }, phase: 'download', totalSec: 600, loadedSec: 150, bytesSent: 10 * 1048576, etaSec: 465, height: 1080 },
@@ -178,6 +189,8 @@ test('Anzeige: Prozent, MB, Restzeit, Warteschlange, Fehler', () => {
   assert.match(txt, /video\.queue \{"count":2,"time":"12:45"\}/);
   assert.match(txt, /video\.errors \{"count":1,"title":"X","error":"boom"\}/);
   assert.match(Status.text({ queue: [], done: [], errors: [], stopReason: 'auth' }, t), /video\.err\.auth/);
+  // v1.88.3: der Live-Stand „Warteschlange jetzt: 0" steht auch ohne laufendes Video da (getrennt von „Letzter Klick: …").
+  assert.match(Status.text({ queue: [], done: [{}], errors: [] }, t), /video\.queueEmpty/);
   assert.strictEqual(Status.dauer(3725), '1:02:05');
 });
 
@@ -400,6 +413,38 @@ test('Manifest: eigener Eintrag, Recht und Hintergrund-Skripte, kein lokaler Son
   assert.match(bg, /importScripts\('lib\/vimeo-hls\.js', 'lib\/video-pacing\.js', 'lib\/video-queue\.js', 'video-archiv\.js'\)/);
 });
 
+test('Lauf (v1.88.3): liegengebliebene Warteschlange (running, kein current, Worker neu) läuft beim nächsten state weiter', async () => {
+  const w = welt();
+  const { STATE_KEY } = require('../extension/video-archiv.js');
+  w.store[STATE_KEY] = { running: true, current: null, queue: [Object.assign({ referer: 'https://chessly.com/' }, ITEM)], done: [], errors: [] };
+  assert.strictEqual(w.archiv.busy, false);
+  await w.archiv.handle({ action: 'state' });
+  await bisFertig(w);
+  const st = w.store[STATE_KEY];
+  assert.strictEqual(st.queue.length, 0);
+  assert.strictEqual(st.done.length, 1);
+  assert.strictEqual(st.running, false);
+});
+
+test('Lauf (v1.88.3): enqueue während der Lauf endet geht nicht verloren', async () => {
+  const w = welt();
+  const { STATE_KEY } = require('../extension/video-archiv.js');
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });
+  const zweit = Object.assign({}, ITEM, { vimeoId: '1033725247', title: 'Zwei' });
+  // sobald das erste fertig ist, ein zweites einreihen (während run noch busy ist)
+  for (let i = 0; i < 4000 && !(w.store[STATE_KEY].done || []).length; i++) await new Promise((r) => setImmediate(r));
+  await w.archiv.handle({ action: 'enqueue', items: [zweit], referer: 'https://chessly.com/' });
+  await bisFertig(w);
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  await bisFertig(w);
+  const st = w.store[STATE_KEY];
+  assert.strictEqual(st.queue.length, 0);
+  // das zweite Video wurde angefasst (das Vimeo-Modell kennt nur die erste Id → 404 als Fehler), nicht liegengelassen
+  assert.strictEqual(st.done.length, 1);
+  assert.deepStrictEqual(st.errors.map((e) => e.vimeoId), ['1033725247']);
+  assert.strictEqual(st.running, false);
+});
+
 // ---- Fähigkeits-Abfrage: Video-Funktion nur, wenn die verbundene RookHub-Instanz die Endpunkte hat (v1.87.0) ----
 
 function probeWelt(antwort, cfg) {
@@ -456,6 +501,22 @@ test('Nicht verfügbar: ohne Verbindung, älteres RookHub (404), ohne Speicheror
   assert.strictEqual(netz.aufrufe.length, 2, 'Netzfehler wird bald erneut gefragt');
 });
 
+test('Schon in RookHub (v1.88.3): erneutes Sichern von Hand schickt nur die Metadaten (claim ohne Nachweis), automatisch nicht', async () => {
+  const w = welt({ lookup: { available: false, mine: true } });
+  w.server.known.add('1033725246');
+  const r = await w.archiv.handle({ action: 'enqueue', items: [Object.assign({}, ITEM, { markers: [{ id: '1', title: 'A', startSec: null }] })], referer: 'https://chessly.com/' });
+  assert.strictEqual(r.added, 0);
+  assert.strictEqual(r.known, 1);
+  const c = w.server.claim;
+  assert.ok(c, 'claim geschickt');
+  assert.strictEqual(c.vimeoId, '1033725246');
+  assert.strictEqual(c.proof, undefined);
+  assert.deepStrictEqual(c.markers, [{ id: '1', title: 'A' }]);
+  w.server.claim = null;
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/', auto: true });
+  assert.strictEqual(w.server.claim, null, 'Automatik frischt nichts auf');
+});
+
 // ---- Video liegt schon auf RookHub (anderer Nutzer): sofort übernehmen statt laden (v1.87.0, lookup + claim) ----
 
 const crypto = require('node:crypto');
@@ -500,7 +561,7 @@ test('Teilen: mine → nichts laden; nicht vorhanden bzw. älteres RookHub (404)
   await mine.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });
   await bisFertig(mine);
   assert.strictEqual(mine.zaehler.seg, 0);
-  assert.strictEqual(mine.server.claim, undefined);
+  assert.strictEqual(mine.server.claim.proof, undefined, 'nur Metadaten auffrischen (v1.88.3), kein Nachweis');
   assert.strictEqual(mine.store.rcVideoArchiv.done[0].skipped, true);
   const nein = welt({ lookup: { available: false, mine: false } });
   await nein.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });

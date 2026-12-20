@@ -43,7 +43,7 @@
     }
     const q = (st.queue || []).length;
     if (q) zeilen.push(t('video.queue', { count: q, time: dauer(restGesamt(st)) }));
-    else if (cur && cur.item) zeilen.push(t('video.queueEmpty'));
+    else zeilen.push(t('video.queueEmpty'));   // Live-Stand immer zeigen (v1.88.3), getrennt von der Ergebniszeile des letzten Klicks
     if (!cur && !q) zeilen.push(t('video.idle'));
     if (STOPP[st.stopReason]) zeilen.push(t(STOPP[st.stopReason]));
     const fertig = (st.done || []).length;

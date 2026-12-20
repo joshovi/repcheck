@@ -164,7 +164,17 @@
       const end = parse(v.videoEnd);
       markers.push({ id: v.id != null ? String(v.id) : undefined, title: name(v.name) || undefined, startSec: start, endSec: end != null && end > start ? end : undefined });
     }
-    markers.sort((a, b) => a.startSec - b.startSec);
+    // Ohne echte Zeitmarken (gemeldet 20.12.2026: Kurs 207313, alle Varianten videoStart 0) → Abschnitte OHNE Zeit, in
+    // Kursreihenfolge; startSec fehlt dann im Upload, RookHub zeigt sie nicht bei 0:00 (v1.88.3).
+    if (markers.length > 1 && markers.every((m) => m.startSec === markers[0].startSec)) {
+      for (const m of markers) { m.startSec = null; m.endSec = undefined; }
+    } else {
+      markers.sort((a, b) => a.startSec - b.startSec);
+      // Ende fehlt → Start des nächsten Abschnitts (der letzte endet mit dem Video).
+      for (let i = 0; i < markers.length - 1; i++) {
+        if (markers[i].endSec == null && markers[i + 1].startSec > markers[i].startSec) markers[i].endSec = markers[i + 1].startSec;
+      }
+    }
     return { vimeoId, chapterTitle: name(l.title) || null, courseTitle: name(l.name) || null, markers };
   }
 
