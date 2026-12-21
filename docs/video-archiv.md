@@ -122,6 +122,9 @@ eingereiht", am Ende „Letzter Klick: …" mit der Summe. „Abbrechen"/„Alle
   Segments verwerfen. Fehlt der lokale Stand oder passt die Spur-Kennung nicht (andere Rendition), wird der Upload verworfen
   (`DELETE`) und das Video **neu begonnen** — lieber neu als ein Strom mit falschen Bytes. Abgelaufene signierte
   Segment-Adressen (403/410 bei langen Videos) → Config/Playlists neu holen, gleiche Spur-Kennung verlangt.
+- **RookHub-Token ungültig (401) oder nicht verbunden** (v1.89.0): die Warteschlange hält an (`stopReason: 'auth'` bzw.
+  `'not_connected'`), das laufende Video bleibt samt Upload-Stand `current` (wie Pause). Nach „Erneuern" im Popup macht
+  „Fortsetzen" dort weiter; der Token wird je Anfrage frisch gelesen. Bis v1.88.8 landete das Video bei den Fehlgeschlagenen.
 - Abrufe bei Chessly (nur GET, mit dem Cookie der Seite, ~1 s Pause): chessly 2.0 `/legacy/courses/…` bzw.
   `/openings/courses/<kurs>/tree` + `/openings/courses/studies/<id>/video` (→ `{vimeoId, durationSec}`); old.chessly.com die
   Kurs-Next-Data (`VimeoVideoID` je Lektion). Chessable: `getCourse` + `getList` je Kapitel über den vorhandenen gedrosselten

@@ -13,6 +13,9 @@
   .status { padding: 8px; border-radius: 4px; background: #f0f0f0; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .status .status-side { white-space: nowrap; font-size: 12px; }
   .status a { color: inherit; text-decoration: underline; }
+  .status button.renew { padding: 3px 10px; font-size: 12px; font-weight: 600; color: #b71c1c; border-color: #b71c1c; }
+  .status button.renew:disabled { opacity: 0.55; cursor: default; }
+  .renew-state { font-size: 12px; color: #57606a; margin: -4px 0 10px 0; }
   .status.muted { background: #f0f2f4; color: #57606a; }
   .status.guest { background: #e8f0fe; color: #1a4fa0; }
   .status.loaded { background: #e8f5e9; color: #1b5e20; }
@@ -142,6 +145,7 @@
   <span id="share-state" style="font-size:11px;color:#7a8a9a;display:block;margin-top:4px;"></span>
 </div>
 <div id="status" class="status"><span id="status-text" data-i18n="popup.status.loading">Lade Status…</span><span id="status-side" class="status-side"></span></div>
+<div id="renew-state" class="renew-state" role="status" style="display:none;"></div>
 <div id="start-card" class="repertoires start-card" style="display:none;max-height:none;">
   <div class="heading" data-i18n="start.heading">Loslegen – ohne Konto</div>
   <div class="start-text" data-i18n="start.text">RepCheck legt ein anonymes Gastprofil auf RookHub an. Damit gehen Prüfen, Kurs holen und Videos sichern sofort. Ein Konto kannst du später verbinden, alles zieht mit um.</div>

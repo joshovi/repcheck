@@ -475,6 +475,13 @@
             cancel = null;
             break;
           }
+          if ((code === 'auth' || code === 'not_connected') && (!cancel || cancel === 'pause')) {
+            // Token ungültig/nicht verbunden (v1.89.0): wie Pause — das laufende Video samt Upload-Stand behalten. Nach dem
+            // Erneuern im Popup macht „Fortsetzen" genau dort weiter (bis v1.88.8 landete es bei den Fehlgeschlagenen).
+            await mutate((s) => { s.current = st.current; s.running = false; s.stopReason = code; });
+            cancel = null;
+            break;
+          }
           if (code === 'cancelled' && st.current.uploadId) await rookhub('DELETE', uploadPath(st.current.uploadId)).catch(() => null);
           const alle = cancel === 'all';
           await mutate((s) => {

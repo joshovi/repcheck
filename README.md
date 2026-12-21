@@ -59,6 +59,9 @@ Das geht auf jedem Tab (auch auf chessable.com). RepCheck öffnet dazu RookHub, 
 deine Anmeldung und legt den Zugriffs-Token selbst an; er taucht in RookHub unter **Profil →
 Extension-Tokens** als „RepCheck (Chrome/Firefox)" auf und ist dort jederzeit widerrufbar.
 
+**Token abgelaufen oder widerrufen (ab v1.89.0)**: das Popup zeigt neben „Token ungültig oder abgelaufen" den Knopf
+**„Erneuern"** — er verbindet neu, ohne Umweg über die Einstellungen. Angehaltene Videos laufen danach mit „Fortsetzen" weiter.
+
 **Von Hand (Selbsthoster, Sonderfälle)**:
 1. In RookHub einloggen → **Profil → „Extension-Tokens"** → „Token erstellen" (Scope `extension`).
 2. Den Raw-Token (`rkh_…`) **einmalig** beim Anlegen kopieren.

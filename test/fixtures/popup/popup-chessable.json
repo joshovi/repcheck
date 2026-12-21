@@ -241,6 +241,9 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
+  "renew-state": {
+   "display": "none"
+  },
   "rep-empty": {
    "display": "none"
   },
@@ -442,6 +445,9 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
+  "renew-state": {
+   "display": "none"
+  },
   "rep-empty": {
    "display": "none"
   },
@@ -654,6 +660,9 @@
   "open-page-panel": {},
   "open-settings": {},
   "open-welcome": {},
+  "renew-state": {
+   "display": "none"
+  },
   "rep-empty": {
    "display": "none"
   },

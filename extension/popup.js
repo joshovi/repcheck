@@ -265,7 +265,12 @@ function paintStatus() {
 
 // Rechte Seite der Statuszeile (v1.88.5): Gast → „Konto verbinden", verbunden → „Chessable-Token ✓" (nur wenn erfasst).
 // Ohne Konto und Gast (erster Start) zeigt das Popup stattdessen die Karte „Loslegen – ohne Konto" (#start-card).
+// Token des KONTOS ungültig (401, v1.89.0): Knopf „Erneuern" neben der Meldung (renewToken, popup-connection.js) und darunter
+// der Stand des Erneuerns (renewNote). Gäste bekommen ihn nicht: ein Gast-Token lässt sich nicht über eine Anmeldung
+// erneuern, dort bleibt „Konto verbinden". connBusy = eine Verbindung läuft gerade (beide Verbinden-Knöpfe gesperrt).
 let statusMode = 'loading', chessableTokenDa = false;
+let tokenInvalid = false, connBusy = false, renewNote = null;
+const RENEW_STATE = document.getElementById('renew-state');
 function paintStatusSide() {
   STATUS_SIDE.replaceChildren();
   if (statusMode === 'guest') {
@@ -274,9 +279,22 @@ function paintStatusSide() {
     a.textContent = t('popup.guest.connect');
     a.addEventListener('click', (e) => { e.preventDefault(); if (typeof openRepConnect === 'function') openRepConnect(); });
     STATUS_SIDE.appendChild(a);
+  } else if (statusMode === 'conn' && tokenInvalid) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'renew-token';
+    b.className = 'renew';
+    b.textContent = t('popup.conn.renew');
+    b.title = t('popup.conn.renewHint');
+    b.disabled = connBusy;
+    b.addEventListener('click', () => { if (typeof renewToken === 'function') renewToken(); });
+    STATUS_SIDE.appendChild(b);
   } else if (statusMode === 'conn' && chessableTokenDa) {
     STATUS_SIDE.textContent = t('popup.chessable.ok');
   }
+  const note = statusMode === 'conn' && tokenInvalid ? renewNote : null;
+  RENEW_STATE.textContent = note ? t(note.key, note.params) : '';
+  RENEW_STATE.style.display = note ? 'block' : 'none';
   START_CARD.style.display = statusMode === 'none' ? 'block' : 'none';
   for (const n of document.querySelectorAll('.guest-note')) n.style.display = statusMode === 'guest' ? 'block' : 'none';
 }
@@ -290,8 +308,13 @@ document.getElementById('start-guest').addEventListener('click', async () => {
 });
 document.getElementById('start-connect').addEventListener('click', () => { if (typeof openRepConnect === 'function') openRepConnect(); });
 
+// Laufnummer: antwortet ein älterer Lauf (alter Token → 401) erst nach dem Erneuern, darf er den neuen Stand nicht überschreiben.
+let statusRun = 0;
 async function refreshStatus() {
+  const lauf = ++statusRun;
   const config = await readRookhubConfigFromStorage();
+  if (lauf !== statusRun) return;
+  tokenInvalid = false;
 
   repBaseUrl = config && config.url ? String(config.url).replace(/\/+$/, '') : null;
   if (config && config.url && config.token) {
@@ -302,6 +325,7 @@ async function refreshStatus() {
     else setStatus('status', 'popup.rookhub.loading');
     try {
       const items = await fetchRookhubRepertoires(config);
+      if (lauf !== statusRun) return;
       if (items.length > 0) {
         if (!config.guest) setStatus('status loaded', 'popup.rookhub.connected', { count: items.length });
         renderRepertoireList(items);
@@ -312,7 +336,10 @@ async function refreshStatus() {
         setRepEmpty({ cfg: config });
       }
     } catch (e) {
+      if (lauf !== statusRun) return;
       setStatus('status error', 'popup.rookhub.error', { error: e.message });
+      // Nur 401 eines echten Kontos; Netz, 403 und 5xx sind mit einem neuen Token nicht behoben.
+      if (e && e.tokenInvalid && !config.guest) { tokenInvalid = true; paintStatusSide(); }
       setRepEmpty(null);
     }
     return;

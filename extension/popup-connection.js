@@ -168,8 +168,22 @@ function sendBg(msg) {
 let pairPoll = null;
 function stopPairPoll() { if (pairPoll) { clearInterval(pairPoll); pairPoll = null; } }
 
+// Beide Verbinden-Knöpfe (Einstellungen und „Erneuern" in der Statuszeile) gehören zu EINEM Ablauf.
+function setPairBusy(on) {
+  connBusy = !!on;
+  CONN_PAIR.disabled = connBusy;
+  paintStatusSide();
+}
+
+// Stand der Verbindung in den Einstellungen und — bei ungültigem Token — unter der Statuszeile zeigen.
 function renderPairState(st) {
-  if (!st) { setConnState('popup.conn.failed', { error: t('err.noBackground') }); CONN_PAIR.disabled = false; return; }
+  paintPairState(st);
+  renewNote = st && (st.state === 'done' || st.state === 'idle') ? null : connPaint;
+  paintStatusSide();
+}
+
+function paintPairState(st) {
+  if (!st) { setConnState('popup.conn.failed', { error: t('err.noBackground') }); setPairBusy(false); return; }
   switch (st.state) {
     case 'waiting':
       setConnState('popup.conn.pairing');
@@ -182,23 +196,26 @@ function renderPairState(st) {
       break;
     case 'done':
       stopPairPoll();
-      CONN_PAIR.disabled = false;
+      setPairBusy(false);
       CONN_TOKEN.value = '';
       setConnState('popup.conn.connected');
       refreshConnState();
       refreshStatus();
+      // Was beim Öffnen mit dem alten Token gescheitert ist, neu laden (Videos: Fähigkeit hängt am Token; Teilen-Link).
+      if (typeof vdInit === 'function') vdInit();
+      if (typeof initShareBar === 'function') initShareBar();
       // Der Worker hat die Übernahme schon versucht (st.guestMerge); sonst/bei Fehler hier nachholen.
       if (typeof tryGuestMerge === 'function') tryGuestMerge(st.guestMerge && !st.guestMerge.error ? st.guestMerge : null);
       break;
     case 'timeout':
     case 'cancelled':
       stopPairPoll();
-      CONN_PAIR.disabled = false;
+      setPairBusy(false);
       setConnState(st.state === 'timeout' ? 'popup.conn.timeout' : 'popup.conn.cancelled');
       break;
     case 'error':
       stopPairPoll();
-      CONN_PAIR.disabled = false;
+      setPairBusy(false);
       // Bekannte Fälle übersetzt, alles andere als Server-/Netzmeldung durchreichen.
       if (st.error === 'auth') setConnState('popup.conn.errAuth');
       else if (st.error === 'notRookhub') setConnState('popup.conn.errNotRookhub');
@@ -207,7 +224,7 @@ function renderPairState(st) {
       break;
     default:
       stopPairPoll();
-      CONN_PAIR.disabled = false;
+      setPairBusy(false);
       break;
   }
 }
@@ -219,14 +236,32 @@ function startPairPoll() {
   }, 900);
 }
 
-CONN_PAIR.addEventListener('click', async () => {
+async function startPair(url) {
+  setPairBusy(true);
+  setConnState('popup.conn.pairing');
+  renewNote = connPaint;
+  paintStatusSide();
+  renderPairState(await sendBg({ type: 'rookhub-pair', url }));
+  if (connBusy) startPairPoll();   // noch am Laufen → weiter beobachten
+}
+
+CONN_PAIR.addEventListener('click', () => {
   const url = normalizeRookhubUrl(CONN_URL.value);
   if (!url) { setConnState('popup.conn.needUrl'); return; }
-  CONN_PAIR.disabled = true;
-  setConnState('popup.conn.pairing');
-  renderPairState(await sendBg({ type: 'rookhub-pair', url }));
-  if (CONN_PAIR.disabled) startPairPoll();   // noch am Laufen → weiter beobachten
+  return startPair(url);
 });
+
+// „Erneuern" neben „Token ungültig oder abgelaufen" (v1.89.0): derselbe Ablauf mit der GESPEICHERTEN Adresse (nicht mit
+// dem vielleicht halb geänderten Feld). Der Worker behält den alten Eintrag, bis der neue Token da ist; Abbruch oder
+// Fehler ändern also nichts. Nur auf Klick, nie von selbst.
+async function renewToken() {
+  if (connBusy) return;
+  setPairBusy(true);
+  const cfg = await readRawRookhubConfig();
+  const url = normalizeRookhubUrl(cfg && cfg.url);
+  if (!url) { setPairBusy(false); openRepConnect(); return; }
+  await startPair(url);
+}
 
 // Beim Öffnen: Zustand herstellen. Ohne Token wird die Einstellungs-Box gleich aufgeklappt —
 // das ist der Erstkontakt, und ohne Verbindung tut die Extension sonst nichts Sichtbares.
@@ -243,8 +278,13 @@ CONN_PAIR.addEventListener('click', async () => {
   if (st && (st.state === 'waiting' || st.state === 'waitingLogin' || st.state === 'creating')) {
     showSettings(true);
     if (CONN_DETAILS) CONN_DETAILS.open = true;
-    CONN_PAIR.disabled = true;
+    setPairBusy(true);
     renderPairState(st);
     startPairPoll();
+  } else if (st && ['cancelled', 'timeout', 'error'].includes(st.state) && Date.now() - (st.updatedAt || 0) < 10 * 60 * 1000) {
+    // Für die Anmeldung kommt der RookHub-Tab nach vorn, das Popup ist dann zu: beim nächsten Öffnen sagen, warum das
+    // Erneuern nicht geklappt hat (nur sichtbar, solange der Token ungültig ist). Die Einstellungen zeigen den Zustand.
+    renderPairState(st);
+    refreshConnState();
   }
 })();

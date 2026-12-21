@@ -238,8 +238,10 @@ function welt(opts) {
       return resp(404, '');
     }
     assert.strictEqual(u.origin, 'https://rookhub.test');
+    if (init.headers.Authorization === 'Bearer rkh_alt') return resp(401, '');
     assert.strictEqual(init.headers.Authorization, 'Bearer rkh_test');
     const p = u.pathname;
+    if (server.revokeAfterPuts != null && server.puts.length >= server.revokeAfterPuts) return resp(401, '');
     if (p === '/api/extension/videos/lookup' && o.lookup) {
       server.lookups = (server.lookups || 0) + 1;
       assert.strictEqual(u.searchParams.get('source'), 'chessly');
@@ -291,7 +293,7 @@ function welt(opts) {
     Hls, Pacing, Queue, fetch,
     storeGet: async (k) => (store[k] == null ? undefined : JSON.parse(JSON.stringify(store[k]))),
     storeSet: async (obj) => { Object.assign(store, JSON.parse(JSON.stringify(obj))); if (o.onSave && obj.rcVideoArchiv) o.onSave(obj.rcVideoArchiv); },
-    rookhubConfig: async () => ({ url: 'https://rookhub.test', token: 'rkh_test' }),
+    rookhubConfig: async () => ({ url: 'https://rookhub.test', token: server.clientToken || 'rkh_test' }),
     dnrSet: async (ref) => { server.referer = ref; }, dnrClear: async () => { server.referer = null; },
     sleep: async (ms) => { uhr += ms; geschlafen += ms; await new Promise((r) => setImmediate(r)); },
     now: () => uhr,
@@ -796,4 +798,33 @@ test('Dauer aus den Kursdaten (v1.88.8): chessly liefert sie, Chessables getList
   assert.strictEqual(ohne.durationSec, undefined);
   const mit = Src.chessableListVideo({ list: { videoInformation: { providerName: 'vimeo', providerId: '1133955738', duration: 754 }, title: 'Intro', data: [] } });
   assert.strictEqual(mit.durationSec, 754);
+});
+
+test('RookHub-Token ungültig (v1.89.0): alles angehalten, laufendes Video samt Upload bleibt; nach dem Erneuern macht Fortsetzen dort weiter', async () => {
+  const w = welt();
+  w.server.revokeAfterPuts = 1;
+  const zweites = Object.assign({}, ITEM, { vimeoId: '2000000001', title: 'Zwei' });
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM, zweites], referer: 'https://chessly.com/' });
+  await bisFertig(w);
+  let st = w.store.rcVideoArchiv;
+  assert.deepStrictEqual([st.running, st.stopReason, st.errors.length, st.queue.length], [false, 'auth', 0, 1]);
+  assert.strictEqual(st.current.item.vimeoId, ITEM.vimeoId);
+  assert.ok(st.current.uploadId);
+  // Fortsetzen mit dem weiter ungültigen Token: hält sofort wieder an, nichts geht verloren.
+  w.server.revokeAfterPuts = null;
+  w.server.clientToken = 'rkh_alt';
+  await w.archiv.handle({ action: 'resume' });
+  await bisFertig(w);
+  st = w.store.rcVideoArchiv;
+  assert.deepStrictEqual([st.stopReason, st.errors.length, st.queue.length, !!st.current], ['auth', 0, 1, true]);
+  // Erneuert: der Token wird je Anfrage frisch gelesen.
+  w.server.clientToken = null;
+  const segVorher = w.zaehler.seg;
+  await w.archiv.handle({ action: 'resume' });
+  await bisFertig(w);
+  st = w.store.rcVideoArchiv;
+  assert.deepStrictEqual([st.running, st.done.length, st.errors.length, st.queue.length], [false, 2, 0, 0]);
+  assert.strictEqual(w.server.uploads.size, 2, 'das angefangene Video lief im selben Upload weiter');
+  assert.deepStrictEqual(Buffer.from([...w.server.uploads.values()][0].data.video), Buffer.from(w.erwartet.video));
+  assert.ok(w.zaehler.seg - segVorher < 24, 'schon hochgeladene Teile nicht erneut geladen');
 });

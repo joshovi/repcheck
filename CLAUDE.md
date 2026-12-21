@@ -646,6 +646,17 @@ Das JWT wird **nicht** gespeichert — es dient allein dem POST und dem Widerruf
 werden nur der `rkh_`-Token und seine Id (extension-privat). Gelesen wird es nur nach ausdrücklichem Klick und
 nur aus einem Tab, dessen Origin zur eingetragenen RookHub-Adresse passt.
 
+**„Erneuern" bei ungültigem Token** (v1.89.0, Wunsch des Users 21.12.2026): antwortet RookHub auf die Repertoire-Liste des
+Popups mit 401 und ist ein echtes Konto eingetragen, steht neben „RookHub: Token ungültig oder abgelaufen." der Knopf
+`#renew-token` (popup.js `paintStatusSide`, Zustand `tokenInvalid`). Klick → `renewToken` (popup-connection.js) →
+`startPair`, also DERSELBE Ablauf wie `#conn-pair`, nur mit der gespeicherten statt der eingetippten Adresse; Stand und Grund
+eines Fehlschlags stehen darunter (`#renew-state`, `renewNote`), auch beim nächsten Öffnen (10 min), weil das Popup während der
+Anmeldung zugeht. Nach `done` laden Status, Videos (`vdInit`) und Teilen-Link neu. Nie automatisch, keine Schleife; nicht bei
+Netzfehler, 403, 5xx. Bis zum Erfolg bleibt der alte `rookhubConfig` stehen.
+**Gast**: kein „Erneuern" — ein Gast hat keine Anmeldung, über die ein Token neu entstehen könnte; es bleibt „Konto verbinden".
+(Unabhängig davon ersetzt `sendAuthed` einen Gast mit 401 schon beim Laden, s. „Gastprofil".)
+Test: `test/token-erneuern.test.js`.
+
 ### Token-Lebenszyklus (v1.68.11)
 Bis v1.68.10 legte jedes Verbinden einen neuen, **nie ablaufenden** Token an und ließ den alten gültig;
 „Trennen" löschte nur lokal. RookHub deckelt bei 20 Tokens je Konto, danach zeigte das Popup die englische
