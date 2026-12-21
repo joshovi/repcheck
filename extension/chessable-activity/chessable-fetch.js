@@ -124,7 +124,7 @@
     const VC = self.RepCheckActivity && self.RepCheckActivity.videoCount;
     const q = /^get(?:Course|List)\?bid=(\d+)(?:&lid=(\d+))?/.exec(path);
     if (!VC || !q || !Crawl) return;
-    if (kind === 'course') VC.noteCourse(q[1], Crawl.parseChapterLids(text));
+    if (kind === 'course') VC.noteCourseText(q[1], text);
     else if (kind === 'list') VC.noteList(q[1], q[2], text);
   }
 

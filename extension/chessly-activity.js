@@ -55,13 +55,29 @@
   const S = {
     busy: false, stop: false, status: '', ok: null, progress: '',
     licenses: null,         // Set der Kurs-Ids mit Lizenz (mitgeschnitten oder eigener Abruf)
-    courses: new Map(),     // Kurs-Id → parseCourse
+    courses: new Map(), videos: new Map(),     // Kurs-Id → parseCourse
     captured: new Map(),    // Lektions-Id → { courseId, text } (aus dem Mitschnitt)
   };
 
   function currentCourseId() { return Ly ? Ly.courseFromPath(location.pathname) : null; }
 
   function merkeKurs(c) { if (c && c.id) S.courses.set(c.id, c); }
+
+  // Video-Angaben derselben Kurs-Antwort (1.92.0, lib/video-sources.js): „Kurs holen" schickt sie über den Hintergrund an
+  // RookHub (videos/course-list) — kein zusätzlicher Abruf bei Chessly, nicht abgewartet, Fehler egal.
+  function merkeVideos(roh) {
+    const k = self.RepCheckVideoSources && self.RepCheckVideoSources.oldChesslyVideos(roh);
+    if (k) S.videos.set(k.courseId, k);
+  }
+  function sendeVideos(cid) {
+    const k = S.videos.get(cid);
+    if (!k || !k.chapters.length) return;
+    const items = k.items.map((i) => { const o = Object.assign({}, i); delete o.source; delete o.courseId; delete o.courseTitle; return o; });
+    try {
+      chrome.runtime.sendMessage({ type: 'rc-video', action: 'courseListSave', list: { source: 'chessly', courseId: cid, courseTitle: k.courseTitle, chapters: k.chapters, items } },
+        () => { void chrome.runtime.lastError; });
+    } catch (e) { /* nur Beiwerk */ }
+  }
 
   // ---- Mitschnitt aus der MAIN-World ----
   window.addEventListener('message', (e) => {
@@ -75,7 +91,7 @@
       if (l) S.licenses = l;
     } else if (art.kind === 'course') {
       const c = Ly.parseCourse(d.body);
-      if (c && c.id === art.courseId) merkeKurs(c);
+      if (c && c.id === art.courseId) { merkeKurs(c); merkeVideos(d.body); }
     } else if (art.kind === 'lesson') {
       if (Ly.checkResponse('lesson', d.body, 200, Cc, Crawl)) return;
       const c = Ly.parseCourse(d.body);
@@ -121,7 +137,7 @@
     if (S.courses.has(cid)) return { course: S.courses.get(cid) };
     const nd = nextData();
     const ausSeite = nd ? Ly.parseCourse(nd) : null;
-    if (ausSeite && ausSeite.id === cid) { merkeKurs(ausSeite); return { course: ausSeite }; }
+    if (ausSeite && ausSeite.id === cid) { merkeKurs(ausSeite); merkeVideos(nd); return { course: ausSeite }; }
     const url = nd ? Ly.courseDataUrl(nd.buildId, nd.locale, cid) : null;
     if (!url) return { error: t('clImport.err.course') };
     const r = await holen(url);
@@ -132,7 +148,7 @@
     }
     const c = Ly.parseCourse(r.text);
     if (!c || c.id !== cid) return { error: t('clImport.err.course') };
-    merkeKurs(c);
+    merkeKurs(c); merkeVideos(r.text);
     return { course: c };
   }
 
@@ -250,6 +266,7 @@
       if (geladen.unexpected) { await chesslyMelden(cid, name, geladen.unexpected, 0); return; }
       const course = geladen.course;
       name = kursName(cid, course);
+      sendeVideos(cid);
       const skip = Ly.lessonIdsInPgn(basePgn);
       const lessons = course.lessons.filter((l) => l.fetchable);
       const todo = lessons.filter((l) => !skip.has(l.id));

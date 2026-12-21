@@ -133,6 +133,10 @@ test('Kurs holen: Abo prüfen, Struktur, je fehlender Study moves + comments, nu
   assert.match(p[0].pgn, /\[Site "https:\/\/chessly\.com\/courses\//);
   assert.strictEqual(w.store.rcCourseFetched, true);
   assert.match(st.status, /aktualisiert|angelegt/);
+  // v1.92.0: welche Study ein Video hat, geht einmal an RookHub — ohne einen Abruf mehr (Liste der Adressen oben).
+  const listen = w.rookhub.filter((m) => m.type === 'rc-video');
+  assert.deepStrictEqual(listen.map((m) => [m.action, m.list.source, m.list.courseId]), [['courseListSave', 'chessly', C1]]);
+  assert.ok(listen[0].list.items.length > 0 && listen[0].list.items.every((i) => i.lessonId && !i.vimeoId));
 });
 
 test('ohne Abo: kein Abruf von Kursinhalt, Hinweis statt Alarm', async () => {

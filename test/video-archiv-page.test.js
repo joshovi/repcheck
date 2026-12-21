@@ -26,7 +26,7 @@ const ANTWORT = {
 
 function welt(pathname, opts) {
   const o = opts || {};
-  const abrufe = [], nachrichten = [], fensterHorcher = [], folge = [];
+  const abrufe = [], listen = [], nachrichten = [], fensterHorcher = [], folge = [];
   let onMsg = null;
   const el = () => ({ style: {}, append() {}, replaceChildren() {}, addEventListener() {}, remove() {}, getAttribute: () => null });
   const ctx = {
@@ -45,6 +45,12 @@ function welt(pathname, opts) {
         lastError: null,
         sendMessage: (msg, cb) => {
           if (msg.action === 'available') { cb({ available: o.available !== false, reason: o.available === false ? 'too_old' : 'ok' }); return; }
+          // Video-Liste je Kurs (v1.92.0): getrennt gezählt; ohne o.liste wie ein älteres RookHub.
+          if (/^courseList/.test(msg.action)) {
+            listen.push(JSON.parse(JSON.stringify(msg)));
+            cb(msg.action === 'courseListGet' ? { list: o.liste ? JSON.parse(JSON.stringify(o.liste)) : null } : (o.liste === undefined ? { ok: false } : { ok: true, complete: true, videoCount: 1, updatedAt: '2026-12-21T10:00:00Z' }));
+            return;
+          }
           nachrichten.push(msg); folge.push(msg.action);
           if (msg.action === 'enqueue') { cb({ added: msg.items.length, known: 0, already: 0 }); if (o.nachEnqueue) o.nachEnqueue(); return; }
           cb({ ok: true });
@@ -59,7 +65,7 @@ function welt(pathname, opts) {
   vm.createContext(ctx);
   for (const f of ['lib/i18n.js', 'lib/video-sources.js', 'lib/video-status.js', 'lib/video-queue.js', 'lib/vimeo-hls.js', 'video-archiv-page.js']) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
   const vimeo = (data, origin) => fensterHorcher.forEach((fn) => fn({ origin: origin || 'https://player.vimeo.com', data, source: null }));
-  return { abrufe, nachrichten, folge, vimeo, frage: (action) => new Promise((r) => onMsg({ type: 'rc-video-page', action }, {}, r)) };
+  return { ctx, abrufe, listen, nachrichten, folge, vimeo, frage: (action) => new Promise((r) => onMsg({ type: 'rc-video-page', action }, {}, r)) };
 }
 
 async function ruhe() { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); }

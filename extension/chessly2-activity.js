@@ -352,6 +352,17 @@
     return t('clImport2.doneUpdated', p);
   }
 
+  // Video-Angaben des Kurses aus der schon gelesenen Struktur an RookHub (1.92.0, videos/course-list): welche Lektion ein Video
+  // hat. Die Vimeo-Nummer nennt Chessly erst je Video (ein Abruf) — die holt „Ganzer Kurs" bei Bedarf; hier nur, was der
+  // Mitschnitt schon kennt. Kein zusätzlicher Abruf, nicht abgewartet, Fehler egal.
+  function sendeVideos(cid, tree) {
+    try {
+      const V = self.RepCheckVideoSources;
+      const list = V && V.chesslyList(cid, S.names.get(cid), tree, (id) => { const l = capturedLesson(id); return l != null ? V.chesslyVideo(l) : null; });
+      if (list) chrome.runtime.sendMessage({ type: 'rc-video', action: 'courseListSave', list }, () => { void chrome.runtime.lastError; });
+    } catch (e) { /* nur Beiwerk */ }
+  }
+
   // Ergebnis: { done, saved, result, upToDate, empty } | { unexpected, saved } | { auth } | { stopped, saved } | { error }
   async function einenKurs(cid, vorspann) {
     const basePgn = await gespeichertesPgn(cid);
@@ -368,6 +379,7 @@
       if (n.stopped) return { stopped: true, saved: 0 };
       if (n.auth || n.unexpected) return n;
     }
+    sendeVideos(cid, tree);
     // Nicht-Eröffnungskurse: Lektionen im alten Format (vor v1.83.0) gelten als nicht geholt → neu holen (Zugfolge, Quiz).
     const skip = legacy ? L2.legacyLessonIdsInPgn(basePgn) : L2.lessonIdsInPgn(basePgn);
     const studies = tree.studies.filter((s) => s.fetchable);

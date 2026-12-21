@@ -2,10 +2,13 @@
 // gesichert sind.
 //  • Gesichert: EINE Anfrage an RookHub je Startseiten-Besuch für alle Kurse (GET /api/extension/videos/courses,
 //    RookHub ≥ 1.188.0; älter → 404 → keine Videozahl).
-//  • Gesamtzahl: Chessable nennt sie nirgends je Kurs. Ein Kapitel hat höchstens ein Video, und ob es eines hat, steht nur in
-//    seiner getList-Antwort. Gemerkt wird deshalb je Kurs, was ohnehin vorbeikommt (Mitschnitt, Kurs holen, „Videos
-//    sichern"): Kapitel → Vimeo-Kennung oder 0. Bekannt ist die Gesamtzahl erst, wenn ALLE Kapitel des Kurses gesehen
-//    wurden. Dafür geht nie eine eigene Anfrage an Chessable (Sperr-Risiko).
+//  • Gesamtzahl (seit 1.92.0): zuerst `total` aus derselben RookHub-Antwort (vollständige Video-Liste des Kontos, RookHub ≥ 1.190.0,
+//    auf allen Geräten gleich), sonst das hier Gemerkte. Ein Kapitel hat höchstens ein Video; gemerkt wird je Kurs, was ohnehin
+//    vorbeikommt (Mitschnitt, Kurs holen, „Videos sichern", Linien-Zähler): Kapitel → Vimeo-Kennung oder 0. getCourse nennt sie
+//    für alle Kapitel auf einmal (videoProviderId); fehlen die Felder, zählt getList je Kapitel, und die Zahl ist erst bekannt,
+//    wenn ALLE Kapitel gesehen wurden. Dafür geht nie eine eigene Anfrage an Chessable (Sperr-Risiko).
+//  • saveList: schickt nach „Kurs holen"/„Mitschnitt importieren" die dabei gesehenen Video-Angaben über den Hintergrund an
+//    RookHub (videos/course-list) — aus den schon vorliegenden Antworten, ohne Abruf, ohne auf die Antwort zu warten.
 //
 // Zustand: chrome.storage.local `courseVideos` (bid → { at, all: [lid …], seen: { lid: vimeoId | 0 } }), dazu die Zahlen des
 // aktuellen Besuchs. Keine Seiteneffekte beim Laden.
@@ -61,6 +64,32 @@
     });
   }
 
+  // Rohe getCourse-Antwort: Kapitel und, wo sie es nennt, gleich deren Videos.
+  function noteCourseText(bid, body) {
+    const V = self.RepCheckVideoSources;
+    const c = V ? V.chessableCourse(body) : null;
+    if (!c || !c.chapters.length) return Promise.resolve();
+    noteCourse(bid, c.chapters.map((x) => x.lid));
+    return aendern(bid, (e) => {
+      let neu = false;
+      for (const x of c.chapters) {
+        const wert = x.known ? (x.vimeoId || 0) : undefined;
+        if (wert === undefined || e.seen[x.lid] === wert) continue;
+        e.seen[x.lid] = wert; neu = true;
+      }
+      return neu;
+    });
+  }
+
+  function saveList(bid, courseText, lists, title) {
+    try {
+      const V = self.RepCheckVideoSources;
+      const list = V && courseText ? V.chessableList(bid, courseText, lists, title) : null;
+      if (!list || !list.chapters.some((c) => c.seen)) return;
+      chrome.runtime.sendMessage({ type: 'rc-video', action: 'courseListSave', list }, () => { void chrome.runtime.lastError; });
+    } catch (e) { /* nur Beiwerk — „Kurs holen" läuft weiter */ }
+  }
+
   // Eine getList-Antwort: Kapitel mit oder ohne Video. Nur eine echte Kapitelliste zählt — eine Fehlerantwort heißt nicht
   // „kein Video".
   function noteList(bid, lid, body) {
@@ -110,7 +139,7 @@
           expect: 'json',
         }, (resp) => {
           if (chrome.runtime.lastError || !resp || !resp.ok || !resp.body || !Array.isArray(resp.body.items)) return resolve(null);
-          resolve(new Map(resp.body.items.filter((i) => i && i.courseId != null).map((i) => [String(i.courseId), Number(i.count) || 0])));
+          resolve(new Map(resp.body.items.filter((i) => i && i.courseId != null).map((i) => [String(i.courseId), { count: Number(i.count) || 0, total: Number.isInteger(i.total) ? i.total : null }])));
         });
       } catch (e) { resolve(null); }
     });
@@ -129,12 +158,14 @@
   }
   function reset() { geladen = false; }
   function forCourse(bid) {
-    return counts ? anzeige(counts.get(String(bid)) || 0, totalOf(totals[bid])) : null;
+    if (!counts) return null;
+    const c = counts.get(String(bid)) || { count: 0, total: null };
+    return anzeige(c.count, c.total != null && c.total >= c.count ? c.total : totalOf(totals[bid]));
   }
 
   // ─── Export ──────────────────────────────────────────────────────────
   (self.RepCheckActivity = self.RepCheckActivity || {}).videoCount = {
     init(deps) { ({ readConfig, now } = deps); },
-    noteCourse, noteList, totalOf, anzeige, load, reset, forCourse,
+    noteCourse, noteCourseText, noteList, saveList, totalOf, anzeige, load, reset, forCourse,
   };
 })();

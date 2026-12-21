@@ -139,7 +139,7 @@ const KURS = { 1: ['11', '12', '13'], 2: ['21', '22'] };
 // beimAnhaengen(nr, oids) läuft vor jedem ingestLiveInParts-Aufruf (nr ab 1); wirft es, scheitert dieser Anhang.
 function ladeCrawl({ target = 'repertoire', everyMs = 60000, bookEveryMs = 60000, beiKurs, beiGame, kurs = KURS, beimAnhaengen, beimChunk, cache = new Map() } = {}) {
   const crawlBlock = finde('  async function crawlAndImport(', '  // ─── Export');
-  const log = { ablauf: [], status: [], angehaengt: [], unerwartet: [], chunks: 0, anhaengen: 0, teile: [], abrufe: [], berichte: [], geerntet: [] };
+  const log = { ablauf: [], status: [], angehaengt: [], unerwartet: [], chunks: 0, anhaengen: 0, teile: [], abrufe: [], berichte: [], geerntet: [], videoListen: [] };
   let api;
   const deps = {
     Crawl: require('../extension/lib/chessable-crawl.js'),
@@ -201,6 +201,7 @@ function ladeCrawl({ target = 'repertoire', everyMs = 60000, bookEveryMs = 60000
     listCachePut: async (k, v) => { cache.set(k, v); },
     REPERTOIRE_APPEND_MAX_FAILS: 2,
     REPERTOIRE_APPEND_RETRY_MS: 0,
+    self: { RepCheckActivity: { videoCount: { saveList: (bid, courseText, lists, title) => { log.videoListen.push({ bid, kapitel: Object.keys(lists), title, courseText }); } } } },
   };
   const namen = Object.keys(deps);
   const rumpf = 'let crawling = false, crawlStartedAt = null, cancelRequested = false;\n' + crawlBlock
@@ -434,4 +435,12 @@ test('Kurs holen: andere Fehler in derselben Phase (auch HTTP 401) werden weiter
     assert.strictEqual(log.berichte[0].phase, 'structure');
     assert.strictEqual(log.berichte[0].message, text);
   }
+});
+
+test('v1.92.0: Kurs holen gibt die Video-Angaben aus denselben Antworten weiter — keine zusätzlichen Abrufe', async () => {
+  const { crawl, log } = ladeCrawl();
+  await crawl();
+  assert.strictEqual(log.videoListen.length, 1);
+  assert.deepStrictEqual([log.videoListen[0].bid, log.videoListen[0].kapitel, log.videoListen[0].title], ['4711', ['1', '2'], 'Kurs 4711']);
+  assert.deepStrictEqual(log.abrufe.filter((a) => a !== 'getGame'), ['getCourse', 'getList', 'getList']);
 });

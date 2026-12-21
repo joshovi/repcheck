@@ -28,6 +28,9 @@ const VD_RESUME = document.getElementById('vd-resume');
 const VD_CANCELALL = document.getElementById('vd-cancelall');
 const VD_RETRY = document.getElementById('vd-retry');
 const VD_CLEAR = document.getElementById('vd-clear');
+const VD_LIST = document.getElementById('vd-list');             // gespeicherte Video-Liste des Kurses (1.92.0)
+const VD_LIST_INFO = document.getElementById('vd-list-info');
+const VD_FRESH = document.getElementById('vd-fresh');
 const VD_KEY = 'rcVideoArchiv';
 const VD_PHASEN = { start: 'video.phase.start', config: 'video.phase.config', subtitles: 'video.phase.subtitles', download: 'video.phase.download', claim: 'video.phase.claim', processing: 'video.phase.processing' };
 const VD_STOPP = { auth: 'video.err.auth', not_connected: 'video.err.not_connected' };
@@ -49,6 +52,10 @@ function vdToPage(action) {
     catch (e) { resolve(null); }
   });
 }
+
+/** Vimeo kennt die Nummer nicht mehr (1.92.0): eigener Hinweis, kein „erneut". */
+const vdWeg = (e) => !!e && e.code === 'video_gone';
+function vdFehlerText(e) { return vdWeg(e) ? t('video.err.video_gone') : (e.error || ''); }
 
 /** Anbieter zur Host-Angabe des Pausier-Schutzes (Markennamen unübersetzt). */
 function vdAnbieter(host) {
@@ -116,9 +123,9 @@ function vdQueueRender(q, fehler) {
     zeilen.push(h);
     for (const e of fehler.slice().reverse()) {
       const z = document.createElement('div'); z.className = 'vd-q err';
-      const ti = document.createElement('span'); ti.className = 'vd-q-title'; ti.textContent = (e.item ? vdTitel(e.item) : (e.title || e.vimeoId)); ti.title = ti.textContent + ' — ' + (e.error || '');
+      const ti = document.createElement('span'); ti.className = 'vd-q-title'; ti.textContent = (e.item ? vdTitel(e.item) : (e.title || e.vimeoId)); ti.title = ti.textContent + ' — ' + vdFehlerText(e);
       z.appendChild(ti);
-      if (e.item) z.appendChild(vdKnopf(t('video.q.retry'), t('video.q.retry'), async () => { await vdWorker('retryOne', { key: vdKeyOf(e.item) }); vdState = await vdWorker('state'); vdRender(); }));
+      if (e.item && !vdWeg(e)) z.appendChild(vdKnopf(t('video.q.retry'), t('video.q.retry'), async () => { await vdWorker('retryOne', { key: vdKeyOf(e.item) }); vdState = await vdWorker('state'); vdRender(); }));
       zeilen.push(z);
     }
   }
@@ -170,6 +177,13 @@ function vdRender() {
   vdZeig(VD_HINT, !!hint);
   VD_HINT.style.color = vdPage && vdPage.message && vdPage.ok === false ? '#b71c1c' : '#7a8a9a';
 
+  const liste = vdPage && vdPage.onCourse && vdPage.list;
+  vdZeig(VD_LIST, !!liste);
+  if (liste) {
+    VD_LIST_INFO.textContent = t(liste.complete ? 'video.list' : 'video.listPartial', { count: liste.count, date: liste.date });
+    VD_FRESH.disabled = !!vdPage.busy;
+  }
+
   // Karte: laufendes (oder angehaltenes) Video
   vdZeig(VD_CARD, !!cur);
   if (cur) {
@@ -207,7 +221,7 @@ function vdRender() {
   else if (st && VD_STOPP[st.stopReason]) extra.push(t(VD_STOPP[st.stopReason]));
   const geteilt = fertig.filter((d) => d && d.claimed);
   if (geteilt.length) { const l = geteilt[geteilt.length - 1]; extra.push(t('video.claimed', { count: geteilt.length, title: l.title || l.vimeoId })); }
-  if (fehler.length) { const l = fehler[fehler.length - 1]; extra.push(t('video.errors', { count: fehler.length, title: l.title || l.vimeoId, error: l.error })); }
+  if (fehler.length) { const l = fehler[fehler.length - 1]; extra.push(t('video.errors', { count: fehler.length, title: l.title || l.vimeoId, error: vdFehlerText(l) })); }
   VD_EXTRA.textContent = extra.join('\n');
   VD_EXTRA.className = gesperrt ? 'ci-alert' : 'small-note';
   vdZeig(VD_EXTRA, extra.length > 0);
@@ -215,7 +229,7 @@ function vdRender() {
 
   vdZeig(VD_RESUME, !!(st && !st.running && (cur || q.length)));
   vdZeig(VD_CANCELALL, q.length > 0);
-  vdZeig(VD_RETRY, fehler.length > 0);
+  vdZeig(VD_RETRY, fehler.some((e) => !vdWeg(e)));
   vdZeig(VD_CLEAR, fehler.length > 0 || fertig.length > 0);
 }
 repaintHooks.push(() => vdRender());
@@ -260,6 +274,7 @@ async function vdKlick(action) {
 
 VD_ONE.addEventListener('click', () => vdKlick('saveOne'));
 VD_ALL.addEventListener('click', () => vdKlick('saveAll'));
+VD_FRESH.addEventListener('click', () => vdKlick('readAgain'));
 VD_PAUSE.addEventListener('click', async () => { vdState = await vdWorker('pause'); vdRender(); });
 // Abbrechen stoppt seit v1.88.6 auch ein noch laufendes Einlesen des Kurses auf der Seite („Ganzer Kurs" reiht schon beim Lesen ein).
 VD_CANCEL.addEventListener('click', async () => { vdToPage('stop'); vdState = await vdWorker('cancel'); vdRender(); });

@@ -569,6 +569,13 @@ RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
   sondern je Kapitel merken, was ohnehin vorbeikommt (Mitschnitt, Kurs holen, „Ganzer Kurs“; `courseVideos` in
   `chrome.storage.local`); bekannt ist sie erst, wenn alle Kapitel gesehen wurden. Unbekannt → „🎬 1“, 0 gesichert + unbekannt
   bzw. bekannt 0 Videos → nichts, bekannt + 0 gesichert → „🎬 0/5“. Kurse ohne Linien auf RookHub zeigen nur die Videozahl.
+- **v1.92.0 Video-Liste je Kurs** (braucht RookHub ≥ 1.190.0, älter → 404 → alles wie vorher; Einzelheiten in `docs/video-archiv.md`):
+  „Kurs holen“/Mitschnitt schicken die dabei gesehenen Video-Angaben über den Hintergrund (`courseListSave` → `PUT videos/course-list`),
+  „Ganzer Kurs“ liest sie (`courseListGet`) und fragt den Anbieter nur nach dem, was fehlt. **Für die Liste nie zusätzlich beim Anbieter
+  abrufen.** Chessables `getCourse` nennt je Kapitel `videoProviderId` und `vTotal` (Dauer, auf Minuten aufgerundet: nur Anzeige — für den Upload
+  zählt Vimeos Angabe). „Kurs neu einlesen“ (`readAgain`) übergeht die Liste. Nummern hängen am Zugang des Kontos (Kurs 19145:
+  erst Kurzfassungen, später andere Nummern) → `looksLikeClip` löst EIN getCourse zum Nachsehen aus. Vimeo 404/410 an der Config →
+  Fehlercode `video_gone`: kein „erneut“, kein Wiedereinreihen außer nach „Kurs neu einlesen“; der Pausier-Schutz zählt ihn weiter mit.
 - **Rechte**: neu `declarativeNetRequestWithHostAccess` (Sitzungsregel Id 9417 nur für `tabIds: [-1]` und
   vimeo.com/vimeocdn.com/akamaized.net, setzt Referer/Origin der Kursseite, nach dem Lauf entfernt). Keine neuen
   `host_permissions` (`https://*/*` deckt Vimeo), keine neuen `content_scripts.matches`.

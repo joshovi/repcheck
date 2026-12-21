@@ -85,6 +85,7 @@
       if (bid !== progressBid || !progressStruct) {
         const courseText = (cap.courseText && cap.bid === bid) ? cap.courseText : await chessableGet(`getCourse?bid=${bid}&includeVariations=true`);
         progressStruct = Crawl.parseCourseVariations(courseText);
+        VC.noteCourseText(bid, courseText);
         saveStructure(bid, progressStruct.chapters);   // für die Zähler der Startseite merken
         applySuggestedTarget(bid);
       }
@@ -240,7 +241,9 @@
         if (!chapters && fetches < HOME_MAX_FETCHES) {
           fetches++;
           try {
-            chapters = Crawl.parseCourseVariations(await chessableGet(`getCourse?bid=${bid}&includeVariations=true`)).chapters;
+            const courseText = await chessableGet(`getCourse?bid=${bid}&includeVariations=true`);
+            chapters = Crawl.parseCourseVariations(courseText).chapters;
+            VC.noteCourseText(bid, courseText);
             await saveStructure(bid, chapters);
           } catch (e) { chapters = null; }
           await sleep(crawlPauseMs());   // schonender Takt wie beim Kurs holen

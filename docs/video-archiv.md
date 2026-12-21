@@ -137,6 +137,28 @@ eingereiht", am Ende „Letzter Klick: …" mit der Summe. „Abbrechen"/„Alle
 - Rückfall „Video sichern": liefert die API nichts, nimmt die Leiste das eingebettete `player.vimeo.com/video/<id>`-Video
   (dann nur mit Seitentitel als Metadaten).
 
+## Video-Liste je Kurs (v1.92.0, RookHub ≥ 1.190.0)
+
+RookHub speichert je Konto bzw. Gast und Kurs, welche Videos es gibt (`GET`/`PUT /api/extension/videos/course-list`, Vertrag in RookHubs
+`docs/api/video-archiv.md`). Alles läuft über den Hintergrund (`courseListGet`, `courseListSave`), Fehler und ältere RookHub-Versionen
+bedeuten still „keine Liste“.
+
+| Anbieter | Woher die Nummer kommt | „Kurs holen“ liefert | „Ganzer Kurs“ danach |
+|---|---|---|---|
+| Chessable | `getCourse`: `videoProviderId` je Kapitel, `vTotal` = Dauer (auf Minuten aufgerundet); `getList`: `videoInformation` + Abschnitte | vollständige Liste | 0 Abrufe |
+| old.chessly.com | `VimeoVideoID` in den Next-Daten des Kurses | vollständige Liste | 0 Abrufe |
+| chessly.com | nur je Video (`studies/<id>/video` bzw. `legacy/courses/lessons/<id>`) | Lektionen mit Video, ohne Nummer | 1 Abruf je Video, einmalig; keine Strukturabrufe |
+
+- Unvollständige Chessable-Liste: 1 × `getCourse`, dann `getList` nur für Kapitel mit Video, deren Nummer nicht schon mit der Liste
+  übereinstimmt. Ohne Video-Felder in `getCourse` wie bisher jedes nicht gelesene Kapitel. Gespeichert wird alle zehn Kapitel und am Ende.
+- Teilbestand aus dem piratechess-Cache (`fill=true`, nur Chessable) gilt nie als vollständig.
+- Abschnitte, die mehr als 90 s über die Videodauer hinausreichen, deuten auf Kurzfassungen hin (Kurs 19145): trotz vollständiger Liste
+  1 × `getCourse` zum Nachsehen.
+- „Kurs neu einlesen“ im Popup liest alles neu und ersetzt die Liste.
+- Kennt Vimeo eine Nummer nicht mehr (404/410), steht das als eigener Hinweis bei den Fehlgeschlagenen (`video_gone`), ohne Neuversuch.
+- Die Gesamtzahl „🎬 1/5“ der Startseite kommt aus `total` von `videos/courses`, sonst aus dem lokalen `courseVideos`.
+- Test: `test/video-liste.test.js`.
+
 ## Dateien
 
 - `extension/video-archiv.js` — Hintergrund: Warteschlange, Vimeo, Upload, Referer-Regel (Chrome: `importScripts` in

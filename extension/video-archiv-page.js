@@ -100,14 +100,46 @@
 
   // Gefundene Videos SOFORT einreihen (v1.88.6, Wunsch des Users): nach jeder gelesenen Lektion bzw. jedem Kapitel, damit das
   // erste Video schon lädt, während der Rest noch gelesen wird. Der Hintergrund schließt Doppelte aus (serialisiert).
-  let summe = { added: 0, known: 0, already: 0 }, gefunden = 0;
+  let summe = { added: 0, known: 0, already: 0, gone: 0 }, gefunden = 0, neuLesen = false;
   async function einreihen(items) {
     if (!items || !items.length) return;
     gefunden += items.length;
-    const r = await send({ action: 'enqueue', items, referer: REFERER });
+    const r = await send(Object.assign({ action: 'enqueue', items, referer: REFERER }, neuLesen ? { fresh: true } : {}));
     if (!r || r.error) throw new Error((r && r.error) || t('video.err.worker'));
-    summe.added += r.added || 0; summe.known += r.known || 0; summe.already += r.already || 0;
+    summe.added += r.added || 0; summe.known += r.known || 0; summe.already += r.already || 0; summe.gone += r.gone || 0;
   }
+
+  // ---- Gespeicherte Video-Liste des Kurses (1.92.0, RookHub ≥ 1.190.0: videos/course-list) ----
+  // „Ganzer Kurs" reiht aus ihr ein, ohne den Anbieter zu fragen; was fehlt, wird gelesen und ergänzt. Älteres RookHub: keine Liste,
+  // alles wie vorher. „Kurs neu einlesen" (neuLesen) übergeht sie und ersetzt sie.
+  let liste = null, listeOffen = 0;          // die beim Lesen entstehende Liste
+  let listeGefragt = 0, listeInfo = { courseId: null, wert: null };   // fürs Popup: { count, complete, updatedAt } des offenen Kurses
+  async function listeLesen(courseId, fill) {
+    const r = await send(Object.assign({ action: 'courseListGet', source: SOURCE, courseId }, fill ? { fill: true } : {}));
+    const l = r && r.list;
+    if (!l || !Array.isArray(l.chapters) || !Array.isArray(l.items)) return null;
+    listeInfo = { courseId, wert: { count: l.videoCount, complete: !!l.complete, updatedAt: l.updatedAt } };
+    return Object.assign({}, l, { source: SOURCE, courseId });
+  }
+  function listeBeginnen(courseId, courseTitle, chapters) {
+    liste = { source: SOURCE, courseId, courseTitle: courseTitle || null, chapters: chapters.map((c) => Object.assign({}, c, { seen: false })), items: [] };
+    listeOffen = 0;
+  }
+  // Ein Kapitel ist gelesen: items = ALLE seine Videos (auch ohne Nummer). Alle zehn Kapitel zwischenspeichern.
+  async function kapitelGelesen(chapterId, items) {
+    const c = liste && liste.chapters.find((x) => x.chapterId === chapterId);
+    if (!c) return;
+    c.seen = true;
+    liste.items = liste.items.filter((i) => i.chapterId !== chapterId).concat(items);
+    if (++listeOffen >= 10) await listeSichern();
+  }
+  async function listeSichern() {
+    if (!liste || !listeOffen) return;
+    listeOffen = 0;
+    const r = await send({ action: 'courseListSave', list: liste });
+    if (r && r.ok) listeInfo = { courseId: liste.courseId, wert: { count: r.videoCount, complete: !!r.complete, updatedAt: r.updatedAt } };
+  }
+  const nurVideo = (it) => { const o = Object.assign({}, it); delete o.source; delete o.courseId; delete o.courseTitle; return o; };
   function fortschritt(done, total) { setMeldung(t('video.crawling', { done, total, queued: summe.added }), true); }
 
   function iframeVimeoId() {
@@ -119,39 +151,87 @@
   }
 
   // ---- Videos finden ----
-  async function chesslyItems(all) {
-    const ref = V.chesslyRef(location.pathname);
+  async function chesslyItems(all) {    const ref = V.chesslyRef(location.pathname);
     if (!ref) return null;
     const U = V.chesslyUrls;
     const base = { source: 'chessly', courseId: ref.courseId };
     const items = [];
+    const stored = all && !neuLesen ? await listeLesen(ref.courseId) : null;
+    const nummern = new Map(stored ? stored.items.filter((i) => i.vimeoId && i.lessonId).map((i) => [i.lessonId, i]) : []);
+    const adresse = ref.kind === 'openings' ? U.openingVideo : U.legacyLesson;
+    // Eine Lektion mit Video: Nummer aus der Liste oder EIN Abruf; eintrag = ihr Platz in der entstehenden Liste.
+    const lektion = async (l, eintrag) => {
+      const alt = nummern.get(l.lessonId);
+      const v = alt ? { vimeoId: alt.vimeoId, durationSec: alt.durationSec } : V.chesslyVideo(await chesslyGet(adresse(l.lessonId)));
+      if (!v) {   // Anbieter nennt hier (nicht mehr) kein Video → aus der Liste
+        if (eintrag) { liste.items = liste.items.filter((x) => x !== eintrag); listeOffen++; }
+        return;
+      }
+      if (eintrag && !alt) { Object.assign(eintrag, v); listeOffen++; }
+      const it = Object.assign({}, base, l, { title: l.lessonTitle }, v);
+      items.push(it);
+      await einreihen([it]);
+    };
+    const leer = (l) => Object.assign({ title: l.lessonTitle }, l);
+    // Aufbau schon ganz bekannt: Bekanntes sofort einreihen, nur noch die fehlenden Nummern holen (ein Abruf je Lektion).
+    if (stored && stored.chapters.every((c) => c.seen)) {
+      base.courseTitle = stored.courseTitle;
+      const da = stored.items.filter((i) => i.vimeoId).map((i) => V.queueItem(stored, i));
+      items.push(...da);
+      await einreihen(da);
+      const offen = stored.items.filter((i) => !i.vimeoId && i.lessonId);
+      if (offen.length) {
+        listeBeginnen(ref.courseId, stored.courseTitle, stored.chapters);
+        liste.chapters.forEach((c) => { c.seen = true; });
+        liste.items = stored.items.map((i) => Object.assign({}, i));
+        for (let i = 0; i < offen.length; i++) {
+          fortschritt(i, offen.length);
+          const o = offen[i];
+          await lektion({ chapterId: o.chapterId, chapterTitle: o.chapterTitle, chapterNo: o.chapterNo, lessonId: o.lessonId, lessonTitle: o.lessonTitle, lessonNo: o.lessonNo },
+            liste.items.find((x) => x.lessonId === o.lessonId));
+          fortschritt(i + 1, offen.length);
+        }
+      }
+      return items;
+    }
     if (ref.kind === 'openings') {
       const meta = await weich(chesslyGet(U.openingCourse(ref.courseId)));
       base.courseTitle = V.courseTitle(meta);
-      let studies = V.openingVideoStudies(await chesslyGet(U.openingTree(ref.courseId)));
+      const tree = await chesslyGet(U.openingTree(ref.courseId));
+      let studies = V.openingVideoStudies(tree);
+      listeBeginnen(ref.courseId, base.courseTitle, V.chesslyChapters(tree, true));
+      liste.items = studies.map(leer);
+      liste.chapters.forEach((c) => { c.seen = true; });
+      listeOffen = 1;
       if (!all) studies = studies.filter((s) => s.lessonId === ref.lessonId);
       for (let i = 0; i < studies.length; i++) {
         fortschritt(i, studies.length);
-        const v = V.chesslyVideo(await chesslyGet(U.openingVideo(studies[i].lessonId)));
-        if (v) { const it = Object.assign({}, base, studies[i], { title: studies[i].lessonTitle }, v); items.push(it); await einreihen([it]); }
+        await lektion(studies[i], liste.items.find((x) => x.lessonId === studies[i].lessonId));
         fortschritt(i + 1, studies.length);
       }
     } else {
       const meta = await weich(chesslyGet(U.legacyCourse(ref.courseId)));
       base.courseTitle = V.courseTitle(meta);
       const chapters = await chesslyGet(U.legacyChapters(ref.courseId));
+      listeBeginnen(ref.courseId, base.courseTitle, V.chesslyChapters(chapters));
+      const gesehen = new Set(stored ? stored.chapters.filter((c) => c.seen).map((c) => c.chapterId) : []);
       const chs = (Array.isArray(chapters) ? chapters : []).filter((c) => c && c.id && (all || String(c.id).toLowerCase() === ref.chapterId));
       // Kapitel für Kapitel: Lektionsliste lesen, deren Videos holen und gleich einreihen.
       for (let k = 0; k < chs.length; k++) {
         const ch = chs[k];
         fortschritt(k, chs.length);
-        const nur = new Map([[String(ch.id).toLowerCase(), await chesslyGet(U.legacyLessons(ch.id))]]);
-        let vids = V.legacyVideoLessons(chapters, nur);
-        if (!all) vids = vids.filter((l) => l.lessonId === ref.lessonId);
-        for (const l of vids) {
-          const v = V.chesslyVideo(await chesslyGet(U.legacyLesson(l.lessonId)));
-          if (v) { const it = Object.assign({}, base, l, { title: l.lessonTitle }, v); items.push(it); await einreihen([it]); }
+        const kid = String(ch.id).toLowerCase();
+        let vids;
+        if (gesehen.has(kid)) {   // schon gelesenes Kapitel: seine Lektionsliste nicht noch einmal abrufen
+          const alt = stored.items.filter((i) => i.chapterId === kid);
+          vids = alt.map((i) => ({ chapterId: i.chapterId, chapterTitle: i.chapterTitle, chapterNo: i.chapterNo, lessonId: i.lessonId, lessonTitle: i.lessonTitle, lessonNo: i.lessonNo }));
+          await kapitelGelesen(kid, alt.map((i) => Object.assign({}, i)));
+        } else {
+          vids = V.legacyVideoLessons(chapters, new Map([[kid, await chesslyGet(U.legacyLessons(ch.id))]]));
+          await kapitelGelesen(kid, vids.map(leer));
         }
+        if (!all) vids = vids.filter((l) => l.lessonId === ref.lessonId);
+        for (const l of vids) await lektion(l, liste.items.find((x) => x.lessonId === l.lessonId));
         fortschritt(k + 1, chs.length);
       }
     }
@@ -166,6 +246,8 @@
     const Ly = self.RepCheckChessly;
     const cid = Ly && Ly.courseFromPath(location.pathname);
     if (!cid) return null;
+    const stored = all && !neuLesen ? await listeLesen(cid) : null;
+    if (stored && stored.complete) return stored.items.map((i) => V.queueItem(stored, i));
     const nd = nextData();
     let kurs = nd ? V.oldChesslyVideos(nd) : null;
     if (!kurs || kurs.courseId !== cid) {
@@ -174,6 +256,10 @@
       kurs = V.oldChesslyVideos(await chesslyGet(url));
     }
     if (!kurs) throw new Error(t('video.err.course'));
+    listeBeginnen(cid, kurs.courseTitle, kurs.chapters);
+    liste.chapters = kurs.chapters;
+    liste.items = kurs.items.map(nurVideo);
+    listeOffen = 1;
     if (all) return kurs.items;
     const ids = (location.pathname.toLowerCase().match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) || []).filter((x) => x !== cid);
     return kurs.items.filter((it) => ids.includes(it.lessonId));
@@ -182,21 +268,38 @@
   async function chessableItems(all) {
     const ref = V.chessableRef(location.pathname);
     if (!ref) return null;
+    // Vollständige Liste → sofort einreihen, kein Abruf bei Chessable. Ausnahme: ihre Abschnitte reichen über die Videos hinaus
+    // (Kurzfassungen, Kurs 19145) — dann mit EINEM getCourse nachsehen, ob Chessable inzwischen andere Nummern nennt.
+    const stored = all && !neuLesen ? await listeLesen(ref.bid, true) : null;
+    if (stored && stored.complete && !stored.items.some(V.looksLikeClip)) {
+      const alle = stored.items.map((i) => V.queueItem(stored, i));
+      await einreihen(alle);
+      return alle;
+    }
     const course = V.chessableCourse(await chessableGet('getCourse?bid=' + ref.bid, 'course'));
     if (!course) throw new Error(t('video.err.course'));
+    const kursTitel = course.title || (stored && stored.courseTitle) || null;
+    listeBeginnen(ref.bid, kursTitel, course.chapters.map((c) => ({ chapterId: c.lid, chapterTitle: c.title, chapterNo: c.no })));
+    const alt = new Map(stored ? stored.items.map((i) => [i.chapterId, i]) : []);
+    const gesehen = new Set(stored ? stored.chapters.filter((c) => c.seen).map((c) => c.chapterId) : []);
     let chs = course.chapters;
     if (!all) chs = chs.filter((c) => c.lid === ref.lid);
     const items = [];
     for (let i = 0; i < chs.length; i++) {
       fortschritt(i, chs.length);
-      const l = V.chessableListVideo(await chessableGet('getList?bid=' + ref.bid + '&lid=' + chs[i].lid, 'list'));
-      if (!l) { fortschritt(i + 1, chs.length); continue; }
-      const title = l.chapterTitle || chs[i].title;
-      const it = {
-        source: 'chessable', vimeoId: l.vimeoId, courseId: ref.bid, courseTitle: course.title || l.courseTitle,
-        chapterId: chs[i].lid, chapterTitle: title, chapterNo: chs[i].no, title, markers: l.markers,
-      };
-      if (l.durationSec) it.durationSec = l.durationSec;
+      const c = chs[i], vorher = alt.get(c.lid) || null;
+      let video, titel = kursTitel;
+      if (c.known && !c.vimeoId) video = null;                                        // getCourse: kein Video in diesem Kapitel
+      else if (c.known ? !!vorher && vorher.vimeoId === c.vimeoId : gesehen.has(c.lid)) video = vorher;   // Liste stimmt noch
+      else {
+        const l = V.chessableListVideo(await chessableGet('getList?bid=' + ref.bid + '&lid=' + c.lid, 'list'));
+        video = V.chessableItem(c, l);
+        if (!titel && l) titel = l.courseTitle;
+      }
+      if (liste && !liste.courseTitle && titel) liste.courseTitle = titel;
+      await kapitelGelesen(c.lid, video ? [nurVideo(video)] : []);
+      if (!video) { fortschritt(i + 1, chs.length); continue; }
+      const it = V.queueItem({ source: 'chessable', courseId: ref.bid, courseTitle: titel }, video);
       items.push(it);
       await einreihen([it]);   // Kapitel gelesen → gleich einreihen
       fortschritt(i + 1, chs.length);
@@ -204,10 +307,10 @@
     return items;
   }
 
-  async function sammeln(all) {
+  async function sammeln(all, fresh) {
     if (suchen || !verfuegbar) return false;
-    suchen = true; abrufe = 0; stopp = false;
-    summe = { added: 0, known: 0, already: 0 }; gefunden = 0;
+    suchen = true; abrufe = 0; stopp = false; neuLesen = !!fresh; liste = null; listeOffen = 0;
+    summe = { added: 0, known: 0, already: 0, gone: 0 }; gefunden = 0;
     setMeldung(t('video.searching', { done: 0, total: '…' }), true);
     try {
       let items = site === 'chessable' ? await chessableItems(all) : site === 'oldchessly' ? await oldChesslyItems(all) : await chesslyItems(all);
@@ -218,7 +321,10 @@
       if (!items || !items.length) { setMeldung(t(all ? 'video.noneCourse' : 'video.noneHere'), false); return true; }
       // Was beim Lesen noch nicht eingereiht wurde (old.chessly: alles auf einmal aus den Next-Daten; Rückfall iframe).
       if (gefunden < items.length) await einreihen(items.slice(gefunden));
-      setMeldung(t('video.queued', summe), true);
+      let text = t('video.queued', summe);
+      if (summe.gone) text += ' · ' + t('video.goneSkipped', { count: summe.gone });
+      if (all && !neuLesen && !abrufe && listeInfo.wert && listeInfo.courseId === kursId()) text += ' · ' + t('video.fromList', { date: datum(listeInfo.wert.updatedAt) });
+      setMeldung(text, true);
     } catch (e) {
       if (e && e.stopped) setMeldung(t('video.crawlStopped', summe), true);
       else {
@@ -230,7 +336,8 @@
         setMeldung(t('video.err.failed', { error: (e && e.message) || String(e) }) + (summe.added ? ' · ' + t('video.queued', summe) : ''), false);
       }
     } finally {
-      suchen = false;
+      try { await listeSichern(); } catch (e) { /* beim nächsten Mal */ }
+      suchen = false; neuLesen = false; liste = null;
       render();
     }
     return true;
@@ -247,6 +354,27 @@
   }
 
   // ---- Anzeige ----
+  function kursId() {
+    if (site === 'chessable') { const r = V.chessableRef(location.pathname); return r ? r.bid : null; }
+    if (site === 'oldchessly') return (self.RepCheckChessly && self.RepCheckChessly.courseFromPath(location.pathname)) || null;
+    const r = V.chesslyRef(location.pathname);
+    return r ? r.courseId : null;
+  }
+  function datum(iso) {
+    try { const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleDateString(rcLang) : '?'; } catch (e) { return '?'; }
+  }
+  // Stand der gespeicherten Liste fürs Popup: eine Anfrage an RookHub je Kurs (ohne Liste höchstens jede
+  // Minute erneut), und nur solange das Popup auf der Kursseite offen ist.
+  function listeFuersPopup() {
+    const id = verfuegbar ? kursId() : null;
+    if (!id) return null;
+    if (!suchen && (listeInfo.courseId !== id || (!listeInfo.wert && Date.now() - listeGefragt > 60000))) {
+      listeInfo = { courseId: id, wert: null }; listeGefragt = Date.now();
+      listeLesen(id);
+    }
+    const w = listeInfo.courseId === id ? listeInfo.wert : null;
+    return w ? { count: w.count, complete: w.complete, date: datum(w.updatedAt) } : null;
+  }
   function aufKursseite() {
     if (site === 'chessable') return !!V.chessableRef(location.pathname);
     if (site === 'oldchessly') return !!(self.RepCheckChessly && self.RepCheckChessly.courseFromPath(location.pathname));
@@ -323,11 +451,12 @@
   // Popup → Seite
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || msg.type !== 'rc-video-page') return false;
-    if (msg.action === 'info') { sendResponse({ available: verfuegbar, onCourse: aufKursseite(), single: hatEinzelnes(), busy: suchen, site, message: meldung, ok: meldungOk }); return false; }
+    if (msg.action === 'info') { sendResponse({ available: verfuegbar, onCourse: aufKursseite(), single: hatEinzelnes(), busy: suchen, site, message: meldung, ok: meldungOk, list: listeFuersPopup() }); return false; }
     // Vom Popup nach einer frisch angelegten Gast-Verbindung: Fähigkeit erst neu fragen, dann sammeln.
     if (msg.action === 'saveOne') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(false)); sendResponse({ ok: true }); return false; }
     if (msg.action === 'stop') { if (suchen) stopp = true; sendResponse({ ok: true }); return false; }
     if (msg.action === 'saveAll') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(true)); sendResponse({ ok: true }); return false; }
+    if (msg.action === 'readAgain') { (verfuegbar ? Promise.resolve() : pruefen()).then(() => sammeln(true, true)); sendResponse({ ok: true }); return false; }
     return false;
   });
 

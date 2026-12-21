@@ -278,6 +278,9 @@
       toFetch += skipKnown ? oids.filter(o => !already.has(String(o))).length : oids.length;
       if (!fromCapture && !fromCache) await sleep(crawlPauseMs());   // Pause nur nach einem echten Abruf
     }
+    // Video-Angaben aus denselben Antworten an RookHub (1.92.0): kein Abruf, nicht abgewartet, Fehler egal.
+    const VC = self.RepCheckActivity && self.RepCheckActivity.videoCount;
+    if (VC) VC.saveList(bid, courseText, Object.fromEntries(lists.map((l) => [l.lid, l.listText])), bestCourseName(bid));
     return { courseText, lists, total, toFetch };
   }
 

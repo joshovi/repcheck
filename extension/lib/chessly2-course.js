@@ -152,8 +152,10 @@
         const tiles = Array.isArray(s.tiles) ? s.tiles : null;
         const nurVideo = !!(tiles && tiles.length && tiles.every((t) => t && String(t.kind || '').toLowerCase() === 'video'));
         const fetchable = !nurVideo;
-        studies.push({ id: lower(s.id), name: nameOf(s.name), chapterId: lower(c.id), chapterName: nameOf(c.name), order: so,
-          pos: fetchable ? ++pos : null, fetchable, model: fetchable && (MODEL_RE.test(nameOf(c.name)) || MODEL_RE.test(nameOf(s.name))) });
+        const study = { id: lower(s.id), name: nameOf(s.name), chapterId: lower(c.id), chapterName: nameOf(c.name), order: so,
+          pos: fetchable ? ++pos : null, fetchable, model: fetchable && (MODEL_RE.test(nameOf(c.name)) || MODEL_RE.test(nameOf(s.name))) };
+        if (tiles && tiles.some((t) => t && String(t.kind || '').toLowerCase() === 'video')) study.video = true;   // für die Video-Liste (1.92.0)
+        studies.push(study);
       }
     }
     return { chapters: chapters.map(({ c, order }) => ({ id: lower(c.id), name: nameOf(c.name), order })), studies };

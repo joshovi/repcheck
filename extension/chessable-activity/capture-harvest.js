@@ -294,7 +294,7 @@
         if (bid && bid !== cap.bid) resetCap(bid);
         if (!cap.bid) cap.bid = bid || null;
         cap.courseText = body; cap.bytes += body.length;
-        VC.noteCourse(bid, Crawl.parseChapterLids(body));
+        VC.noteCourseText(bid, body);
       } else if (info.kind === 'list') {
         if (info.bid && info.bid !== cap.bid) resetCap(info.bid);
         if (!cap.bid && info.bid) cap.bid = info.bid;

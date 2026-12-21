@@ -100,13 +100,15 @@
     if (!c || !c.ID || !Array.isArray(c.Modules)) return null;
     const ord = (x, i) => (Number.isFinite(Number(x.OrderIdx)) ? Number(x.OrderIdx) : i);
     const mods = c.Modules.filter((m) => m && m.ID).map((m, i) => ({ m, o: ord(m, i) })).sort((a, b) => a.o - b.o).map((x) => x.m);
-    const items = [];
+    const items = [], chapters = [];
     mods.forEach((m, mi) => {
+      const kap = { chapterId: lower(m.ID), chapterTitle: name(m.Name), chapterNo: mi + 1, seen: true };
+      chapters.push(kap);
       const ls = (Array.isArray(m.Lessons) ? m.Lessons : []).filter((l) => l && l.ID).map((l, i) => ({ l, o: ord(l, i) })).sort((a, b) => a.o - b.o).map((x) => x.l);
       ls.forEach((l, li) => {
         if (l.IsPublished === false) return;
         const vid = digits(l.VimeoVideoID) || digits(l.VimeoVideoId) || digits(l.vimeoVideoId);
-        if (!vid) return;
+        if (!vid) { if (/^video$/i.test(name(l.LessonType))) kap.seen = false; return; }   // Video ohne Nummer → Kapitel nicht vollständig
         items.push({
           source: 'chessly', vimeoId: vid, courseId: lower(c.ID), courseTitle: name(c.Name),
           chapterId: lower(m.ID), chapterTitle: name(m.Name), chapterNo: mi + 1,
@@ -115,7 +117,7 @@
         });
       });
     });
-    return { courseId: lower(c.ID), courseTitle: name(c.Name), items };
+    return { courseId: lower(c.ID), courseTitle: name(c.Name), items, chapters };
   }
 
   // ---- chessable.com ----
@@ -126,15 +128,30 @@
     return m ? { bid: m[1], lid: m[2] || null } : null;
   }
 
-  /** getCourse → { title, chapters: [{ lid, title, no }] } */
+  // Kapitel-Eintrag in getCourse (1.92.0, an 465 Kursen im piratechess-Cache gesehen): video, videoProviderId (= Vimeo-Nummer),
+  // providerName und vTotal (Sekunden, auf ganze Minuten aufgerundet — nur zum Anzeigen). known = die Antwort sagt eindeutig, ob das
+  // Kapitel ein Video hat; fehlen die Felder oder ist es ein anderer Anbieter, muss die Kapitelliste entscheiden.
+  function chapterVideo(x) {
+    if (!('videoProviderId' in x) && !('video' in x)) return {};
+    const leer = (v) => v == null || v === '' || v === 0 || v === '0' || v === false;
+    if (leer(x.videoProviderId) && leer(x.video)) return { known: true };
+    if (x.providerName && lower(x.providerName) !== 'vimeo') return {};
+    const m = typeof x.video === 'string' ? /(?:vimeo\.com\/(?:video\/)?)?(\d{6,})/.exec(x.video) : null;
+    const vimeoId = digits(x.videoProviderId) || (m ? m[1] : null);
+    if (!vimeoId) return {};
+    const d = Number(x.vTotal);
+    return d > 0 ? { known: true, vimeoId, durationSec: d } : { known: true, vimeoId };
+  }
+
+  /** getCourse → { title, chapters: [{ lid, title, no, known?, vimeoId?, durationSec? }] } */
   function chessableCourse(input) {
     const j = json(input);
     const c = j && (j.course || j.Course);
     const data = c && (c.data || c.Data);
     if (!Array.isArray(data)) return null;
-    const chapters = data.filter((x) => x && (x.id != null || x.Id != null)).map((x, i) => ({
+    const chapters = data.filter((x) => x && (x.id != null || x.Id != null)).map((x, i) => Object.assign({
       lid: String(x.id != null ? x.id : x.Id), title: name(x.title || x.name || x.Title || x.Name), no: i + 1,
-    }));
+    }, chapterVideo(x)));
     return { title: name(c.name || c.title || c.bookName) || null, chapters };
   }
 
@@ -176,12 +193,82 @@
       }
     }
     // Dauer (v1.88.8): Chessables getList hat in den bisher gesehenen Antworten KEINE Videodauer (videoInformation nur
-    // providerId/providerName/id); falls ein Feld auftaucht, wird es genommen, sonst zählt die Dauer erst, wenn das Video an
-    // der Reihe ist (Vimeo-Config). Kein zusätzlicher Abruf nur für die Dauer.
+    // providerId/providerName/id); falls ein Feld auftaucht, wird es genommen. Ungefähr steht sie in getCourse (vTotal, s.
+    // chapterVideo); genau kennt sie erst die Vimeo-Config. Kein zusätzlicher Abruf nur für die Dauer.
     const dur = [vi && vi.duration, vi && vi.durationSec, vi && vi.length, l.videoDuration, l.videoDurationSec].map(Number).find((d) => Number.isFinite(d) && d > 0);
     const out = { vimeoId, chapterTitle: name(l.title) || null, courseTitle: name(l.name) || null, markers };
     if (dur) out.durationSec = dur;
     return out;
+  }
+
+  // ---- Video-Liste je Kurs (1.92.0): was RookHub unter videos/course-list speichert ----
+  // { source, courseId, courseTitle, chapters: [{ chapterId, chapterTitle, chapterNo, seen }], items }. chapters nennt IMMER alle
+  // Kapitel des Kurses; seen = alle Videos des Kapitels stehen in items. Ein Video ohne vimeoId (Chessly: „hier ist eins", Nummer
+  // noch nicht geholt) braucht eine lessonId.
+
+  /** Ein Chessable-Kapitel (aus chessableCourse) + seine Kapitelliste (chessableListVideo oder null) → Video | null */
+  function chessableItem(chapter, l) {
+    const vimeoId = (l && l.vimeoId) || chapter.vimeoId;
+    if (!vimeoId) return null;
+    const title = (l && l.chapterTitle) || chapter.title;
+    const it = { vimeoId, chapterId: chapter.lid, chapterTitle: title, chapterNo: chapter.no, title, markers: (l && l.markers) || [] };
+    const dur = (l && l.durationSec) || (vimeoId === chapter.vimeoId ? chapter.durationSec : null);
+    if (dur) it.durationSec = dur;
+    return it;
+  }
+
+  /** getCourse + vorhandene getList-Antworten ({ lid: Text }) → Liste | null. Kapitel ohne Antwort bleiben „nicht gesehen". */
+  function chessableList(bid, courseInput, lists, title) {
+    const course = chessableCourse(courseInput);
+    if (!course || !course.chapters.length) return null;
+    const out = { source: 'chessable', courseId: String(bid), courseTitle: title || course.title || null, chapters: [], items: [] };
+    for (const c of course.chapters) {
+      const raw = json(lists && lists[c.lid]);
+      const l = raw && (raw.list || raw.List);
+      const gelesen = !!(l && Array.isArray(l.data || l.Data));
+      out.chapters.push({ chapterId: c.lid, chapterTitle: c.title, chapterNo: c.no, seen: gelesen || !!(c.known && !c.vimeoId) });
+      const it = gelesen ? chessableItem(c, chessableListVideo(raw)) : null;
+      if (it) out.items.push(it);
+    }
+    return out;
+  }
+
+  /** Kursstruktur von „Kurs holen" (lib/chessly2-course.js: parseTree/legacyTree) → Liste; videoOf(lessonId) = schon bekannte Angabe. */
+  function chesslyList(courseId, title, tree, videoOf) {
+    if (!tree || !Array.isArray(tree.chapters) || !tree.chapters.length) return null;
+    const out = { source: 'chessly', courseId: lower(courseId), courseTitle: title || null, chapters: [], items: [] };
+    tree.chapters.forEach((c, ci) => {
+      out.chapters.push({ chapterId: c.id, chapterTitle: c.name, chapterNo: ci + 1, seen: tree.complete !== false });
+      tree.studies.filter((s) => s.chapterId === c.id).forEach((s, si) => {
+        if (!s.video && s.type !== 'VIDEO') return;
+        out.items.push(Object.assign({ title: s.name, chapterId: c.id, chapterTitle: c.name, chapterNo: ci + 1, lessonId: s.id, lessonTitle: s.name, lessonNo: si + 1 },
+          (videoOf && videoOf(s.id)) || {}));
+      });
+    });
+    return out;
+  }
+
+  /** Kapitel eines Kurses (Chessly /tree bzw. legacy/chapters) → [{ chapterId, chapterTitle, chapterNo, seen: false }] */
+  function chesslyChapters(input, sorted) {
+    const j = json(input);
+    const chs = (j && (Array.isArray(j.chapters) ? j.chapters : Array.isArray(j) ? j : null) || []).filter((c) => c && c.id).slice();
+    if (sorted) chs.sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0));
+    return chs.map((c, i) => ({ chapterId: lower(c.id), chapterTitle: name(c.name), chapterNo: i + 1, seen: false }));
+  }
+
+  /** Eintrag der gespeicherten Liste → Eintrag der Warteschlange (Felder wie beim Einlesen; leere fallen weg). */
+  function queueItem(list, it) {
+    const out = { source: list.source, vimeoId: it.vimeoId, courseId: list.courseId, courseTitle: list.courseTitle, chapterId: it.chapterId, chapterTitle: it.chapterTitle,
+      chapterNo: it.chapterNo, lessonId: it.lessonId, lessonTitle: it.lessonTitle, lessonNo: it.lessonNo, title: it.title || it.lessonTitle || it.chapterTitle,
+      durationSec: it.durationSec, markers: it.markers };
+    for (const k of Object.keys(out)) if (out[k] == null) delete out[k];
+    return out;
+  }
+
+  /** Abschnitte reichen deutlich über das Video hinaus → vermutlich nur eine Kurzfassung (Kurs 19145: 3–7 min statt 28–66 min). */
+  function looksLikeClip(it) {
+    if (!it || !(it.durationSec > 0) || !Array.isArray(it.markers)) return false;
+    return it.markers.some((m) => m && Math.max(Number(m.startSec) || 0, Number(m.endSec) || 0) > it.durationSec + 90);
   }
 
   // ---- Seite: eingebettetes Vimeo-Video (Rückfall, wenn die API nichts liefert) ----
@@ -192,7 +279,8 @@
 
   const api = {
     CHESSLY_API, chesslyRef, chesslyUrls, courseTitle, openingVideoStudies, chesslyVideo, legacyVideoLessons,
-    oldChesslyVideos, chessableRef, chessableCourse, chessableListVideo, vimeoIdFromSrc,
+    oldChesslyVideos, chessableRef, chessableCourse, chessableListVideo, chessableItem, chessableList, chesslyList, chesslyChapters,
+    queueItem, looksLikeClip, vimeoIdFromSrc,
   };
   root.RepCheckVideoSources = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

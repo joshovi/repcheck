@@ -67,6 +67,7 @@
         imported += (more && more.imported) || 0;
       }
       markCourseFetched();
+      if (cap.bid === bid) self.RepCheckActivity.videoCount.saveList(bid, cap.courseText, cap.lists, courseName);
       setStatus(t(target === 'book' ? 'import.doneImportedPuzzles' : 'import.doneImportedLines', { count: imported }));
       ensureProgress(true);
     } catch (err) { setStatus(t('import.error', { error: (err && err.message) || err })); }

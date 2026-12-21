@@ -156,3 +156,14 @@ test('Gesamtzahl: erst wenn alle Kapitel gesehen sind; Fehlerantworten zählen n
   assert.strictEqual(stand(), 1);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(w.V.anzeige(3, 1))), { saved: 3, total: null }, 'mehr gesichert als bekannt → keine Gesamtzahl');
 });
+
+test('Gesamtzahl aus RookHubs Video-Liste (v1.92.0) — auch auf einem Gerät ohne eigenen Stand; getCourse nennt alle Videos auf einmal', async () => {
+  const w = welt({ bids: ['100', '200'], videos: [{ courseId: '100', count: 1, total: 5 }, { courseId: '200', count: 0, total: 3 }] });
+  await w.P.annotateHome(); await ruhe();
+  assert.deepStrictEqual(w.kacheln.map((k) => k.zeile()), ['🎬 1/5', '🎬 0/3']);
+  assert.deepStrictEqual(w.chessable, []);
+  const x = welt({ bids: ['100'], videos: [{ courseId: '100', count: 1 }] });
+  await x.V.noteCourseText('100', JSON.stringify({ course: { data: [{ id: 1, videoProviderId: '900000001', providerName: 'vimeo' }, { id: 2, videoProviderId: null, video: '' }, { id: 3, videoProviderId: '900000003' }] } }));
+  await x.P.annotateHome(); await ruhe();
+  assert.deepStrictEqual(x.kacheln.map((k) => k.zeile()), ['🎬 1/2']);
+});

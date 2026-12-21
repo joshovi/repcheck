@@ -205,7 +205,9 @@
     // Liegt das Video schon im eigenen Konto, schickt ein erneutes Sichern nur die Metadaten (Titel, Abschnitte) über claim —
     // RookHub aktualisiert damit das eigene Video (v1.88.3; ältere Instanzen antworten „schon vorhanden" ohne Änderung).
     async function refreshMeta(item) {
-      try { await rookhub('POST', '/api/extension/videos/claim', { json: Hls.uploadBody(item) }); return true; } catch (e) { return false; }
+      const body = Hls.uploadBody(item);
+      if (item.source === 'chessable') delete body.durationSec;   // aus getCourse, auf Minuten gerundet — die echte steht schon dort
+      try { await rookhub('POST', '/api/extension/videos/claim', { json: body }); return true; } catch (e) { return false; }
     }
 
     async function tryClaim(st, item, streams, body, totalSec) {
@@ -234,7 +236,13 @@
     }
 
     async function resolveStreams(vimeoId) {
-      const conf = Hls.readConfig(await vimeo('https://player.vimeo.com/video/' + encodeURIComponent(vimeoId) + '/config', { kind: 'json' }));
+      let roh;
+      try { roh = await vimeo('https://player.vimeo.com/video/' + encodeURIComponent(vimeoId) + '/config', { kind: 'json' }); }
+      catch (e) {   // Nummer gibt es nicht mehr (1.92.0): verständlicher Hinweis, kein erneuter Versuch mit derselben Nummer
+        if (e && (e.status === 404 || e.status === 410)) { e.code = 'video_gone'; e.message = 'Vimeo: video no longer available (HTTP ' + e.status + ')'; }
+        throw e;
+      }
+      const conf = Hls.readConfig(roh);
       const master = Hls.parseMaster(await vimeo(conf.masterUrl, { kind: 'm3u8' }), conf.masterUrl);
       const v = Hls.pickVariant(master.variants);
       if (!v) throw new Error('no video variant');
@@ -263,7 +271,8 @@
 
       let streams = await resolveStreams(item.vimeoId);
       const trackNames = Object.keys(streams.tracks);
-      const totalSec = item.durationSec || streams.conf.durationSec || streams.tracks.video.duration || 0;
+      // Vimeos Angabe zuerst: Chessables Dauer (getCourse vTotal) ist auf Minuten aufgerundet, RookHub prüft auf Sekunden.
+      const totalSec = streams.conf.durationSec || streams.tracks.video.duration || item.durationSec || 0;
       cur.totalSec = totalSec;
       cur.height = streams.height;
       const body = Hls.uploadBody(item, { durationSec: totalSec || undefined, height: streams.height || undefined, tracks: trackNames });
@@ -490,7 +499,7 @@
             if (alle) s.queue = [];
             if (ergebnis) { s.done.push(ergebnis); trim(s.done); s.failStreak = 0; }
             else if (code !== 'cancelled') {
-              s.errors.push({ title: titelOf(item), vimeoId: item.vimeoId, source: item.source, error: String((fehler && fehler.message) || fehler).slice(0, 300), at: now(), item,
+              s.errors.push({ title: titelOf(item), vimeoId: item.vimeoId, source: item.source, error: String((fehler && fehler.message) || fehler).slice(0, 300), code: code || null, at: now(), item,
                 resume: st.current.uploadId ? { uploadId: st.current.uploadId, tracks: st.current.tracks } : null });
               trim(s.errors);
               if (code === 'auth' || code === 'not_connected') { s.running = false; s.stopReason = code; }
@@ -523,8 +532,15 @@
       return known;
     }
 
-    async function enqueue(items, referer, auto) {
-      const plan = env.Queue.planEnqueue(await load(), (items || []).map((it) => Object.assign({}, it, { referer: referer || (it && it.referer) })), { auto: !!auto });
+    const istWeg = (e) => !!e && e.code === 'video_gone';
+    async function enqueue(items, referer, auto, neuGelesen) {
+      const st0 = await load();
+      // Nummern, die Vimeo nicht mehr kennt, nicht noch einmal versuchen — außer der Kurs wurde gerade neu eingelesen.
+      const weg = new Set(neuGelesen ? [] : st0.errors.filter(istWeg).map((e) => e.source + ':' + e.vimeoId));
+      const alle = items || [];
+      items = alle.filter((it) => !it || !weg.has(keyOf(it)));
+      const gone = alle.length - items.length;
+      const plan = env.Queue.planEnqueue(st0, items.map((it) => Object.assign({}, it, { referer: referer || (it && it.referer) })), { auto: !!auto });
       const fresh = plan.fresh.map((it) => (auto ? Object.assign(it, { auto: true }) : it));
       const known = new Set();
       for (const source of ['chessly', 'chessable']) {
@@ -546,7 +562,7 @@
         if (neu.length && s.stopReason !== 'provider_blocked' && s.stopReason !== 'provider_streak') { s.running = true; s.stopReason = null; }
       });
       if (added && st2.running) run();
-      return { added, known: known.size, already: plan.already, total: fresh.length + plan.already + plan.invalid };
+      return { added, known: known.size, already: plan.already, total: fresh.length + plan.already + plan.invalid, ...(gone ? { gone } : {}) };
     }
 
     // { available, reason }: reason ok | not_connected | too_old | not_configured | auth | error. Probe = POST videos/known mit
@@ -583,7 +599,21 @@
     async function handle(msg) {
       const a = msg && msg.action;
       if (a === 'available') return available(!!msg.force);
-      if (a === 'enqueue') return enqueue(msg.items, msg.referer, !!msg.auto);
+      if (a === 'enqueue') return enqueue(msg.items, msg.referer, !!msg.auto, !!msg.fresh);
+      // Video-Liste je Kurs (1.92.0, RookHub ≥ 1.190.0). Ohne Verbindung, ohne Video-Archiv oder bei älterem RookHub still „keine Liste".
+      if (a === 'courseListGet' || a === 'courseListSave') {
+        try {
+          if (!(await available()).available) return a === 'courseListGet' ? { list: null } : { ok: false };
+          if (a === 'courseListGet') {
+            const r = await rookhub('GET', '/api/extension/videos/course-list?source=' + encodeURIComponent(String(msg.source || ''))
+              + '&courseId=' + encodeURIComponent(String(msg.courseId || '')) + (msg.fill ? '&fill=true' : ''));
+            return { list: r && r.found ? r : null };
+          }
+          const l = msg.list || {};
+          const r = await rookhub('PUT', '/api/extension/videos/course-list', { json: { source: l.source, courseId: l.courseId, courseTitle: l.courseTitle || null, chapters: l.chapters, items: l.items } });
+          return Object.assign({ ok: !!r }, r || {});
+        } catch (e) { return a === 'courseListGet' ? { list: null } : { ok: false }; }
+      }
       if (a === 'course') {   // eigene Videos eines Kurses → Markierung der Kursseite (RookHub ≥ 1.185.0; älter → items null)
         try {
           const r = await rookhub('GET', '/api/extension/videos/course?source=' + encodeURIComponent(String(msg.source || '')) + '&courseId=' + encodeURIComponent(String(msg.courseId || '')));
@@ -622,7 +652,7 @@
         const k = String(msg.key || '');
         let item = null;
         await mutate((s) => {
-          const e = s.errors.find((x) => x.item && keyOf(x.item) === k);
+          const e = s.errors.find((x) => x.item && !istWeg(x) && keyOf(x.item) === k);
           if (!e) return false;
           item = Object.assign({}, e.item, { _resume: e.resume || null });
           s.errors = s.errors.filter((x) => x !== e);
@@ -645,7 +675,7 @@
       }
       if (a === 'retry') {
         let items = [];
-        await mutate((s) => { items = s.errors.filter((e) => e.item).map((e) => Object.assign({}, e.item, { _resume: e.resume || null })); s.errors = []; });
+        await mutate((s) => { items = s.errors.filter((e) => e.item && !istWeg(e)).map((e) => Object.assign({}, e.item, { _resume: e.resume || null })); s.errors = s.errors.filter(istWeg); });
         if (items.length) return enqueue(items);
         return load();
       }
