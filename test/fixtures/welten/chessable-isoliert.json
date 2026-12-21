@@ -222,6 +222,16 @@
   1500
  ],
  [
+  "storage.get",
+  "courseVideos"
+ ],
+ [
+  "storage.set",
+  [
+   "courseVideos"
+  ]
+ ],
+ [
   "--- popup: setTarget book"
  ],
  [

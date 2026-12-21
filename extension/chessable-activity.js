@@ -92,11 +92,12 @@
   const S = {};
   const A = self.RepCheckActivity;
   const T = A.tracker, CX = A.context, CA = A.capture, BN = A.banners, FE = A.fetch, RP = A.report, CI = A.crawl,
-    BR = A.bridge, PR = A.progress;
+    BR = A.bridge, PR = A.progress, VC = A.videoCount;
   const { TICK_MS, dailyZusammenfassung } = T;
   const { ensureCourseNames, lookupCourseKind } = CX;
   const { startDomObserver, ensureProgress, annotateHome } = PR;
   const { cap } = CA;
+  VC.init({ readConfig: readImportConfig, now: T.now });
   T.init({
     S, readConfig: readImportConfig, currentCourseId: CX.currentCourseId, bestCourseName: CX.bestCourseName, lookupCourseKind,
     flushProblemMoves: CA.flushProblemMoves, flushReviewLines: CA.flushReviewLines, flushSessionMoves: CA.flushSessionMoves,

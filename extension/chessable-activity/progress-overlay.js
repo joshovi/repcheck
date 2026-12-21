@@ -1,6 +1,6 @@
 // chessable-activity.js-Teil (Zerlegung Z36): Fortschritt auf chessable.com — wie viel des Kurses schon auf RookHub
 // liegt (GET /api/extension/chessable/progress): ✓/○ an Chessables Linien, „✓ done/total" je Kapitel auf der
-// Kursuebersicht und je Kurskarte auf der Startseite (Kursstruktur je bid in chrome.storage.local `courseStructures`).
+// Kursuebersicht und je Kurskarte auf der Startseite, dort mit Videozahl aus video-count.js (Kursstruktur je bid in chrome.storage.local `courseStructures`).
 //
 // Zustand: progressBid/progressStruct/importedOids gehoeren hierher (Popup-Bruecke liest sie ueber S), dazu die
 // Startseiten-Zaehler und der DOM-Observer. Keine Seiteneffekte beim Laden; Takt und Erst-Aufruf in chessable-activity.js.
@@ -17,6 +17,7 @@
 
   const Crawl = self.RepCheckCrawl || null;
   const CourseId = self.RepCheckCourseId || null;
+  const VC = self.RepCheckActivity.videoCount;   // Videozahl je Kurs (Startseite)
 
   // „Auf RookHub: 80/741" zaehlt live mit: was RookHub gerade angenommen hat, gilt ab sofort als importiert.
   // Vorher kam die oid-Menge nur beim Seitenaufruf bzw. nach 60 s neu, und waehrend des Holens liefen
@@ -164,6 +165,7 @@
   }
   async function saveStructure(bid, chapters) {
     if (!bid || !Crawl || !Array.isArray(chapters) || !chapters.length) return;
+    VC.noteCourse(bid, chapters.map((c) => c.lid));
     const all = Object.assign({}, (await storageGet(STRUCT_KEY)) || {});
     all[bid] = { at: now(), chapters: chapters.map((c) => ({ lid: c.lid, oids: c.oids })) };
     try { chrome.storage.local.set({ [STRUCT_KEY]: Crawl.pruneStructures(all, STRUCT_MAX_COURSES) }); }
@@ -213,13 +215,15 @@
   const homeCounts = new Map();   // bid → { done, total } | null (kein Badge) | 'pending'
   let homeRunning = false;
   async function annotateHome() {
-    if (!Crawl || !isHomePage()) return;
+    if (!Crawl) return;
+    if (!isHomePage()) { VC.reset(); return; }   // nächster Besuch der Startseite holt die Videozahlen neu
     const cards = Array.from(document.querySelectorAll('#mainBooksList .bookHome[data-bid]'));
     if (!cards.length) return;
     cards.forEach(paintHomeCard);
     if (homeRunning) return;
     const cfg = await readConfig();
     if (!cfg || !cfg.url || !cfg.token) return;
+    VC.load().then((neu) => { if (neu) paintHomeCards(); });   // eine Anfrage je Besuch, neben den Linien-Zählern
     const offen = [...new Set(cards.map((c) => c.getAttribute('data-bid')))]
       .filter((b) => /^\d+$/.test(b || '') && !homeCounts.has(b));
     if (!offen.length) return;
@@ -249,10 +253,47 @@
     } catch (e) { /* still */ }
     finally { homeRunning = false; }
   }
+  function paintHomeCards() {
+    document.querySelectorAll('#mainBooksList .bookHome[data-bid]').forEach(paintHomeCard);
+  }
+
+  // „✓ 60/60 · 🎬 1/5": eine Zeile, je Angabe ein eigenes Element mit eigenem Tooltip. Jeder Teil kann allein stehen —
+  // Kurse, von denen nur Videos auf RookHub liegen, zeigen nur die Videozahl. Gesetzt wird nur bei Änderung.
   function paintHomeCard(card) {
-    const v = homeCounts.get(card.getAttribute('data-bid'));
-    if (!v || v === 'pending') return;
-    upsertCount(card.querySelector('.bookDetails') || card, 'rc-home-count', v.done, v.total, true);
+    const bid = card.getAttribute('data-bid');
+    const v = homeCounts.get(bid);
+    const linien = v && v !== 'pending' ? v : null;
+    const video = VC.forCourse(bid);
+    const host = card.querySelector('.bookDetails') || card;
+    let box = host.querySelector(':scope > .rc-home-count');
+    if (!linien && !video) { if (box) box.remove(); return; }
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'rc-home-count';
+      box.style.cssText = 'display:block;margin-top:4px;font-weight:700;font-size:12px;';
+      host.appendChild(box);
+    }
+    const farbe = (done, total) => (total > 0 && done >= total ? '#4caf50' : (done > 0 ? '#e0a020' : '#9aa4b2'));
+    homePart(box, 'rc-home-lines', linien && {
+      text: '✓ ' + linien.done + '/' + linien.total, title: t('progress.countTitle', linien), color: farbe(linien.done, linien.total),
+    }, true);
+    homePart(box, 'rc-home-videos', video && {
+      text: (linien ? ' · ' : '') + '🎬 ' + video.saved + (video.total == null ? '' : '/' + video.total),
+      title: video.total == null ? t('progress.videoTitleOpen', { saved: video.saved }) : t('progress.videoTitle', video),
+      color: video.total == null ? '#4caf50' : farbe(video.saved, video.total),
+    });
+  }
+  function homePart(box, cls, teil, vorn) {
+    let el = box.querySelector(':scope > .' + cls);
+    if (!teil) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('span');
+      el.className = cls;
+      if (vorn) box.insertBefore(el, box.firstChild); else box.appendChild(el);
+    }
+    if (el.textContent !== teil.text) el.textContent = teil.text;
+    if (el.title !== teil.title) el.title = teil.title;
+    el.style.cssText = 'white-space:nowrap;color:' + teil.color;
   }
 
   // ─── Export ──────────────────────────────────────────────────────────
@@ -267,6 +308,6 @@
     },
     markImported, fetchImportedOids, ensureProgress, annotateDom, startDomObserver, isCourseOverview, isHomePage,
     storageGet, loadStructure, saveStructure, upsertCount, pathOf, annotateCourseOverview, annotateHome,
-    paintHomeCard,
+    paintHomeCard, paintHomeCards,
   };
 })();

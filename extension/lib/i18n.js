@@ -458,6 +458,8 @@ const RC_MESSAGES = {
     'progress.onRookhub': 'On RookHub',
     'progress.notOnRookhub': 'Not on RookHub yet',
     'progress.countTitle': 'On RookHub: {done} of {total}',
+    'progress.videoTitle': '{saved} of {total} videos saved to RookHub',
+    'progress.videoTitleOpen': 'Videos saved to RookHub: {saved}',
 
     // — Fehlertexte —
     'err.noBackground': 'no response from the background worker',
@@ -992,6 +994,8 @@ const RC_MESSAGES = {
     'progress.onRookhub': 'Auf RookHub',
     'progress.notOnRookhub': 'Noch nicht auf RookHub',
     'progress.countTitle': 'Auf RookHub: {done} von {total}',
+    'progress.videoTitle': '{saved} von {total} Videos in RookHub gesichert',
+    'progress.videoTitleOpen': 'In RookHub gesicherte Videos: {saved}',
 
     'err.noBackground': 'keine Antwort vom Background-Worker',
     'err.backgroundUnreachable': 'RepCheck erreicht seinen Hintergrundteil nicht (vermutlich gerade aktualisiert oder neu gestartet). Popup schließen, Seite neu laden (F5) und noch einmal versuchen. Bleibt es so: RepCheck in der Add-on-Verwaltung aus- und wieder einschalten oder den Browser neu starten.',
@@ -1551,6 +1555,8 @@ const RC_MESSAGES = {
     'progress.onRookhub': 'Na RookHubu',
     'progress.notOnRookhub': 'Još nije na RookHubu',
     'progress.countTitle': 'Na RookHubu: {done} od {total}',
+    'progress.videoTitle': 'Videozapisi spremljeni na RookHub: {saved} od {total}',
+    'progress.videoTitleOpen': 'Videozapisi spremljeni na RookHub: {saved}',
 
     // — Videos sichern (v1.87.0, braucht RookHub ≥ 1.178.0) —
     'video.heading': '🎬 Spremi videozapise',

@@ -19,6 +19,7 @@
   let autoImport, now;
 
   const Crawl = self.RepCheckCrawl || null;
+  const VC = self.RepCheckActivity.videoCount;   // merkt je Kapitel, ob es ein Video hat
 
   // Per-bid-Mitschnitt-Puffer (Session, in-memory). getGame trägt nur die oid → oid→lid via getList.
   const cap = { bid: null, courseText: null, lists: {}, oidToLid: {}, games: {}, bytes: 0 };
@@ -293,6 +294,7 @@
         if (bid && bid !== cap.bid) resetCap(bid);
         if (!cap.bid) cap.bid = bid || null;
         cap.courseText = body; cap.bytes += body.length;
+        VC.noteCourse(bid, Crawl.parseChapterLids(body));
       } else if (info.kind === 'list') {
         if (info.bid && info.bid !== cap.bid) resetCap(info.bid);
         if (!cap.bid && info.bid) cap.bid = info.bid;
@@ -301,6 +303,7 @@
           for (const oid of Crawl.parseLineOids(body)) cap.oidToLid[oid] = info.lid;
         }
         harvestFromList(info.bid || cap.bid || currentCourseId(), body);
+        VC.noteList(info.bid || cap.bid || currentCourseId(), info.lid, body);
       } else if (info.kind === 'game') {
         if (info.oid != null && !cap.games[info.oid]) { cap.games[info.oid] = body; cap.bytes += body.length; }
         // Beim TRAINING lädt die SPA je Variante genau ein getGame → die zuletzt geladene oid ist

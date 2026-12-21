@@ -106,7 +106,7 @@
       text = e.chessableBody; status = e.chessableStatus;
     }
     const bad = Crawl.checkChessableResponse(kind, text, status);
-    if (!bad) return text;
+    if (!bad) { noteForVideoCount(kind, path, text); return text; }
     if (bad.code === Crawl.BOOK_NOT_OWNED) {
       // Kein Alarm: Chessable sagt nur, dass der Kurs nicht im eingeloggten Konto liegt (v1.65.1).
       const err = new Error(t('import.notOwned.title'));
@@ -116,6 +116,16 @@
     const err = new Error(t('import.unexpected.title'));
     err.unexpected = Object.assign({ endpoint: path.split('?')[0] }, where || {}, bad);
     throw err;
+  }
+
+  // Kurs holen und „Videos sichern" lesen Kursstruktur und Kapitellisten über chessableGetChecked — nebenbei mitzählen, welche
+  // Kapitel ein Video haben (Gesamtzahl „🎬 1/5" an der Startseiten-Kachel, video-count.js). Kein eigener Abruf.
+  function noteForVideoCount(kind, path, text) {
+    const VC = self.RepCheckActivity && self.RepCheckActivity.videoCount;
+    const q = /^get(?:Course|List)\?bid=(\d+)(?:&lid=(\d+))?/.exec(path);
+    if (!VC || !q || !Crawl) return;
+    if (kind === 'course') VC.noteCourse(q[1], Crawl.parseChapterLids(text));
+    else if (kind === 'list') VC.noteList(q[1], q[2], text);
   }
 
   // ---- Kursstruktur-Zwischenspeicher (v1.72.0) ----

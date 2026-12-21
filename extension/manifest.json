@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RepCheck — Opening Repertoire Checker",
-  "version": "1.89.0",
+  "version": "1.90.0",
   "description": "Repertoire-Check für chess.com & lichess (PGN/RookHub); Chessable-Tools; Kurse von Chessable, chess.com, chessiverse, Chessly holen.",
   "homepage_url": "https://github.com/kahalm/repcheck",
   "icons": {
@@ -47,6 +47,8 @@
         "lib/chessable-feedback.js",
         "lib/i18n.js",
         "lib/rookhub-client.js",
+        "lib/video-sources.js",
+        "chessable-activity/video-count.js",
         "chessable-activity/activity-tracker.js",
         "chessable-activity/course-context.js",
         "chessable-activity/capture-harvest.js",

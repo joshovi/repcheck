@@ -36,6 +36,10 @@ Fehlerliste „Vimeo HTTP 403", ist das die Ursache — dann Chrome benutzen.
   ohne Nachweis; RookHub aktualisiert damit das eigene Video (so lassen sich falsche Abschnitte reparieren).
 - Chessable-Kursübersicht (seit v1.88.4): Kapitel, deren Video schon in RookHub liegt, tragen „🎬 ✓“ neben Chessables
   Fortschritt (`GET videos/course`, eine Anfrage je Kurs und Minute; auch mit Gastprofil).
+- Chessable-Startseite (seit v1.90.0): die Kurskacheln zeigen hinter dem Linien-Stand die gesicherten Videos, z. B.
+  „✓ 60/60 · 🎬 1/5“ (`GET videos/courses`, eine Anfrage je Besuch für alle Kurse, RookHub ≥ 1.188.0; auch mit Gastprofil).
+  Die Gesamtzahl steht nur in den Kapitellisten; RepCheck merkt sie sich, sobald jedes Kapitel des Kurses einmal gelesen wurde
+  („Kurs holen“, „Ganzer Kurs“ oder beim Blättern) und fragt Chessable dafür nie eigens. Bis dahin steht nur „🎬 1“.
 - Chessable-Abschnitte (Varianten des Kapitels, `videoStart`/`videoEnd`): sind alle Startzeiten gleich (Chessable liefert dann
   0), gibt es keine echten Zeitmarken — die Abschnitte gehen ohne `startSec` hinaus.
 
