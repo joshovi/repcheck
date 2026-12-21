@@ -24,7 +24,8 @@
   const POLL_MS = 3000;
   const POLL_MAX_MS = 30 * 60 * 1000;
   const VIMEO_DOMAINS = ['vimeo.com', 'vimeocdn.com', 'akamaized.net'];
-  const DEFAULT_URL = 'https://rookhub.oberschmid.homes';   // Standard-Instanz wie lib/rookhub-client.js (test/rookhub-client.test.js)
+  const DEFAULT_URL = 'https://rookhub.org';   // Standard-Instanz wie lib/rookhub-client.js (test/rookhub-client.test.js)
+  const PROD_URLS = [DEFAULT_URL, 'https://rookhub.oberschmid.homes'];   // beide Adressen derselben Instanz (v1.91.0)
   // Fähigkeits-Abfrage (v1.87.0): hat die verbundene RookHub-Instanz die Video-Endpunkte (ab 1.178.0) und einen Speicherort?
   // Ergebnis je Instanz+Token gemerkt, damit nicht jeder Seitenaufruf fragt.
   const AVAIL_KEY = 'rcVideoAvailable';
@@ -682,7 +683,9 @@
       Hls: root.RepCheckVimeoHls, Pacing: root.RepCheckVideoPacing, Queue: root.RepCheckVideoQueue,
       version: (() => { try { return chrome.runtime.getManifest().version; } catch (e) { return null; } })(),
       browser: (() => { const ua = String((root.navigator && root.navigator.userAgent) || ''); return /Firefox\//.test(ua) ? 'firefox' : /Edg\//.test(ua) ? 'edge' : /Chrome\//.test(ua) ? 'chrome' : 'other'; })(),
-      fetch: (u, i) => fetch(u, i),
+      // Fällt eine der beiden Adressen der Standard-Instanz aus, nimmt background.js die andere (rookhubFetch); alles andere
+      // (auch die Video-Hosts) geht dort unverändert durch.
+      fetch: (u, i) => (typeof root.RepCheckRookhubFetch === 'function' ? root.RepCheckRookhubFetch(u, i) : fetch(u, i)),
       storeGet: get,
       storeSet: (obj) => new Promise((resolve) => { try { chrome.storage.local.set(obj, resolve); } catch (e) { resolve(); } }),
       // Echter Token, sonst das Gastprofil (v1.87.1) — wie readImportConfig in lib/rookhub-client.js: nur wenn der Gast zur
@@ -693,7 +696,8 @@
         const guest = await get('rookhubGuest');
         const ziel = (cfg && cfg.url) || DEFAULT_URL;
         const origin = (u) => { try { return new URL(String(u)).origin; } catch (e) { return null; } };
-        if (guest && guest.token && guest.url && origin(guest.url) && origin(guest.url) === origin(ziel)) return { url: guest.url, token: guest.token, guest: true };
+        if (guest && guest.token && guest.url && origin(guest.url)
+          && (origin(guest.url) === origin(ziel) || (PROD_URLS.includes(origin(guest.url)) && PROD_URLS.includes(origin(ziel))))) return { url: guest.url, token: guest.token, guest: true };
         return null;
       },
       dnrSet: async (referer) => {

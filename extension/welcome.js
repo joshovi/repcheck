@@ -18,7 +18,7 @@ const LANG_NAMES = { en: 'English', de: 'Deutsch', hr: 'Hrvatski' };
 const LANG_SELECT = document.getElementById('lang-select');
 
 // ─── Optional: mit RookHub verbinden (seit v1.81.0 kein Pflichtschritt, zugeklappt am Ende) ───
-const ROOKHUB_DEFAULT_URL = 'https://rookhub.oberschmid.homes';
+const ROOKHUB_DEFAULT_URL = 'https://rookhub.org';
 const PAIR_LIVE = ['waiting', 'waitingLogin', 'creating'];
 const CONN_URL = document.getElementById('conn-url');
 const CONN_PAIR = document.getElementById('conn-pair');

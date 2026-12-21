@@ -83,15 +83,15 @@ test('Abschiedsseite: Origin der RookHub-Adresse, v/b/l/i, keine Token-Daten, h�
   const ohne = worker({}, { ua: 'Mozilla/5.0 Chrome/141 Edg/141', langs: ['de-AT', 'en'] });
   await ohne.warte();
   const v = new URL(ohne.urls.pop());
-  assert.strictEqual(v.origin, 'https://rookhub.oberschmid.homes');
+  assert.strictEqual(v.origin, 'https://rookhub.org');
   assert.strictEqual(v.searchParams.get('l'), 'de');
   assert.strictEqual(v.searchParams.get('b'), 'edge');
   assert.strictEqual(new URL(worker({}, { langs: ['fr-FR'] }).ctx.byeUrl(null, '1', 'other', 'en', 'x')).searchParams.get('l'), 'en');
   // Überlange Adresse → Standard-Instanz statt einer abgeschnittenen URL.
   const lang = w.ctx.byeUrl('https://' + 'a'.repeat(1100) + '.example', '1.86.0', 'chrome', 'en', 'id');
-  assert.ok(lang.startsWith('https://rookhub.oberschmid.homes/repcheck/bye?'));
+  assert.ok(lang.startsWith('https://rookhub.org/repcheck/bye?'));
   // Klartext-HTTP zählt nur für localhost.
-  assert.ok(w.ctx.byeUrl('http://evil.example', '1', 'chrome', 'en', 'id').startsWith('https://rookhub.oberschmid.homes/'));
+  assert.ok(w.ctx.byeUrl('http://evil.example', '1', 'chrome', 'en', 'id').startsWith('https://rookhub.org/'));
 });
 
 test('Abschiedsseite folgt rookhubConfig und rcLang', async () => {
@@ -140,7 +140,7 @@ function fakeChrome(storage, antwort) {
 test('Gast-Anlage schickt die Kennung mit (kein Token im Rumpf)', async () => {
   const storage = { rcInstallId: '11111111-2222-4333-8444-555555555555' };
   const { chrome, gesendet } = fakeChrome(storage, () => ({ ok: true, status: 200, body: { token: 'rkh_g', tokenId: 1 } }));
-  await Rookhub.createGuest(chrome, 'https://rookhub.oberschmid.homes', (k) => k);
+  await Rookhub.createGuest(chrome, 'https://rookhub.org', (k) => k);
   const body = JSON.parse(gesendet[0].body);
   assert.strictEqual(body.installId, storage.rcInstallId);
   assert.ok(body.client);

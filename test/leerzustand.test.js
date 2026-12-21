@@ -212,7 +212,7 @@ test('Popup-Leerzustand ohne Token und Gast: Wege + â€žGastprofil anlegen" NUR Ã
   assert.ok(knopf, 'Gastprofil-Knopf fehlt');
   await knopf.listeners.click();
   await p.tick();
-  assert.deepStrictEqual(p.ruf.fragen, [['rookhub.oberschmid.homes', 'profile']]);
+  assert.deepStrictEqual(p.ruf.fragen, [['rookhub.org', 'profile']]);
   assert.strictEqual(p.storage.rcGuestConsent, 'granted');
   assert.strictEqual(p.storage.rookhubGuest.token, 'rkh_g');
   assert.strictEqual(p.ruf.status, 1, 'Status neu geladen');

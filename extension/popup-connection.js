@@ -9,7 +9,7 @@
 // Aktion frisch lesen; ein hier gesetzter Token wirkt also ohne Reload des Tabs.
 // Der Token bleibt dabei im Extension-Origin: er läuft nie durch das DOM einer Website
 // (s. CLAUDE.md „Sicherheit").
-const ROOKHUB_DEFAULT_URL = 'https://rookhub.oberschmid.homes';
+const ROOKHUB_DEFAULT_URL = 'https://rookhub.org';
 const CONN_URL = document.getElementById('conn-url');
 const CONN_TOKEN = document.getElementById('conn-token');
 const CONN_STATE_EL = document.getElementById('conn-state');

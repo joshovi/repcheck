@@ -20,6 +20,90 @@ const FETCH_TIMEOUT_MS = 5 * 60 * 1000;
 // Takt des Wachhaltens während einer laufenden Anfrage (v1.84.0), unter Firefox' 30-s-Leerlaufgrenze.
 const KEEPALIVE_MS = 20 * 1000;
 
+// ─── Zwei Adressen, eine Standard-Instanz (v1.91.0) ─────────────────────────
+//
+// Hauptadresse ist rookhub.org, die alte Adresse führt auf dieselbe Instanz (gleiche Datenbank, gleiche Tokens). Eine
+// gespeicherte alte Adresse bleibt, wie sie ist. Ist eine der beiden nicht ERREICHBAR (Netzfehler, DNS, Zertifikat), geht
+// dieselbe Anfrage an die andere — nur zwischen diesen zwei festen Adressen, nie bei einer selbst eingetragenen Instanz und
+// nie wegen einer HTTP-Antwort (auch 401/5xx ist eine Antwort). Token gehen damit an kein neues Ziel.
+const ROOKHUB_PROD = ['https://rookhub.org', 'https://rookhub.oberschmid.homes'];
+const PROD_PROBE_MS = 8000;            // Höchstdauer der Erreichbarkeitsprobe
+const PROD_SLOW_MS = 10000;            // so lange still → prüfen, ob die Adresse überhaupt antwortet
+const PROD_DOWN_MS = 10 * 60 * 1000;   // so lange direkt die andere nehmen
+const prodDown = {};                   // Origin → bis wann übersprungen
+const prodSeen = {};                   // Origin hat in diesem Worker-Leben schon geantwortet
+
+function otherProdOrigin(origin) {
+  const i = ROOKHUB_PROD.indexOf(origin);
+  return i < 0 ? null : ROOKHUB_PROD[1 - i];
+}
+function urlOrigin(url) { try { return new URL(url).origin; } catch (e) { return null; } }
+
+// Antwortet die Adresse? Ohne Token, ohne Cookies.
+async function probeProd(origin) {
+  let uhr = null;
+  try {
+    const init = { method: 'GET', credentials: 'omit', cache: 'no-store' };
+    if (typeof AbortController === 'function' && typeof setTimeout === 'function') {
+      const ac = new AbortController();
+      init.signal = ac.signal;
+      uhr = setTimeout(() => ac.abort(), PROD_PROBE_MS);
+    }
+    const r = await fetch(origin + '/api/menu', init);
+    return !!(r && r.ok);
+  } catch (e) { return false; } finally { if (uhr != null) clearTimeout(uhr); }
+}
+
+// Eine Anfrage; meldet sich eine Adresse, die in diesem Worker-Leben noch nie geantwortet hat, nach PROD_SLOW_MS nicht, wird
+// geprüft, ob sie tot ist und die andere lebt — dann abbrechen (sonst hinge der Aufruf bis zur Verbindungsgrenze des Browsers).
+async function fetchProd(url, init, origin, other) {
+  if (prodSeen[origin] || typeof AbortController !== 'function' || typeof setTimeout !== 'function') {
+    const r = await fetch(url, init);
+    prodSeen[origin] = true;
+    return r;
+  }
+  const ac = new AbortController();
+  const outer = init && init.signal;
+  const weiter = () => ac.abort();
+  if (outer) { if (outer.aborted) ac.abort(); else outer.addEventListener('abort', weiter); }
+  let tot = false, fertig = false;
+  const uhr = setTimeout(async () => {
+    const [eigene, andere] = await Promise.all([probeProd(origin), probeProd(other)]);
+    if (!fertig && !eigene && andere) { tot = true; ac.abort(); }
+  }, PROD_SLOW_MS);
+  try {
+    const r = await fetch(url, Object.assign({}, init, { signal: ac.signal }));
+    prodSeen[origin] = true;
+    return r;
+  } catch (e) {
+    if (tot) throw new TypeError('Failed to fetch');
+    throw e;
+  } finally { fertig = true; clearTimeout(uhr); }
+}
+
+async function rookhubFetch(url, init) {
+  const origin = urlOrigin(url);
+  const other = otherProdOrigin(origin);
+  if (!other) return fetch(url, init);
+  const altUrl = other + String(url).slice(origin.length);
+  if (prodDown[origin] > Date.now()) {
+    try { return await fetch(altUrl, init); }
+    catch (e) { if (e && e.name === 'AbortError') throw e; delete prodDown[origin]; }
+  }
+  try { return await fetchProd(url, init, origin, other); }
+  catch (e) {
+    if (e && e.name === 'AbortError') throw e;   // Zeitgrenze des Aufrufers — kein Ausfall der Adresse
+    // Schreibende Anfragen könnten angekommen sein, bevor die Leitung abriss: nur wiederholen, wenn die Adresse wirklich tot
+    // ist. Und immer nur, wenn die andere lebt — sonst ist schlicht das Netz weg.
+    const lesend = !init || !init.method || init.method === 'GET' || init.method === 'HEAD';
+    if (!lesend && await probeProd(origin)) throw e;
+    if (!(await probeProd(other))) throw e;
+    prodDown[origin] = Date.now() + PROD_DOWN_MS;
+    return fetch(altUrl, init);
+  }
+}
+if (typeof self !== 'undefined') self.RepCheckRookhubFetch = rookhubFetch;   // video-archiv.js
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.type !== 'rookhub-fetch') return false;
 
@@ -53,10 +137,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // konfigurierte URL an dieses eine, fest bekannte Origin erlaubt (nicht offener Proxy).
   // Das Gastprofil (v1.80.0, `rookhubGuest`) braucht kein weiteres Ziel: es wird immer an der konfigurierten
   // Adresse bzw. der Standard-Adresse angelegt und nur für genau diese Instanz benutzt (readImportConfig).
-  const DEFAULT_ROOKHUB_ORIGIN = 'https://rookhub.oberschmid.homes';
+  // Seit v1.91.0 sind das die ZWEI Adressen der Standard-Instanz (ROOKHUB_PROD).
   chrome.storage.local.get('rookhubConfig', (res) => {
     const cfgUrl = res && res.rookhubConfig && res.rookhubConfig.url;
-    const allowedOrigins = [DEFAULT_ROOKHUB_ORIGIN];
+    const allowedOrigins = ROOKHUB_PROD.slice();
     if (cfgUrl) { try { allowedOrigins.push(new URL(cfgUrl).origin); } catch (e) { /* ignore */ } }
     let targetOrigin;
     try {
@@ -98,7 +182,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (wach != null) { clearInterval(wach); wach = null; }
     };
 
-    fetch(url, init)
+    rookhubFetch(url, init)
       .then(async (resp) => {
         const text = await resp.text();
         let parsed = text;
@@ -181,6 +265,10 @@ function normalizeRookhubUrl(raw) {
 function sameOrigin(a, b) {
   try { return new URL(a).origin === new URL(b).origin; } catch (e) { return false; }
 }
+// Dieselbe Instanz: gleicher Origin oder beide Adressen der Standard-Instanz.
+function sameInstance(a, b) {
+  return sameOrigin(a, b) || (ROOKHUB_PROD.includes(urlOrigin(a)) && ROOKHUB_PROD.includes(urlOrigin(b)));
+}
 
 // Ein JWT, das während des Anlegens abläuft, hilft nicht — 30 s Sicherheitsabstand.
 function isUsableJwt(tok) {
@@ -208,9 +296,9 @@ function setBadge(text, color) {
 const GUEST_KEY = 'rookhubGuest';
 async function mergeGuestAfterPair(baseUrl, token) {
   const g = await storeGet(GUEST_KEY);
-  if (!g || !g.token || !sameOrigin(g.url, baseUrl)) return null;
+  if (!g || !g.token || !sameInstance(g.url, baseUrl)) return null;
   try {
-    const resp = await fetch(String(baseUrl).replace(/\/$/, '') + '/api/extension/guest/merge', {
+    const resp = await rookhubFetch(String(baseUrl).replace(/\/$/, '') + '/api/extension/guest/merge', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'application/json' },
       credentials: 'omit',
@@ -267,7 +355,7 @@ async function createApiToken(baseUrl, jwt) {
   const label = /Firefox/i.test(navigator.userAgent) ? 'Firefox'
     : /Edg\//i.test(navigator.userAgent) ? 'Edge'
     : /Chrome/i.test(navigator.userAgent) ? 'Chrome' : 'Browser';
-  const resp = await fetch(baseUrl + '/api/profile/tokens', {
+  const resp = await rookhubFetch(baseUrl + '/api/profile/tokens', {
     method: 'POST',
     headers: {
       'Authorization': 'Bearer ' + jwt,
@@ -302,7 +390,7 @@ async function revokeOldToken(baseUrl, jwt, old) {
   try {
     let id = Number.isInteger(old.tokenId) ? old.tokenId : null;
     if (id == null) {
-      const resp = await fetch(baseUrl + '/api/profile/tokens', { method: 'GET', headers, credentials: 'omit' });
+      const resp = await rookhubFetch(baseUrl + '/api/profile/tokens', { method: 'GET', headers, credentials: 'omit' });
       if (!resp.ok) return false;
       const liste = JSON.parse((await resp.text()) || '[]');
       const prefix = String(old.token).slice(0, 12);
@@ -311,7 +399,7 @@ async function revokeOldToken(baseUrl, jwt, old) {
       if (treffer.length !== 1 || !Number.isInteger(treffer[0].id)) return false;
       id = treffer[0].id;
     }
-    const resp = await fetch(baseUrl + '/api/profile/tokens/' + id, { method: 'DELETE', headers, credentials: 'omit' });
+    const resp = await rookhubFetch(baseUrl + '/api/profile/tokens/' + id, { method: 'DELETE', headers, credentials: 'omit' });
     return resp.ok || resp.status === 404;   // 404: schon weg (im Profil gelöscht)
   } catch (e) { return false; }
 }
@@ -354,7 +442,7 @@ async function pairAttemptOnce() {
   try {
     const neu = await createApiToken(st.url, jwt);
     const cfg = (await storeGet('rookhubConfig')) || {};
-    const alt = (cfg.token && cfg.token !== neu.token && sameOrigin(cfg.url, st.url)) ? cfg : null;
+    const alt = (cfg.token && cfg.token !== neu.token && sameInstance(cfg.url, st.url)) ? cfg : null;
     // Erst den neuen Token speichern, dann den alten widerrufen: stirbt der Worker dazwischen, bleibt
     // höchstens ein verwaister Token übrig — nie ein widerrufener in der Config.
     await storeSet({ rookhubConfig: { url: st.url, token: neu.token, tokenId: neu.id } });
@@ -376,15 +464,29 @@ async function pairAttemptOnce() {
   }
 }
 
+// Standard-Instanz mit zwei Adressen (v1.91.0): die Anmeldung hängt im Browser an EINER davon. Steht dort schon ein Tab offen,
+// wird über diese Adresse verbunden (kein zweites Anmelden); ist die gewünschte Adresse tot, über die lebende. Das JWT wird
+// weiter nur aus einem Tab genau der Adresse gelesen, über die verbunden wird.
+async function pickPairUrl(url) {
+  const origin = urlOrigin(url);
+  const other = otherProdOrigin(origin);
+  if (!other) return url;
+  const offen = async (o) => { try { const t = await chrome.tabs.query({ url: o + '/*' }); return !!(t && t.length); } catch (e) { return false; } };
+  if (await offen(origin)) return url;
+  if (await offen(other)) return other;
+  return !(await probeProd(origin)) && (await probeProd(other)) ? other : url;
+}
+
 async function pairStart(rawUrl) {
-  const url = normalizeRookhubUrl(rawUrl);
-  if (!url) return { state: 'error', error: 'invalid url' };
+  const wunsch = normalizeRookhubUrl(rawUrl);
+  if (!wunsch) return { state: 'error', error: 'invalid url' };
+  const url = await pickPairUrl(wunsch);
 
   // Ziel-Origin MUSS vor dem ersten Fetch in der Config stehen — daran hängt die
   // Egress-Allowlist oben. Ein Token derselben Instanz bleibt bis zum Erfolg erhalten (samt
   // Id: nach dem Erfolg widerruft pairAttemptOnce genau ihn).
   const cfg = (await storeGet('rookhubConfig')) || {};
-  const keep = (cfg.url && cfg.token && sameOrigin(cfg.url, url)) ? cfg : null;
+  const keep = (cfg.url && cfg.token && sameInstance(cfg.url, url)) ? cfg : null;
   await storeSet({ rookhubConfig: keep ? { url, token: keep.token, tokenId: keep.tokenId } : { url } });
 
   // Offenen RookHub-Tab wiederverwenden — wer schon angemeldet dort steht, merkt vom
@@ -547,7 +649,7 @@ function byeUrl(cfgUrl, version, browser, lang, installId) {
   if (url.length > UNINSTALL_URL_MAX) url = q(DEFAULT_BYE_ORIGIN);
   return url.length > UNINSTALL_URL_MAX ? '' : url;
 }
-const DEFAULT_BYE_ORIGIN = 'https://rookhub.oberschmid.homes';
+const DEFAULT_BYE_ORIGIN = 'https://rookhub.org';
 
 async function updateUninstallUrl() {
   try {
@@ -570,7 +672,7 @@ async function reportInstallAfterPair(baseUrl, token, tokenId) {
     const key = new URL(baseUrl).origin + '|id' + tokenId + '|' + version;
     if (tokenId == null || (await storeGet(INSTALL_REPORTED_KEY)) === key) return null;
     const installId = await ensureInstallId();
-    const resp = await fetch(String(baseUrl).replace(/\/$/, '') + '/api/extension/install', {
+    const resp = await rookhubFetch(String(baseUrl).replace(/\/$/, '') + '/api/extension/install', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'application/json' },
       credentials: 'omit',

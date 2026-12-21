@@ -183,9 +183,9 @@
   //
   // TOKEN-LOS (kein RookHub-Token hinterlegt): die Linien gehen an den ANONYMEN Endpoint
   // (/review-lines/anon), identifiziert über die Chessable-uid (aus dem Chessable-JWT decodiert).
-  // Ziel ist die konfigurierte RookHub-URL, sonst der Default (rookhub.oberschmid.homes). Der ERSTE
+  // Ziel ist die konfigurierte RookHub-URL, sonst der Default (rookhub.org). Der ERSTE
   // token-lose Versand ist EINMALIG zustimmungspflichtig (Consent-Banner); bis dahin wird nur gepuffert.
-  const DEFAULT_ROOKHUB_URL = 'https://rookhub.oberschmid.homes';
+  const DEFAULT_ROOKHUB_URL = 'https://rookhub.org';
   const reviewPending = new Map();   // `${bid}|${oid}` → { bid, oid, json }
   const reviewSent = new Set();      // gleicher Key → in DIESER Session bereits erfolgreich gesendet
   let reviewFlushTimer = null;

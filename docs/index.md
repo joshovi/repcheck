@@ -28,7 +28,7 @@ Auf `chessable.com` kann RepCheck den eigenen API-Token (JWT) aus dem `localStor
 ## Was die Erweiterung NICHT macht
 
 - Keine Telemetrie. Keine Tracker. Keine Werbung.
-- Keine Verbindung zu anderen Servern als chess.com / lichess.org / chessable.com (wo sie läuft) und RookHub — der Instanz, mit der du dich verbindest (voreingestellt ist `rookhub.oberschmid.homes`, die der Autor betreibt). Ohne Verbindung gehen nur trainierte Chessable-Linien an RookHub, und nur nach deiner Zustimmung.
+- Keine Verbindung zu anderen Servern als chess.com / lichess.org / chessable.com (wo sie läuft) und RookHub — der Instanz, mit der du dich verbindest (voreingestellt ist `rookhub.org`, die der Autor betreibt). Ohne Verbindung gehen nur trainierte Chessable-Linien an RookHub, und nur nach deiner Zustimmung.
 - Der Chessable-Token geht **nur an chessable.com selbst**, nie an RookHub.
 - Kein Account, kein Login bei einem fremden Dienst.
 

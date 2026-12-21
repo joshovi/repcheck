@@ -13,7 +13,10 @@
 
   // Voreingestellte Instanz (token-lose getReview-Linien, Vorbelegung beim Verbinden). Steht zusätzlich in
   // background.js (Egress-Allowlist), popup.js, welcome.js und chessable-activity.js — der Test hält alle gleich.
-  const DEFAULT_URL = 'https://rookhub.oberschmid.homes';
+  const DEFAULT_URL = 'https://rookhub.org';
+  // Bis v1.90.0 die Standard-Adresse. Beide führen auf DIESELBE Instanz (gleiche Datenbank, gleiche Tokens), eine gespeicherte
+  // alte Adresse bleibt deshalb gültig und wird nicht umgeschrieben. Gleiche Liste in background.js und video-archiv.js.
+  const LEGACY_URL = 'https://rookhub.oberschmid.homes';
 
   function baseUrl(url) { return String(url || '').replace(/\/$/, ''); }
 
@@ -31,6 +34,9 @@
 
   function originOf(url) { try { return new URL(String(url || '')).origin; } catch (e) { return null; } }
   function sameOrigin(a, b) { const o = originOf(a); return !!o && o === originOf(b); }
+  function isProdOrigin(o) { return o === DEFAULT_URL || o === LEGACY_URL; }
+  // Dieselbe RookHub-Instanz: gleicher Origin oder beide Adressen der Standard-Instanz (feste Liste, nie ein Muster).
+  function sameInstance(a, b) { return sameOrigin(a, b) || (isProdOrigin(originOf(a)) && isProdOrigin(originOf(b))); }
   function hostOf(url) { try { return new URL(String(url || '')).host; } catch (e) { return String(url || ''); } }
 
   // Die Config liegt extension-weit in chrome.storage.local (`rookhubConfig`, geschrieben von Popup und Worker).
@@ -162,7 +168,7 @@
 
   function guestTargetUrl(cfg) { return baseUrl((cfg && cfg.url) || DEFAULT_URL); }
   function guestFor(cfg, guest) {
-    return guest && guest.token && guest.url && sameOrigin(guest.url, guestTargetUrl(cfg)) ? guest : null;
+    return guest && guest.token && guest.url && sameInstance(guest.url, guestTargetUrl(cfg)) ? guest : null;
   }
   async function readGuest(chromeApi) {
     const r = await storageGet(chromeApi, [GUEST_KEY]);
@@ -328,7 +334,7 @@
   async function mergeGuest(chromeApi, cfg, t) {
     if (!isConnected(cfg)) return null;
     const g = await readGuest(chromeApi);
-    if (!g || !g.token || !sameOrigin(g.url, cfg.url)) return null;
+    if (!g || !g.token || !sameInstance(g.url, cfg.url)) return null;
     let resp;
     try { resp = await sendVia(chromeApi, buildMessage(cfg, '/api/extension/guest/merge', { body: { guestToken: g.token } }), t); }
     catch (e) { return { error: String((e && e.message) || e) }; }
@@ -713,8 +719,8 @@
   }
 
   const api = {
-    DEFAULT_URL, GUEST_KEY, GUEST_CONSENT_KEY, baseUrl, contextInvalidated, isConnected, readConfig, buildMessage,
-    responseError, create, sameOrigin, hostOf, guestTargetUrl, guestFor, readGuest, clearGuest, readImportConfig,
+    DEFAULT_URL, LEGACY_URL, GUEST_KEY, GUEST_CONSENT_KEY, baseUrl, contextInvalidated, isConnected, readConfig, buildMessage,
+    responseError, create, sameOrigin, sameInstance, hostOf, guestTargetUrl, guestFor, readGuest, clearGuest, readImportConfig,
     clientLabel, createGuest, ensureImportConfig, mergeGuest, pgnFormat, pgnFileName, fetchCoursePgn, saveTextFile,
     isNoReceiver, sendWithWake, WAKE_RETRY_MS, isTransient, sendRetrying, TRANSIENT_RETRY_MS,
     COURSE_PART_BYTES, COURSE_MAX_PARTS, utf8Length, splitCoursePgn, sha256Hex, courseImport, PART_RETRY_MS,

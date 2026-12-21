@@ -47,7 +47,7 @@ test('Zustimmung abgelehnt: nichts gesendet, nichts gemerkt, Fehler consentDenie
   await assert.rejects(
     Rookhub.ensureImportConfig(chrome, { t, ask: async (host) => { gefragt = host; return false; } }),
     (e) => e.consentDenied === true && /guest\.err\.denied/.test(e.message));
-  assert.strictEqual(gefragt, 'rookhub.oberschmid.homes', 'Host der Standard-Instanz wird genannt');
+  assert.strictEqual(gefragt, 'rookhub.org', 'Host der Standard-Instanz wird genannt');
   assert.strictEqual(gesendet.length, 0);
   assert.deepStrictEqual(storage, {}, 'Ablehnung wird nicht gespeichert — nächster Versuch fragt wieder');
 });
@@ -103,7 +103,7 @@ test('Import-Client nimmt den Gast-Token; 401 → Gast verwerfen, EINMAL neu anl
   let n = 1;
   const { chrome, gesendet, storage } = fakeChrome({
     rcGuestConsent: 'granted',
-    rookhubGuest: { url: 'https://rookhub.oberschmid.homes', token: 'rkh_gast1', tokenId: 41 },
+    rookhubGuest: { url: 'https://rookhub.org', token: 'rkh_gast1', tokenId: 41 },
   }, (msg) => {
     if (/\/api\/extension\/guest$/.test(msg.url)) return GAST(++n);
     if (msg.headers.Authorization === 'Bearer rkh_gast1') return { ok: false, status: 401, body: null };
@@ -112,7 +112,7 @@ test('Import-Client nimmt den Gast-Token; 401 → Gast verwerfen, EINMAL neu anl
   const client = Rookhub.create({ t, chrome, auth: 'import' });
   const body = await client.request('/api/extension/course-import', { method: 'POST', body: { source: 'chessiverse', courseId: 'k', pgn: '1. e4 *' } });
   assert.deepStrictEqual(body, { created: true, name: 'Kurs' });
-  assert.deepStrictEqual(gesendet.map((m) => [m.url.replace('https://rookhub.oberschmid.homes', ''), m.headers.Authorization || null]), [
+  assert.deepStrictEqual(gesendet.map((m) => [m.url.replace('https://rookhub.org', ''), m.headers.Authorization || null]), [
     ['/api/extension/course-import', 'Bearer rkh_gast1'],
     ['/api/extension/guest', null],
     ['/api/extension/course-import', 'Bearer rkh_gast2'],
@@ -173,7 +173,7 @@ function ladeWorkerMerge(storage, fetchAntwort) {
   const bis = src.indexOf('async function pairSet(', von);
   assert.ok(von > 0 && bis > von, 'Anker in background.js');
   const aufrufe = [];
-  const fn = new Function('storeGet', 'storeRemove', 'sameOrigin', 'fetch', 'GUEST_KEY',
+  const fn = new Function('storeGet', 'storeRemove', 'sameInstance', 'rookhubFetch', 'GUEST_KEY',
     src.slice(von, bis) + '\nreturn mergeGuestAfterPair;')(
     async (k) => storage[k], async (k) => { delete storage[k]; },
     (a, b) => { try { return new URL(a).origin === new URL(b).origin; } catch (e) { return false; } },
@@ -370,7 +370,7 @@ test('Popup: Zustimmungs-Box nennt den Host; „Abbrechen" → kein Import, Hinw
   await ticks();
   const box = p.el('guest-consent');
   assert.strictEqual(box.style.display, 'block');
-  assert.ok(box.kinder.some((k) => /guest\.consent\.body .*rookhub\.oberschmid\.homes/.test(k.textContent)));
+  assert.ok(box.kinder.some((k) => /guest\.consent\.body .*rookhub\.org/.test(k.textContent)));
   p.knoepfe().nein.listeners.click();
   assert.strictEqual(await lauf, false);
   assert.strictEqual(box.style.display, 'none');

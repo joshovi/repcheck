@@ -160,7 +160,7 @@ test('Die Import-Pfade bauen den Aufruf nicht mehr von Hand', () => {
 
 test('Standard-Instanz: überall dieselbe Adresse wie in der Lib (sonst lehnt der Worker die token-losen Linien ab)', () => {
   const fundstellen = {
-    'extension/background.js': /const DEFAULT_ROOKHUB_ORIGIN = '([^']+)'/,
+    'extension/background.js': /const ROOKHUB_PROD = \['([^']+)'/,
     'extension/video-archiv.js': /const DEFAULT_URL = '([^']+)'/,
     'extension/popup-connection.js': /const ROOKHUB_DEFAULT_URL = '([^']+)'/,
     'extension/welcome.js': /const ROOKHUB_DEFAULT_URL = '([^']+)'/,
@@ -171,6 +171,10 @@ test('Standard-Instanz: überall dieselbe Adresse wie in der Lib (sonst lehnt de
     assert.ok(m, 'Standard-Adresse nicht gefunden in ' + datei);
     assert.strictEqual(m[1], Rookhub.DEFAULT_URL, datei + ' weicht ab');
   }
+  assert.strictEqual(Rookhub.DEFAULT_URL, 'https://rookhub.org');
+  // Die frühere Adresse derselben Instanz (v1.91.0) steht in allen drei Listen gleich.
+  assert.ok(lies('extension/background.js').includes(`const ROOKHUB_PROD = ['${Rookhub.DEFAULT_URL}', '${Rookhub.LEGACY_URL}'];`));
+  assert.ok(lies('extension/video-archiv.js').includes(`const PROD_URLS = [DEFAULT_URL, '${Rookhub.LEGACY_URL}'];`));
 });
 
 // „Auf RookHub: 80/741" zaehlt waehrend des Holens mit (gemeldet 07.10.2026: der Zaehler stand, darunter liefen die

@@ -359,6 +359,21 @@ Ereignis schlafen, die Leitung schaffte ~0,5 MB/s).
   sind die eigentliche Abhilfe).
 - Test: `test/kurs-in-teilen.test.js`.
 
+## Zwei Adressen der Standard-Instanz (v1.91.0, Wunsch 21.12.2026)
+
+Vorgabe ist `https://rookhub.org`; `https://rookhub.oberschmid.homes` führt auf DIESELBE Instanz (gleiche Datenbank, gleiche Tokens).
+- **Nichts wird umgeschrieben**: eine gespeicherte alte Adresse samt Token, Gast und Video-Warteschlange bleibt, wie sie ist.
+  `sameInstance` (lib/rookhub-client.js, background.js; Liste auch in video-archiv.js) behandelt genau diese zwei Origins als eine
+  Instanz (Gast, Übernahme, Token-Widerruf). Andere Adressen zählen weiter nur bei gleichem Origin.
+- **Rückfall** (`rookhubFetch` in background.js, auch für video-archiv.js über `self.RepCheckRookhubFetch`): ist eine der beiden nicht
+  erreichbar (Netz, DNS, Zertifikat; hängende Verbindung nach 10 s geprüft), geht die Anfrage an die andere, 10 min lang direkt. Nie bei
+  HTTP-Antworten, nie bei selbst eingetragenen Instanzen; schreibende Anfragen nur, wenn die Adresse wirklich tot ist (Probe
+  `GET /api/menu` ohne Token). Neue direkte Aufrufe an RookHub im Worker über `rookhubFetch`, nicht `fetch`.
+- **Verbinden** (`pickPairUrl`): offener Tab der gewünschten, sonst der anderen Adresse; ist die gewünschte tot, die lebende. Das JWT
+  kommt weiter nur aus einem Tab genau der Adresse, über die verbunden wird.
+- Keine Manifest-Änderung außer der Version (`https://*/*` deckt rookhub.org), also keine neue Rechteabfrage.
+- Test: `test/zwei-adressen.test.js`.
+
 ## Verbinden optional (v1.81.0, Wunsch 19.12.2026)
 
 Die RookHub-Verbindung ist kein Pflichtschritt mehr: Willkommensseite = (1) was RepCheck wo tut, (2) Chessable-Buttons; Verbinden steht
@@ -441,7 +456,7 @@ Wunsch 20.12.2026: wissen, warum neue Nutzer nach wenigen Minuten gehen.
 - `rcInstallId` (chrome.storage.local): zufällige UUID v4 (`crypto.randomUUID`, sonst getRandomValues), angelegt im Worker bei
   jedem Start/Install/Update, falls sie fehlt; Lib `ensureInstallId` erzeugt sie ebenso. KEIN Token, keine Konto-Id.
 - **Abschiedsseite**: `updateUninstallUrl()` in background.js → `chrome.runtime.setUninstallURL(byeUrl(...))` =
-  `<Origin von rookhubConfig.url, sonst https://rookhub.oberschmid.homes>/repcheck/bye?v=<manifest>&b=<chrome|firefox|edge|other>&l=<en|de|hr>&i=<installId>`.
+  `<Origin von rookhubConfig.url, sonst https://rookhub.org>/repcheck/bye?v=<manifest>&b=<chrome|firefox|edge|other>&l=<en|de|hr>&i=<installId>`.
   Sprache: `rcLang`, sonst erste passende `navigator.languages`, sonst en. Nur HTTPS (bzw. localhost) als Basis; > 1023 Zeichen →
   Standard-Instanz. Neu gesetzt beim Worker-Start, nach onInstalled und bei `storage.onChanged` von `rookhubConfig`/`rcLang`.
 - **Zuordnung**: `installId` im Rumpf von `POST guest` (Lib `createGuest`); `POST /api/extension/install {installId, version, browser}`
@@ -964,7 +979,7 @@ Lücken-Füller neben getGame landet (siehe RookHub-CLAUDE.md). Klassifikation i
 **Token-los + Default-Ziel (v1.51.0):** Hat der User KEINEN RookHub-Token hinterlegt, gehen die
 Linien an den **anonymen** Endpoint `…/review-lines/anon` — identifiziert über die **Chessable-uid**
 (`rcDecodeChessableUid` aus dem Chessable-JWT), NICHT über ein Konto. Ziel ist die konfigurierte URL,
-sonst der eingebaute Default `https://rookhub.oberschmid.homes` (auch in `background.js` als erlaubtes
+sonst der eingebaute Default `https://rookhub.org` (auch in `background.js` als erlaubtes
 Egress-Origin). Der **erste** token-lose Versand ist EINMALIG zustimmungspflichtig: `showReviewConsentPrompt`
 blendet ein In-Page-Banner ein (i18n `review.consent.*`), speichert `rcReviewConsent` = `granted`/`denied`
 (chrome.storage.local bzw. GM). Bis zur Zustimmung wird nur gepuffert; „Nicht senden" schaltet es dauerhaft
