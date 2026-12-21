@@ -45,6 +45,7 @@
   "[\"on\",\"vd-pause\",\"click\"]",
   "[\"on\",\"vd-resume\",\"click\"]",
   "[\"on\",\"vd-retry\",\"click\"]",
+  "[\"on\",\"vd-speed\",\"change\"]",
   "[\"runtime.sendMessage\",\"rc-video\",null,null]",
   "[\"runtime.sendMessage\",\"rookhub-pair-state\",null,null]",
   "[\"setInterval\",2000]",
@@ -243,6 +244,7 @@
   "vd-queue": {},
   "vd-resume": {},
   "vd-retry": {},
+  "vd-speed": {},
   "vd-title": {},
   "video-box": {
    "display": "none"
@@ -413,6 +415,7 @@
   "vd-queue": {},
   "vd-resume": {},
   "vd-retry": {},
+  "vd-speed": {},
   "vd-title": {},
   "video-box": {
    "display": "none"
@@ -583,6 +586,7 @@
   "vd-queue": {},
   "vd-resume": {},
   "vd-retry": {},
+  "vd-speed": {},
   "vd-title": {},
   "video-box": {
    "display": "none"

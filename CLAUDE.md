@@ -524,7 +524,7 @@ RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
 - **Dateien**: Hintergrund `video-archiv.js` (Chrome: `importScripts` in background.js; Firefox: `background.scripts`,
   vor background.js), Leiste `video-archiv-page.js` (eigener `content_scripts`-Eintrag NACH den übrigen Welten von
   chessly/old.chessly/chessable, nutzt deren `RepCheckI18n`/`RepCheckActivity`), Popup `popup-video.js` + `#video-box`,
-  reine Helfer `lib/vimeo-hls.js`, `lib/video-pacing.js` (Bremse 1:1 zur Spielzeit, 15 s Vorlauf), `lib/video-queue.js`,
+  reine Helfer `lib/vimeo-hls.js`, `lib/video-pacing.js` (Bremse nach Spielzeit × Tempo, 15 s Vorlauf), `lib/video-queue.js`,
   `lib/video-sources.js`, `lib/video-status.js`. Tests `test/video-archiv.test.js`, `test/video-archiv-page.test.js`.
 - **Nur mit Fähigkeit**: Leiste und Popup-Abschnitt nur, wenn `{type:'rc-video', action:'available'}` `true`
   liefert — Token in `rookhubConfig` ODER (seit v1.87.1) Gast derselben Instanz (`rookhubGuest`, Auflösung im Worker wie
@@ -576,6 +576,8 @@ RookHub. Ausführlich: `docs/video-archiv.md`. Kurz:
   zählt Vimeos Angabe). „Kurs neu einlesen“ (`readAgain`) übergeht die Liste. Nummern hängen am Zugang des Kontos (Kurs 19145:
   erst Kurzfassungen, später andere Nummern) → `looksLikeClip` löst EIN getCourse zum Nachsehen aus. Vimeo 404/410 an der Config →
   Fehlercode `video_gone`: kein „erneut“, kein Wiedereinreihen außer nach „Kurs neu einlesen“; der Pausier-Schutz zählt ihn weiter mit.
+- **v1.93.0 Tempo** (Wunsch 21.12.2026): Auswahl 0,5x–2x im Popup, Vorgabe 1x. Obergrenze NUR in `MAX_SPEED` (lib/video-pacing.js),
+  jeder Lesezugriff über `normalizeSpeed` — nicht anheben, kein freies Feld. 429 → zurück auf 1x mit Hinweis (`speedReset`).
 - **Rechte**: neu `declarativeNetRequestWithHostAccess` (Sitzungsregel Id 9417 nur für `tabIds: [-1]` und
   vimeo.com/vimeocdn.com/akamaized.net, setzt Referer/Origin der Kursseite, nach dem Lauf entfernt). Keine neuen
   `host_permissions` (`https://*/*` deckt Vimeo), keine neuen `content_scripts.matches`.

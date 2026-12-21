@@ -7,7 +7,7 @@
 //   2. player.vimeo.com/video/<id>/config → HLS-Master → beste Variante ≤ 1080p + Audio-Spur → Media-Playlists.
 //   3. POST uploads (Metadaten); fertig vorhanden → überspringen; offener Upload → fortsetzen (s. u.).
 //   4. Untertitel (menschliche vor automatischen) als VTT.
-//   5. Segmente beider Spuren nach Spielzeit geordnet laden, gebremst 1:1 zur Spielzeit (lib/video-pacing.js, Vorlauf
+//   5. Segmente beider Spuren nach Spielzeit geordnet laden, gebremst nach Spielzeit × Tempo (lib/video-pacing.js, Vorlauf
 //      15 s), je Spur in Stücken ≤ 8 MiB per PUT …/tracks/<spur>?offset= hochladen (Upload läuft ungebremst nebenher).
 //   6. POST complete, Status pollen bis done/failed.
 // Fortsetzen (Neustart des Browsers/Workers): der Stand (uploadId, Spur-Kennung, Bytegröße jedes geladenen Teils, gesendete
@@ -50,7 +50,14 @@
 
     async function load() {
       const st = await env.storeGet(STATE_KEY);
-      return Object.assign(emptyState(), st || {});
+      const s = Object.assign(emptyState(), st || {});
+      s.speed = Pacing.normalizeSpeed(s.speed);   // Tempo (v1.93.0): nie einem gespeicherten Wert ungeprüft vertrauen
+      return s;
+    }
+    // Drosselung (429): zurück auf 1x (ein langsameres Tempo bleibt), das Popup sagt es, bis der Nutzer neu wählt.
+    function drosseln(s, status) {
+      if (Number(status) !== 429) return;
+      if (s.speed > Pacing.DEFAULT_SPEED) { s.speed = Pacing.DEFAULT_SPEED; s.speedReset = now(); }
     }
     // Zustandsänderungen (v1.88.6): NUR noch über mutate — eine serialisierte Kette, die jedes Mal frisch lädt, ändert und
     // schreibt (read-modify-write). Bis 1.88.5 schrieb der Lauf sein am Schleifenanfang geladenes st mit jedem Fortschritt
@@ -365,7 +372,8 @@
       const loadedTo = {};
       for (const t of trackNames) loadedTo[t] = Pacing.startOf(streams.tracks[t].parts, tracksState[t].from);
       const startPos = Math.min(...trackNames.map((t) => loadedTo[t]));
-      const pacer = Pacing.createPacer({ leadSec: Pacing.DEFAULT_LEAD_SEC, now });
+      const pacer = Pacing.createPacer({ leadSec: Pacing.DEFAULT_LEAD_SEC, now, speed: st.speed });
+      const tempo = async () => pacer.setSpeed((await load()).speed, cur.loadedSec);   // Wechsel im Popup wirkt ab dem nächsten Teil
       pacer.start(startPos);   // Uhr ab Fortsetzung neu messen
       cur.loadedSec = startPos;
       cur.partsTotal = trackNames.reduce((s, t) => s + cur.tracks[t].parts, 0);
@@ -374,11 +382,13 @@
       for (const step of order) {
         abbruch();
         if (uploadError) throw uploadError;
+        await tempo();
         // Spielzeit-Bremse: das Ende des Teils darf der Uhr höchstens um den Vorlauf voraus sein; in kurzen Schritten
         // warten, damit Abbrechen sofort greift.
         for (let w = pacer.waitMs(step.endSec); w > 0; w = pacer.waitMs(step.endSec)) {
           await sleep(Math.min(w, 1000));
           abbruch();
+          await tempo();
         }
         while (backlog[step.track] >= MAX_UPLOAD_BACKLOG && !uploadError) await sleep(200);
         let part = streams.tracks[step.track].parts[step.index];
@@ -409,7 +419,7 @@
         loadedTo[step.track] = step.endSec;
         cur.loadedSec = Math.min(...trackNames.map((t) => loadedTo[t]));
         cur.partsDone = trackNames.reduce((s, t) => s + cur.tracks[t].from, 0);
-        cur.etaSec = Pacing.remainingSec(totalSec, cur.loadedSec);
+        cur.etaSec = Pacing.remainingSec(totalSec, cur.loadedSec, null, pacer.speed);
         await saveSoon(st);
         await sleep(50 + Math.floor(Math.random() * 150));   // kleine Pause zwischen Segmenten
       }
@@ -470,6 +480,7 @@
             await mutate((s) => {
               s.current = st.current;
               s.running = false; s.stopReason = 'provider_blocked'; s.failStreak = 0;
+              drosseln(s, p.status);
               s.block = { host: p.host || '', status: p.status || null, reason: p.reason || null, at: now(),
                 resumeAfter: p.retryAfterSec ? now() + p.retryAfterSec * 1000 : null };
             });
@@ -647,6 +658,14 @@
           if (a === 'moveFirst') s.queue.unshift(it);
         });
       }
+      if (a === 'setSpeed') {   // Tempo der ganzen Warteschlange (v1.93.0), begrenzt in Pacing.normalizeSpeed
+        return mutate((s) => {
+          s.speed = Pacing.normalizeSpeed(msg.speed);
+          s.speedReset = null;
+          const c = s.current;
+          if (c && c.phase === 'download' && c.totalSec) c.etaSec = Pacing.remainingSec(c.totalSec, c.loadedSec, null, s.speed);
+        });
+      }
       if (a === 'clearQueue') return mutate((s) => { if (!s.queue.length) return false; s.queue = []; });
       if (a === 'retryOne') {
         const k = String(msg.key || '');
@@ -666,6 +685,7 @@
         const p = Object.assign({}, msg.info || {});
         const st = await mutate((s) => {
           s.running = false; s.stopReason = 'provider_blocked';
+          drosseln(s, p.status);
           s.block = { host: String(p.host || '').slice(0, 100), status: Number(p.status) || null, reason: p.reason ? String(p.reason).slice(0, 20) : null, at: now(),
             resumeAfter: Number(p.retryAfterSec) > 0 ? now() + Number(p.retryAfterSec) * 1000 : null };
         });

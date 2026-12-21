@@ -96,6 +96,17 @@ eingereiht", am Ende „Letzter Klick: …" mit der Summe. „Abbrechen"/„Alle
   `durationSec`/`length` würde übernommen). Ohne Dauer zählt ein Video als „ohne Angabe", bis es an der Reihe ist (die
   Vimeo-Config, die ohnehin geladen wird, liefert sie dann). Kein zusätzlicher Vimeo-Abruf nur für die Dauer.
 
+## Tempo (seit v1.93.0)
+
+- Auswahl im Popup: 0,5x, 0,75x, 1x (Vorgabe), 1,25x, 1,5x, 2x. **2x ist die feste Obergrenze** (`MAX_SPEED` in
+  `lib/video-pacing.js`, einzige Stelle). `normalizeSpeed` läuft bei jedem Lesen, auch im Hintergrund: darüber → 2x; fehlend,
+  ungültig oder keine Stufe → 1x.
+- Gespeichert als `speed` in `rcVideoArchiv` (Aktion `setSpeed`), gilt für die ganze Warteschlange. Der Lauf liest es vor jedem
+  Teil: ein Wechsel wirkt ab dem nächsten Teil, die Uhr setzt dabei neu auf, höchstens bei der geladenen Position (kein Schub).
+- Restzeit und Gesamtzeit im Popup sind durch das Tempo geteilt; die Dauer je Zeile bleibt die Länge des Videos.
+- Drosselung (429, beim Video oder beim Einlesen des Kurses): Tempo zurück auf 1x, `speedReset` → Hinweis im Popup bis zur nächsten
+  Wahl. Ein langsameres Tempo bleibt. Retry-After, Pausier-Schutz und „ein Video gleichzeitig“ sind vom Tempo unabhängig.
+
 ## Wie es arbeitet
 
 - **Liegt schon auf RookHub?** Vor dem Download (nach der Vimeo-Config, die ohnehin den Zugriff zeigt)
@@ -105,10 +116,10 @@ eingereiht", am Ende „Letzter Klick: …" mit der Summe. „Abbrechen"/„Alle
   `proof: { firstSegmentSha256, firstSegmentBytes, durationSec }`. Erfolg → Eintrag „sofort übernommen" (`done[].claimed`,
   Popup-Zeile `video.claimed`). 403 (falscher Nachweis), 404, fehlender Endpunkt (älteres RookHub), Netz → normaler Weg.
 
-- **Immer nur ein Video gleichzeitig.** Bild- und Tonsegmente werden in Spielzeit-Reihenfolge geladen und **1:1 zur Spielzeit
-  gebremst**: das Ende eines geladenen Segments darf der Wanduhr seit Start höchstens 15 s (Vorlauf wie bei einem Player)
+- **Immer nur ein Video gleichzeitig.** Bild- und Tonsegmente werden in Spielzeit-Reihenfolge geladen und **nach Spielzeit
+  gebremst** (im gewählten Tempo, s. u.): das Ende eines geladenen Segments darf der Wanduhr seit Start höchstens 15 s (Vorlauf wie bei einem Player)
   voraus sein; nach Fortsetzen misst die Uhr ab der Fortsetzungsposition neu (`lib/video-pacing.js`). Ein 10-Minuten-Video
-  braucht also ≈ 10 Minuten. Der Upload zu RookHub läuft ungebremst nebenher: je Spur Stücke von höchstens 8 MiB
+  braucht bei 1x also ≈ 10 Minuten. Der Upload zu RookHub läuft ungebremst nebenher: je Spur Stücke von höchstens 8 MiB
   (`PUT …/tracks/{video|audio}?offset=`).
 - Qualität: beste HLS-Variante bis 1080p und die Audio-Spur dieser Variante; Untertitel (menschliche vor automatischen,
   höchstens 5 Sprachen) als VTT. Danach `complete`; RookHub muxt und prüft die Länge, das Popup zeigt „RookHub verarbeitet…"

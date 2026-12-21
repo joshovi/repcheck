@@ -31,6 +31,9 @@ const VD_CLEAR = document.getElementById('vd-clear');
 const VD_LIST = document.getElementById('vd-list');             // gespeicherte Video-Liste des Kurses (1.92.0)
 const VD_LIST_INFO = document.getElementById('vd-list-info');
 const VD_FRESH = document.getElementById('vd-fresh');
+const VD_SPEED = document.getElementById('vd-speed');           // Abruftempo (1.93.0)
+const VD_TEMPO = self.RepCheckVideoPacing;
+let vdSpeedLang = null;
 const VD_KEY = 'rcVideoArchiv';
 const VD_PHASEN = { start: 'video.phase.start', config: 'video.phase.config', subtitles: 'video.phase.subtitles', download: 'video.phase.download', claim: 'video.phase.claim', processing: 'video.phase.processing' };
 const VD_STOPP = { auth: 'video.err.auth', not_connected: 'video.err.not_connected' };
@@ -78,13 +81,15 @@ function vdDauer(sec) {
   const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
   return h ? t('video.durHM', { h, m }) : t('video.durM', { m: Math.max(1, m) });
 }
+const vdTempo = () => VD_TEMPO.normalizeSpeed(vdState && vdState.speed);
 function vdGesamt(cur, q) {
   let sek = 0, ohne = 0;
+  const tempo = vdTempo();
   if (cur) {
-    const rest = cur.etaSec != null ? Number(cur.etaSec) : (Number(cur.totalSec || (cur.item && cur.item.durationSec)) || 0) - (Number(cur.loadedSec) || 0);
+    const rest = cur.etaSec != null ? Number(cur.etaSec) : ((Number(cur.totalSec || (cur.item && cur.item.durationSec)) || 0) - (Number(cur.loadedSec) || 0)) / tempo;
     if (rest > 0) sek += rest; else if (!(cur.totalSec || (cur.item && cur.item.durationSec))) ohne++;
   }
-  for (const it of q) { const d = Number(it && it.durationSec); if (d > 0) sek += d; else ohne++; }
+  for (const it of q) { const d = Number(it && it.durationSec); if (d > 0) sek += d / tempo; else ohne++; }
   return { sek, ohne };
 }
 function vdLiveText(cur, q, fertig) {
@@ -177,6 +182,12 @@ function vdRender() {
   vdZeig(VD_HINT, !!hint);
   VD_HINT.style.color = vdPage && vdPage.message && vdPage.ok === false ? '#b71c1c' : '#7a8a9a';
 
+  // Der Stand kommt beim Laden jede Sekunde neu: Auswahl nur anfassen, wenn sich etwas ändert, sonst klappt sie wieder zu.
+  if (vdSpeedLang !== rcLang) VD_SPEED.replaceChildren(...VD_TEMPO.SPEEDS.map((s) => { const o = document.createElement('option'); o.value = String(s); o.textContent = s.toLocaleString(rcLang) + '×'; return o; }));
+  if (vdSpeedLang !== rcLang || VD_SPEED.value !== String(vdTempo())) VD_SPEED.value = String(vdTempo());
+  vdSpeedLang = rcLang;
+  VD_SPEED.title = t('video.etaInfo');
+
   const liste = vdPage && vdPage.onCourse && vdPage.list;
   vdZeig(VD_LIST, !!liste);
   if (liste) {
@@ -219,6 +230,7 @@ function vdRender() {
     if (wartenBis) extra.push(t('video.err.resumeAfter', { time: new Date(wartenBis).toLocaleTimeString(rcLang, { hour: '2-digit', minute: '2-digit' }) }));
   } else if (st && st.stopReason === 'provider_streak') extra.push(t('video.err.provider_streak'));
   else if (st && VD_STOPP[st.stopReason]) extra.push(t(VD_STOPP[st.stopReason]));
+  if (st && st.speedReset) extra.push(t('video.speedReset'));
   const geteilt = fertig.filter((d) => d && d.claimed);
   if (geteilt.length) { const l = geteilt[geteilt.length - 1]; extra.push(t('video.claimed', { count: geteilt.length, title: l.title || l.vimeoId })); }
   if (fehler.length) { const l = fehler[fehler.length - 1]; extra.push(t('video.errors', { count: fehler.length, title: l.title || l.vimeoId, error: vdFehlerText(l) })); }
@@ -282,6 +294,7 @@ VD_CANCEL.addEventListener('click', async () => { vdToPage('stop'); vdState = aw
 VD_CANCELALL.addEventListener('click', async () => { vdToPage('stop'); vdState = await vdWorker('clearQueue'); vdRender(); });
 VD_LIVE.addEventListener('click', vdQueueToggle);
 VD_LIVE.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { if (e.preventDefault) e.preventDefault(); vdQueueToggle(); } });
+VD_SPEED.addEventListener('change', async () => { vdState = await vdWorker('setSpeed', { speed: Number(VD_SPEED.value) }); vdRender(); });
 VD_RETRY.addEventListener('click', async () => { await vdWorker('retry'); vdState = await vdWorker('state'); vdRender(); });
 VD_CLEAR.addEventListener('click', async () => { vdState = await vdWorker('clearList'); vdRender(); });
 VD_RESUME.addEventListener('click', async () => { vdState = await vdWorker('resume'); vdRender(); });

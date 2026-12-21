@@ -49,6 +49,7 @@
   "[\"on\",\"vd-pause\",\"click\"]",
   "[\"on\",\"vd-resume\",\"click\"]",
   "[\"on\",\"vd-retry\",\"click\"]",
+  "[\"on\",\"vd-speed\",\"change\"]",
   "[\"runtime.sendMessage\",\"rc-video\",null,null]",
   "[\"runtime.sendMessage\",\"rookhub-fetch\",\"https://rookhub.example/api/extension/install\",\"POST\"]",
   "[\"runtime.sendMessage\",\"rookhub-fetch\",\"https://rookhub.example/api/extension/repertoires?kind=opening\",\"GET\"]",
@@ -284,6 +285,7 @@
   "vd-queue": {},
   "vd-resume": {},
   "vd-retry": {},
+  "vd-speed": {},
   "vd-title": {},
   "video-box": {
    "display": "none"
@@ -482,6 +484,7 @@
   "vd-queue": {},
   "vd-resume": {},
   "vd-retry": {},
+  "vd-speed": {},
   "vd-title": {},
   "video-box": {
    "display": "none"
@@ -680,6 +683,7 @@
   "vd-queue": {},
   "vd-resume": {},
   "vd-retry": {},
+  "vd-speed": {},
   "vd-title": {},
   "video-box": {
    "display": "none"

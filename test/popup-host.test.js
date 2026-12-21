@@ -132,7 +132,7 @@ test('Videos: Pausier-Schutz deutlich (roter Kasten, Anbieter + Status), Fortset
   const lauf = await popup({ url: 'https://www.chessable.com/course/1/', storage: Object.assign({}, GAST), videoState: { running: true, queue: [], current: cur, done: [], errors: [] } });
   assert.match(lauf.el('vd-eta').textContent, /noch ~9 min/);
   assert.strictEqual(lauf.el('vd-info').style.display, '');
-  assert.match(lauf.el('vd-info').title, /normaler Abspielgeschwindigkeit/);
+  assert.match(lauf.el('vd-info').title, /im eingestellten Tempo abgerufen, höchstens so schnell wie beim Anschauen mit 2x/);
   assert.strictEqual(lauf.el('vd-info')['aria-label'], lauf.el('vd-info').title);
   assert.ok(!/video\.note/.test(lies('popup.html')), 'alte Fußzeile entfernt');
   assert.match(lies('popup.html'), /id="vd-info"[^>]*tabindex="0"/);
@@ -179,4 +179,23 @@ test('Warteschlange ausklappbar (v1.88.8): Gesamtzeit, Liste mit ✕/↑, Fehlge
   await p.ruhe();
   assert.ok(p.log.worker.some((m) => m.action === 'clearQueue'), 'Warteschlange leeren bricht das laufende Video nicht ab');
   assert.ok(!p.log.worker.some((m) => m.action === 'cancelAll'));
+});
+
+test('Videos: Tempo-Auswahl (v1.93.0) — feste Stufen bis 2×, Gesamtzeit im Tempo, Wahl an den Hintergrund, Hinweis nach 429', async () => {
+  const q = [{ source: 'chessly', vimeoId: '2', title: 'B', durationSec: 7200 }];
+  const auf = (extra) => popup({ url: 'https://www.chessable.com/course/1/', storage: Object.assign({}, GAST), videoState: Object.assign({ running: true, queue: q, current: null, done: [], errors: [] }, extra) });
+  const p = await auf({ speed: 2 });
+  assert.deepStrictEqual(Array.from(p.el('vd-speed').kinder, (o) => o.value), ['0.5', '0.75', '1', '1.25', '1.5', '2']);
+  assert.strictEqual(p.el('vd-speed').value, '2');
+  assert.match(p.el('vd-live').textContent, /ca\. 1 h 0 min/);
+  p.el('vd-speed').value = '0.5';
+  for (const fn of p.el('vd-speed').horcher.change) fn();
+  await p.ruhe();
+  assert.deepStrictEqual(p.log.worker.filter((m) => m.action === 'setSpeed').map((m) => m.speed), [0.5]);
+  assert.match((await auf({ speed: 0.5 })).el('vd-live').textContent, /ca\. 4 h 0 min/);
+  const zuviel = await auf({ speed: 16 });
+  assert.strictEqual(zuviel.el('vd-speed').value, '2');
+  assert.match(zuviel.el('vd-live').textContent, /ca\. 1 h 0 min/);
+  const reset = await auf({ speed: 1, speedReset: 1 });
+  assert.match(reset.el('vd-extra').textContent, /drosselt \(429\): Tempo auf 1x zurückgesetzt/);
 });

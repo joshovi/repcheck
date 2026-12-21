@@ -211,11 +211,12 @@
     <button id="vd-one" class="primary" type="button" data-i18n="video.btnChapter">Dieses Kapitel</button>
     <button id="vd-all" class="secondary" type="button" data-i18n="video.btnCourse">Ganzer Kurs</button>
   </div>
+  <div class="vd-line" style="justify-content:flex-start;gap:6px;margin-bottom:6px;"><label for="vd-speed" data-i18n="video.speed">Tempo</label><select id="vd-speed" style="font-size:12px;"></select></div>
   <div id="vd-list" class="vd-line" style="display:none;margin-bottom:6px;"><span id="vd-list-info"></span><button id="vd-fresh" class="linkbtn" type="button" data-i18n="video.btnFresh" data-i18n-title="video.freshTitle">Kurs neu einlesen</button></div>
   <div id="vd-card" class="vd-card" style="display:none;">
     <div id="vd-title" class="vd-title"></div>
     <div class="vd-bar"><div id="vd-bar-fill" style="width:0%;"></div></div>
-    <div class="vd-line vd-progline"><span id="vd-prog"></span><span class="vd-eta-wrap"><span id="vd-eta"></span><span id="vd-info" class="vd-info" tabindex="0" role="img" data-i18n-title="video.etaInfo" title="Das Video wird in normaler Abspielgeschwindigkeit abgerufen.">ⓘ</span></span></div>
+    <div class="vd-line vd-progline"><span id="vd-prog"></span><span class="vd-eta-wrap"><span id="vd-eta"></span><span id="vd-info" class="vd-info" tabindex="0" role="img" data-i18n-title="video.etaInfo" title="Wird im eingestellten Tempo abgerufen, höchstens so schnell wie beim Anschauen mit 2x.">ⓘ</span></span></div>
     <div class="vd-tools">
       <button id="vd-pause" class="linkbtn" type="button" data-i18n="video.pause">Pause</button>
       <button id="vd-cancel" class="linkbtn" type="button" data-i18n="video.abort">Abbrechen</button>
@@ -344,6 +345,7 @@
 <script src="popup-chesscom-course.js"></script>
 <script src="popup-chessly.js"></script>
 <script src="lib/video-status.js"></script>
+<script src="lib/video-pacing.js"></script>
 <script src="popup-video.js"></script>
 </body>
 </html>

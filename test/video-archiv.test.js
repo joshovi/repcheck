@@ -828,3 +828,95 @@ test('RookHub-Token ungültig (v1.89.0): alles angehalten, laufendes Video samt 
   assert.deepStrictEqual(Buffer.from([...w.server.uploads.values()][0].data.video), Buffer.from(w.erwartet.video));
   assert.ok(w.zaehler.seg - segVorher < 24, 'schon hochgeladene Teile nicht erneut geladen');
 });
+
+// ---- Abruftempo (v1.93.0) ----
+test('Tempo: feste Stufen, Obergrenze 2x, Ungültiges → 1x; Uhr und Restzeit rechnen damit', () => {
+  assert.strictEqual(Pacing.MAX_SPEED, 2);
+  assert.deepStrictEqual(Pacing.SPEEDS, [0.5, 0.75, 1, 1.25, 1.5, 2]);
+  for (const s of Pacing.SPEEDS) assert.strictEqual(Pacing.normalizeSpeed(s), s);
+  for (const s of [2.01, 3, 16, 1e9]) assert.strictEqual(Pacing.normalizeSpeed(s), 2);
+  for (const s of [undefined, null, NaN, Infinity, 0, -1, 0.1, 1.1, '2', 'x', {}, true]) assert.strictEqual(Pacing.normalizeSpeed(s), 1);
+  let uhr = 0;
+  const warten = (speed) => { const p = Pacing.createPacer({ leadSec: 15, now: () => uhr, speed }); p.start(0); return p.waitMs(75); };
+  assert.deepStrictEqual([0.5, 1, 2, 50].map(warten), [120000, 60000, 30000, 30000]);
+  assert.deepStrictEqual([0.5, 1, 2, 50].map((s) => Pacing.remainingSec(600, 300, 15, s)), [630, 315, 158, 158]);
+  // Wechsel: ab jetzt im neuen Tempo; angesparte Zeit (Uhr weiter als geladen) verfällt.
+  const p = Pacing.createPacer({ leadSec: 15, now: () => uhr });
+  p.start(0);
+  uhr += 100000;
+  p.setSpeed(1, 40);
+  assert.strictEqual(p.position(), 100, 'gleiches Tempo ändert nichts');
+  p.setSpeed(2, 40);
+  assert.strictEqual(p.position(), 40);
+  assert.strictEqual(p.waitMs(75), 10000);
+  uhr += 10000;
+  assert.strictEqual(p.position(), 60);
+  p.setSpeed(0.5, 75);   // Geladenes liegt im Vorlauf: die Uhr springt nicht nach vorn
+  assert.strictEqual(p.position(), 60);
+  assert.strictEqual(p.waitMs(80), 10000);
+});
+
+test('Tempo im Lauf: gilt für die ganze Warteschlange; gespeicherter Wert über 2 wird im Hintergrund begrenzt', async () => {
+  const dauer = async (speed) => {
+    const w = welt();
+    w.store.rcVideoArchiv = { speed };
+    await w.archiv.handle({ action: 'enqueue', items: [ITEM, ITEM2], referer: 'https://chessly.com/' });
+    await bisFertig(w);
+    assert.strictEqual(w.store.rcVideoArchiv.done.length, 2);
+    return w.geschlafen();
+  };
+  const [halb, eins, zwei, hundert, kaputt] = [await dauer(0.5), await dauer(1), await dauer(2), await dauer(100), await dauer('schnell')];
+  // Je Video 30 s − 15 s Vorlauf = 15 s Spielzeit warten, dazu feste kleine Pausen (Zufall, daher Bereiche).
+  assert.ok(halb - eins > 24000, halb + ' / ' + eins);
+  assert.ok(eins - zwei > 9000, eins + ' / ' + zwei);
+  assert.ok(Math.abs(hundert - zwei) < 4000, 'nicht schneller als 2x: ' + hundert + ' / ' + zwei);
+  assert.ok(Math.abs(kaputt - eins) < 4000);
+  const w = welt();
+  assert.strictEqual((await w.archiv.handle({ action: 'setSpeed', speed: 8 })).speed, 2);
+  assert.strictEqual((await w.archiv.handle({ action: 'setSpeed', speed: 'x' })).speed, 1);
+  assert.strictEqual((await w.archiv.handle({ action: 'setSpeed', speed: 1.25 })).speed, 1.25);
+  assert.strictEqual((await w.archiv.handle({ action: 'clearList' })).speed, 1.25);
+});
+
+test('Tempo-Wechsel im laufenden Video: derselbe Lauf, nichts doppelt geladen, Restzeit sofort im neuen Tempo', async () => {
+  let gewechselt = null;
+  const w = welt({ onSave: (s) => {
+    if (gewechselt || !s.current || s.current.phase !== 'download' || !(s.current.loadedSec >= 6)) return;
+    gewechselt = w.archiv.handle({ action: 'setSpeed', speed: 0.5 });
+  } });
+  await w.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });
+  await bisFertig(w);
+  assert.ok(gewechselt);
+  const c = (await gewechselt).current;
+  assert.strictEqual(c.etaSec, Pacing.remainingSec(c.totalSec, c.loadedSec, null, 0.5));
+  assert.ok(w.geschlafen() > 24000, 'der Rest lief mit 0,5x: ' + w.geschlafen());
+  assert.strictEqual(w.zaehler.seg, 12, 'jedes Teil genau einmal');
+  assert.strictEqual(w.server.uploads.size, 1);
+  assert.strictEqual(w.store.rcVideoArchiv.done.length, 1);
+  assert.strictEqual(w.store.rcVideoArchiv.speed, 0.5);
+});
+
+test('Tempo: 429 (Video oder Einlesen) → zurück auf 1x mit Hinweis, langsameres Tempo bleibt; 403 ändert es nicht', async () => {
+  const lauf = async (speed, status) => {
+    let n = 0;
+    const w = welt({ vimeoFail: (u, resp) => (/seg\/v-2\.mp4$/.test(u.pathname) && n++ === 0 ? resp(status, 'nein', { 'Retry-After': '120' }) : null) });
+    await w.archiv.handle({ action: 'setSpeed', speed });
+    await w.archiv.handle({ action: 'enqueue', items: [ITEM], referer: 'https://chessly.com/' });
+    await bisFertig(w);
+    assert.strictEqual(w.store.rcVideoArchiv.stopReason, 'provider_blocked');
+    return w;
+  };
+  const w = await lauf(2, 429);
+  assert.strictEqual(w.store.rcVideoArchiv.speed, 1);
+  assert.ok(w.store.rcVideoArchiv.speedReset);
+  assert.strictEqual((await w.archiv.handle({ action: 'resume' })).resumeRefused, true, 'Retry-After gilt weiter');
+  assert.strictEqual((await w.archiv.handle({ action: 'setSpeed', speed: 1.5 })).speedReset, null);
+  assert.strictEqual((await w.archiv.handle({ action: 'resume' })).resumeRefused, true, 'auch nach neuer Wahl');
+  const langsam = (await lauf(0.5, 429)).store.rcVideoArchiv;
+  assert.deepStrictEqual([langsam.speed, !!langsam.speedReset], [0.5, false]);
+  assert.strictEqual((await lauf(2, 403)).store.rcVideoArchiv.speed, 2);
+  const seite = welt();
+  await seite.archiv.handle({ action: 'setSpeed', speed: 2 });
+  const st = await seite.archiv.handle({ action: 'providerBlocked', source: 'chessable', courseId: '1', info: { status: 429, reason: 'http', block: true, host: 'www.chessable.com' } });
+  assert.strictEqual(st.speed, 1);
+});
