@@ -166,6 +166,12 @@ Endpunkte: `~/claude/chessiverse-mitschnitt/NOTIZEN.md` (nicht im Repo).
   ein Knoten, gleiche Linien über Kapitel hinweg einmal; Zugumstellungen sind getrennte Linien (Baum, keine Schleifen).
   Mit chess.js geprüft: ein unspielbarer Zug fällt mit seinem Zweig heraus. Gilt für beide Quellen (IndexedDB und
   Explorer). Test gegen den echten Zugbaum: `test/fixtures/chessiverse/wayward-explorer.pgn` → 197 Linien.
+- **Sparsame Form für große Kurse** (v1.93.1, gemeldet 12/2026: Kurs mit rund 2 MB PGN → 15 Teile, RookHub 400 „exceeds the maximum
+  of 32 MB"): jede Linie wiederholt die Kommentare ihrer gemeinsamen Anfangszüge, der Text wächst auf ein Vielfaches. Würde die
+  Ausgabe größer als `MAX_FULL_BYTES` (8 MB UTF-8, Option `maxFullBytes`), bricht `chaptersToLines` ab und schreibt neu: jeder
+  Kommentar nur in der ERSTEN Linie durch seinen Zug, Züge/NAGs/Linien/Kopfzeilen unverändert (`sparse: true`). Kommentare, die nur an
+  übersprungenen doppelten Linien hängen, wandern an die gleiche ausgegebene Linie (`rescueComments`). Unter der Schwelle byte-gleich
+  wie vorher — nicht ändern, sonst gelten alle importierten Kurse als geändert.
 - **Musterpartien** (v1.78.0, Wunsch des Users): die Seite legt ihre geparsten Musterpartien in derselben IndexedDB ab
   (`parsed:2:<uid>:<UUID>:…:model`, `data.serialized` = Objektgraph `{ root, entries: [{ kind: array|object|map,
   values }] }`, Werte `{ref}`/`{undefined:true}`; je Partie `headerData` (echte Lichess-Kopfzeilen), `rootComments`,
