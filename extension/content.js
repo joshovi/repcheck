@@ -57,7 +57,7 @@
   const {
     rookhubAnalyzeGame, rookhubSaveGame, rookhubKnownGames, rookhubAnalyzeSavedGame, buildShareLink,
   } = C.rookhubApi;
-  const { getGameMeta, fetchChessComHeaders, fetchLichessGame } = C.gameMeta;
+  const { getGameMeta, getGamePlayers, fetchChessComHeaders, fetchLichessGame } = C.gameMeta;
   const { DEVIATION_CLASS, GAP_CLASS, IN_REP_CLASS, PANEL_ID, injectStyles } = C.styles;
   const { OVERVIEW_SWEEP_MS, syncOverviewGames } = C.overview;
   const { analyzeGame, fenBeforeMove, ensurePositionSet, loadRepertoireFromDir } = C.localRepertoire;
@@ -242,7 +242,9 @@
     const cfg = await loadRookhubConfig().catch(() => null);
     if (cfg && cfg.url && cfg.token) {
       try {
-        const analysis = await rookhubAnalyzeGame(cfg, gameMoves);
+        // Ein Gastprofil hat keine Plattform-Namen, die Spieler nuetzen dort nichts: gar nicht erst holen und senden.
+        const players = cfg.guest ? null : await getGamePlayers();
+        const analysis = await rookhubAnalyzeGame(cfg, gameMoves, { players });
         // Leerzustand (v1.85.0): kein für die Prüfung markiertes Repertoire (code 'no_repertoire', ältere RookHub:
         // repertoireFileCount 0). Ein lokales Set greift dann wie bisher; sonst statt des ✗ eine bleibende Karte mit
         // den Wegen zu einem Repertoire (Popup). Kein Netz, kein Token, sonstige Fehler bleiben beim ✗-Tooltip.
@@ -251,6 +253,11 @@
         } else {
           hideNoRepertoireCard();
           renderAnalysis(gameMoves, analysis);
+          // Kein markiertes Repertoire der gespielten Farbe (v1.94.0): es wurde nichts verglichen — ohne Hinweis saehe das
+          // aus wie „keine Abweichung". Auch kein Rueckfall aufs lokale Set, das kennt keine Farben.
+          if (self.RepCheckRookhub && self.RepCheckRookhub.isNoRepertoireForColor(analysis)) {
+            flagCheckFailed(t('check.noRepertoireForColor'));
+          }
           return;
         }
       } catch (e) {
