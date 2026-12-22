@@ -311,16 +311,19 @@
   function nagText(nags) { return nags.filter((n) => Number.isInteger(n) && n > 0 && n < 256).map((n) => ' $' + n).join(''); }
   function commentText(list) { return list.map((c) => '{ ' + c + ' }').join(' '); }
 
-  // Zugtext einer Folge von Knoten ab der Stellung `fen`.
-  function pathText(path, fen) {
+  // Zugtext einer Folge von Knoten ab der Stellung `fen`. `shown` (Set, sparsame Form): Kommentare schon ausgegebener Knoten
+  // entfallen, die übrigen Knoten des Wegs werden eingetragen; ohne `shown` stehen alle Kommentare da.
+  function pathText(path, fen, shown) {
     let { white, nr } = numberOf(fen);
     const out = [];
     let nummer = true;
     for (const n of path) {
-      if (n.pre.length) { out.push(commentText(n.pre)); nummer = true; }
+      const mitText = !shown || !shown.has(n);
+      if (shown) shown.add(n);
+      if (mitText && n.pre.length) { out.push(commentText(n.pre)); nummer = true; }
       out.push((white ? nr + '. ' : (nummer ? nr + '... ' : '')) + n.san + nagText(n.nags));
       nummer = false;
-      if (n.post.length) { out.push(commentText(n.post)); nummer = true; }
+      if (mitText && n.post.length) { out.push(commentText(n.post)); nummer = true; }
       if (!white) nr++;
       white = !white;
     }
@@ -354,17 +357,53 @@
       + '\n\n' + (moves ? moves + ' ' : '') + result;
   }
 
+  // Jede Linie wiederholt die Kommentare ihrer gemeinsamen Anfangszüge. Bei einem großen, dicht kommentierten Kurs wird aus
+  // 2 MB PGN so ein Vielfaches (gemeldet 12/2026: RookHub lehnt über 32 MB ab). Über dieser Größe (UTF-8) kommt deshalb die
+  // sparsame Form: jeder Kommentar nur in der ersten Linie durch seinen Zug. Darunter bleibt die Ausgabe byte-gleich, damit
+  // schon importierte Kurse als unverändert erkannt werden.
+  const MAX_FULL_BYTES = 8 * 1024 * 1024;
+
+  function utf8Length(s) {
+    let n = s.length;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 0x80) continue;
+      // Ersatzzeichenpaar: 2 Einheiten → 4 Bytes, also je Hälfte 2; sonst 2 bzw. 3 Bytes.
+      n += c < 0x800 || (c >= 0xD800 && c <= 0xDFFF) ? 1 : 2;
+    }
+    return n;
+  }
+
+  // Sparsame Form: Kommentare, die nur an übersprungenen (doppelten) Linien hängen, an die gleiche, ausgegebene Linie geben.
+  function rescueComments(lines, doubles) {
+    const covered = new Set();
+    for (const l of lines) for (const n of l.path) covered.add(n);
+    for (const { path, owner, chapter } of doubles) {
+      path.forEach((n, i) => {
+        if (covered.has(n)) return;
+        covered.add(n);
+        pushUnique(owner.path[i].pre, n.pre);
+        pushUnique(owner.path[i].post, n.post);
+      });
+      // Kapitel ohne eine einzige eigene Linie: auch seine Einleitung wandert mit.
+      if (!chapter.lines) pushUnique(owner.extraIntro, chapter.g.intro);
+    }
+  }
+
   /**
    * Kapitel-PGN (eine oder mehrere Partien mit Varianten) → eine Partie je Linie in Chessable-Form: [Event] = Kurs,
    * [White] = Linienname (Abzweigungen), [Black] = Kapitel, [Round] = „Kapitel.Linie". Der Einleitungstext eines Kapitels
-   * steht vor der ersten Linie. Gleiche Linien (auch über Kapitel hinweg) nur einmal.
-   * opts: { Chess, courseName, site, titles: [Kapitelname], mainLineName }. Liefert { pgn, lines, chapters, skipped }.
+   * steht vor der ersten Linie. Gleiche Linien (auch über Kapitel hinweg) nur einmal. Wird die Ausgabe größer als
+   * maxFullBytes, steht jeder Kommentar nur in der ersten Linie durch seinen Zug (`sparse: true`); Züge und NAGs bleiben.
+   * opts: { Chess, courseName, site, titles: [Kapitelname], mainLineName, maxFullBytes }.
+   * Liefert { pgn, lines, chapters, skipped, sparse }.
    */
   function chaptersToLines(pgnText, opts) {
     const o = opts || {};
     const ChessCtor = typeof o.Chess === 'function' ? o.Chess : null;
-    const seen = new Set();
-    const games = [];
+    const maxFull = typeof o.maxFullBytes === 'number' ? o.maxFullBytes : MAX_FULL_BYTES;
+    const seen = new Map();   // Zugfolge → ausgegebene Linie
+    const lines = [], doubles = [];
     let chapters = 0, skipped = 0;
     parsePgnTree(pgnText).forEach((g, ci) => {
       const h = g.headers;
@@ -375,33 +414,56 @@
         skipped += checkTree(g.root, board);
       }
       chapters++;
-      const titel = (o.titles && o.titles[ci]) || h.ChapterName || h.Event || ('Chapter ' + (ci + 1));
-      const pfade = leaves(g.root);
-      if (!pfade.length) pfade.push([]);
-      let nr = 0;
-      pfade.forEach((pfad) => {
-        const key = fen + '|' + pfad.map((n) => sanKey(n.san)).join(' ');
-        if (seen.has(key)) return;
-        seen.add(key);
-        nr++;
-        const intro = nr === 1 && g.intro.length ? commentText(g.intro) : '';
-        const zuege = [intro, pathText(pfad, fen)].filter(Boolean).join(' ');
-        const kopf = [
-          ['Event', o.courseName || h.StudyName || h.Event || ''],
-          ['Site', o.site || h.Site || ''],
-          ['Date', h.Date && !/\?/.test(h.Date) ? h.Date : ''],
-          ['Round', chapters + '.' + nr],
-          ['White', lineName(pfad, fen, o.mainLineName || 'Main line')],
-          ['Black', titel],
-          ['Result', '*'],
-          ['Annotator', h.Annotator || ''],
-          ['ECO', h.ECO || ''],
-        ];
-        if (fen !== START_FEN) kopf.push(['SetUp', '1'], ['FEN', fen]);
-        games.push(gameText(kopf, zuege, '*'));
+      const chapter = {
+        g, fen, nr: chapters, lines: 0,
+        title: (o.titles && o.titles[ci]) || h.ChapterName || h.Event || ('Chapter ' + (ci + 1)),
+      };
+      const paths = leaves(g.root);
+      if (!paths.length) paths.push([]);
+      paths.forEach((path) => {
+        const key = fen + '|' + path.map((n) => sanKey(n.san)).join(' ');
+        const owner = seen.get(key);
+        if (owner) { doubles.push({ path, owner, chapter }); return; }
+        const line = { path, chapter, nr: ++chapter.lines, extraIntro: [] };
+        seen.set(key, line);
+        lines.push(line);
       });
     });
-    return { pgn: games.length ? games.join('\n\n') + '\n' : '', lines: games.length, chapters, skipped };
+
+    const lineText = ({ path, chapter, nr, extraIntro }, shown) => {
+      const h = chapter.g.headers;
+      const intro = commentText((nr === 1 ? chapter.g.intro : []).concat(extraIntro));
+      const moves = [intro, pathText(path, chapter.fen, shown)].filter(Boolean).join(' ');
+      const kopf = [
+        ['Event', o.courseName || h.StudyName || h.Event || ''],
+        ['Site', o.site || h.Site || ''],
+        ['Date', h.Date && !/\?/.test(h.Date) ? h.Date : ''],
+        ['Round', chapter.nr + '.' + nr],
+        ['White', lineName(path, chapter.fen, o.mainLineName || 'Main line')],
+        ['Black', chapter.title],
+        ['Result', '*'],
+        ['Annotator', h.Annotator || ''],
+        ['ECO', h.ECO || ''],
+      ];
+      if (chapter.fen !== START_FEN) kopf.push(['SetUp', '1'], ['FEN', chapter.fen]);
+      return gameText(kopf, moves, '*');
+    };
+
+    // Erst die volle Form; beim Überschreiten abbrechen (nicht zu Ende bauen) und sparsam neu schreiben.
+    let games = [], bytes = 0, sparse = false;
+    for (const line of lines) {
+      const text = lineText(line);
+      bytes += utf8Length(text) + (games.length ? 2 : 1);   // Leerzeile dazwischen bzw. Zeilenende der Datei
+      if (bytes > maxFull) { sparse = true; break; }
+      games.push(text);
+    }
+    if (sparse) {
+      games = [];
+      rescueComments(lines, doubles);
+      const shown = new Set();
+      for (const line of lines) games.push(lineText(line, shown));
+    }
+    return { pgn: games.length ? games.join('\n\n') + '\n' : '', lines: games.length, chapters, skipped, sparse };
   }
 
   // ---- Musterpartien (Model Games) ----
@@ -552,7 +614,7 @@
   }
 
   const api = { courseFromPath, pickChapters, normalizeChapterPgn, joinChapters, pgnHeader, explorerToPgn, fullFen, playUci, START_FEN,
-    parsePgnTree, chaptersToLines, decodeSerialized, pickModelGames, modelGamesToPgn };
+    parsePgnTree, chaptersToLines, MAX_FULL_BYTES, decodeSerialized, pickModelGames, modelGamesToPgn };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepCheckChessiverse = api;
 })(typeof self !== 'undefined' ? self : this);

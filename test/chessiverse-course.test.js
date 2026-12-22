@@ -242,6 +242,97 @@ test('echter Kurs (Zugbaum aus dem Explorer-Mitschnitt): 197 Linien wie im Manif
   assert.ok(!liste.some((a) => liste.some((b) => b !== a && b.startsWith(a + ' '))));
 });
 
+// ---- Große, dicht kommentierte Kurse: sparsame Form ----
+// Anlass (12/2026): ein Kurs mit rund 2 MB PGN lag nach dem Zerlegen über RookHubs Grenze von 32 MB, weil jede Linie die
+// Kommentare aller gemeinsamen Anfangszüge wiederholt.
+
+// Kommentierter Variantenbaum aus legalen Zügen: `stamm` gemeinsame Halbzüge, danach verzweigt sich jeder Zug `breite`-fach.
+// Jeder Kommentar ist eindeutig (K<n>) und mit Umlauten gefüllt.
+function kommentierterBaum({ stamm, tiefe, breite, zeichen }) {
+  const b = new Chess();
+  const kommentare = [];
+  const komm = () => { const c = ('K' + kommentare.length + ' Erklärung – ').padEnd(zeichen, 'wörter und '); kommentare.push(c.trim()); return '{ ' + c + ' }'; };
+  const nr = () => { const f = b.fen().split(' '); return f[5] + (f[1] === 'w' ? '. ' : '... '); };
+  const zuege = (n) => { const m = b.moves().filter((x) => !/[#=]/.test(x)); return m.filter((_, i) => i % Math.max(1, Math.floor(m.length / n)) === 0).slice(0, n); };
+  const ab = (ply) => {
+    if (ply === stamm + tiefe) return '';
+    const kandidaten = zuege(ply < stamm ? 1 : breite);
+    const kopf = nr();
+    const teile = kandidaten.map((san, i) => {
+      const text = kopf + san + (i ? ' $2 ' : ' $1 ') + komm();
+      b.move(san);
+      const rest = ab(ply + 1);
+      b.undo();
+      return { text, rest };
+    });
+    return teile[0].text + teile.slice(1).map((x) => ' (' + (x.text + ' ' + x.rest).trim() + ')').join('') + ' ' + teile[0].rest;
+  };
+  return { pgn: '[Event "Groß"]\n\n{ Einleitung } ' + ab(0) + ' *\n', kommentare };
+}
+const ohneKommentare = (pgn) => pgn.replace(/\{[^}]*\}/g, ' ').replace(/\d+\.\.\./g, ' ').replace(/[ \t]+/g, ' ').replace(/\n /g, '\n');
+const bytes = (x) => Buffer.byteLength(x, 'utf8');
+const zuegeVon = (pgn) => L.parsePgnTree(pgn).map((g) => { const z = []; for (let n = g.root; n.children.length;) { n = n.children[0]; z.push(n.san + n.nags.join(',')); } return z.join(' '); });
+
+test('sparsame Form: jeder Kommentar genau einmal, Züge/NAGs/Linien/Kopfzeilen wie in der vollen Form, wieder einlesbar', () => {
+  const { pgn, kommentare } = kommentierterBaum({ stamm: 6, tiefe: 4, breite: 3, zeichen: 120 });
+  const voll = L.chaptersToLines(pgn, { Chess, maxFullBytes: Infinity });
+  const spar = L.chaptersToLines(pgn, { Chess, maxFullBytes: 0 });
+  assert.strictEqual(voll.sparse, false);
+  assert.strictEqual(spar.sparse, true);
+  assert.strictEqual(voll.lines, 81);
+  assert.strictEqual(spar.lines, voll.lines);
+  assert.strictEqual(spar.skipped, 0);
+  for (const c of ['Einleitung', ...kommentare]) assert.strictEqual(spar.pgn.split('{ ' + c + ' }').length - 1, 1, c.slice(0, 20));
+  assert.strictEqual(ohneKommentare(spar.pgn), ohneKommentare(voll.pgn));
+  assert.deepStrictEqual(zuegeVon(spar.pgn), zuegeVon(voll.pgn));
+  for (const g of spar.pgn.trim().split(/\n\n(?=\[Event)/)) {
+    const b = new Chess();
+    assert.ok(b.load_pgn(g), g.slice(0, 200));
+    assert.strictEqual(b.history().length, 10);
+  }
+});
+
+test('sparsame Form: nach einem weggelassenen Kommentar keine „1..."-Nummer, nach einem ausgegebenen schon', () => {
+  const r = L.chaptersToLines('[Event "K"]\n\n1. e4 { A } e5 $1 { B } 2. Nf3 ({ vor } 2. Nc3 { C } 2... Nf6) 2... Nc6 *', { Chess, maxFullBytes: 0 });
+  const zug = r.pgn.split('\n').filter((z) => /^1\./.test(z));
+  assert.deepStrictEqual(zug, ['1. e4 { A } 1... e5 $1 { B } 2. Nf3 Nc6 *', '1. e4 e5 $1 { vor } 2. Nc3 { C } 2... Nf6 *']);
+});
+
+test('sparsame Form: Kommentare übersprungener (doppelter) Linien und Kapitel gehen nicht verloren', () => {
+  const pgn = '[Event "Eins"]\n\n{ I1 } 1. d4 { A } d5 { B } *\n\n[Event "Zwei"]\n\n{ I2 } 1. d4 { C } d5 { D } (1... Nf6 { E }) *'
+    + '\n\n[Event "Drei"]\n\n{ I3 } 1. d4 d5 { F } *';
+  const voll = L.chaptersToLines(pgn, { Chess });
+  const spar = L.chaptersToLines(pgn, { Chess, maxFullBytes: 0 });
+  assert.strictEqual(voll.lines, 2);
+  assert.strictEqual(spar.lines, 2);
+  for (const c of ['I1', 'I2', 'I3', 'A', 'B', 'C', 'D', 'E', 'F']) assert.strictEqual(spar.pgn.split('{ ' + c + ' }').length - 1, 1, c);
+  assert.match(spar.pgn, /\{ I1 \} \{ I3 \} 1\. d4 \{ A \} 1\.\.\. d5 \{ B \} \{ D \} \{ F \} \*/);
+  assert.deepStrictEqual(zuegeVon(spar.pgn), zuegeVon(voll.pgn));
+});
+
+test('Schwelle: genau erreicht = unverändert, ein Byte darüber = sparsam (UTF-8, nicht Zeichen)', () => {
+  const pgn = '[Event "K"]\n\n1. e4 { Größe – 😀 } e5 (1... c5) (1... e6) *';
+  const voll = L.chaptersToLines(pgn, { Chess, maxFullBytes: Infinity }).pgn;
+  assert.ok(bytes(voll) > voll.length);
+  const genau = L.chaptersToLines(pgn, { Chess, maxFullBytes: bytes(voll) });
+  assert.strictEqual(genau.sparse, false);
+  assert.strictEqual(genau.pgn, voll);
+  assert.strictEqual(L.chaptersToLines(pgn, { Chess, maxFullBytes: bytes(voll) - 1 }).sparse, true);
+  assert.strictEqual(L.MAX_FULL_BYTES, 8 * 1024 * 1024);
+});
+
+test('Kurs mit rund 2 MB: volle Form über 32 MB, mit der Standard-Schwelle nahe der Ausgangsgröße', () => {
+  const { pgn, kommentare } = kommentierterBaum({ stamm: 24, tiefe: 6, breite: 3, zeichen: 1700 });
+  const spar = L.chaptersToLines(pgn, { Chess });
+  assert.ok(bytes(pgn) > 1.8e6 && bytes(pgn) < 2.3e6, 'Ausgang ' + bytes(pgn));
+  assert.strictEqual(spar.sparse, true);
+  assert.strictEqual(spar.lines, 729);
+  assert.ok(bytes(spar.pgn) < 1.5 * bytes(pgn), 'sparsam ' + bytes(spar.pgn));
+  assert.ok(kommentare.every((c) => spar.pgn.includes(c)));
+  const voll = L.chaptersToLines(pgn, { Chess, maxFullBytes: Infinity });
+  assert.ok(bytes(voll.pgn) > 32 * 1024 * 1024, 'voll ' + bytes(voll.pgn));
+});
+
 // Objektgraph wie im Eintrag parsed:2:…:model der Seite (Mitschnitt 19.12.2026, Musterpartie 3 von „The Wayward Countergambit").
 function serialisiere(wert) {
   const entries = [];
