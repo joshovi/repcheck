@@ -61,7 +61,8 @@
   }
 
   // POST /api/extension/analyze-game. Antwort:
-  // { deviation, gaps, inRepertoire, fenBeforeDeviation, repertoireFileCount, illegalMoveAt, code }.
+  // { deviation, gaps, inRepertoire, fenBeforeDeviation, repertoireFileCount, illegalMoveAt, code, reason }.
+  // reason (v1.95.0): 'repertoire_end' | 'own_deviation' | 'opponent_deviation' | null; aeltere RookHub schicken das Feld nicht.
   // options.players = { source, white, black } (v1.94.0): daraus leitet RookHub die gespielte Farbe ab; aeltere RookHub
   // ignorieren die Felder und vergleichen mit allen Repertoires.
   async function rookhubAnalyzeGame(cfg, moves, options) {

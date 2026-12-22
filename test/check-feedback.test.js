@@ -171,8 +171,17 @@ test('Erfolg: Markierung in der Zugliste, der Knopf bleibt ♟', async () => {
   await api.runCheck();
   assert.strictEqual(knopf.textContent, '♟');
   assert.strictEqual(knopf.title, t('tools.check'));
-  assert.deepStrictEqual(ruf.markiert, [[-1, [3], [0, 1]]]);
+  assert.deepStrictEqual(ruf.markiert, [[-1, [3], [0, 1], undefined]]);
   assert.strictEqual(ruf.timer.length, 0);
+});
+
+test('der Grund der Abweichung geht an die Markierung, der Knopf bleibt ♟', async () => {
+  const { api, knopf, ruf } = aufbau({
+    antwort: { status: 200, ok: true, body: { deviation: 1, gaps: [], inRepertoire: [0], repertoireFileCount: 1, reason: 'repertoire_end' } },
+  });
+  await api.runCheck();
+  assert.deepStrictEqual(ruf.markiert, [[1, [], [0], 'repertoire_end']]);
+  assert.strictEqual(knopf.textContent, '♟');
 });
 
 // ─── Gespielte Farbe (v1.94.0, kahalm/rookhub#2) ─────────────────────────────
@@ -207,7 +216,7 @@ for (const lokal of [null, new Set(['x'])]) {
     await api.runCheck();
     assert.strictEqual(knopf.textContent, '✗');
     assert.strictEqual(knopf.title, t('check.noRepertoireForColor'));
-    assert.deepStrictEqual(ruf.markiert, [[-1, [], []]]);
+    assert.deepStrictEqual(ruf.markiert, [[-1, [], [], undefined]]);
     assert.strictEqual(ruf.karte, 0);
   });
 }

@@ -58,7 +58,7 @@
     rookhubAnalyzeGame, rookhubSaveGame, rookhubKnownGames, rookhubAnalyzeSavedGame, buildShareLink,
   } = C.rookhubApi;
   const { getGameMeta, getGamePlayers, fetchChessComHeaders, fetchLichessGame } = C.gameMeta;
-  const { DEVIATION_CLASS, GAP_CLASS, IN_REP_CLASS, PANEL_ID, injectStyles } = C.styles;
+  const { DEVIATION_CLASS, NEUTRAL_CLASS, GAP_CLASS, IN_REP_CLASS, PANEL_ID, injectStyles } = C.styles;
   const { OVERVIEW_SWEEP_MS, syncOverviewGames } = C.overview;
   const { analyzeGame, fenBeforeMove, ensurePositionSet, loadRepertoireFromDir } = C.localRepertoire;
   const { rcApplyLang, togglePanel } = C.panel;
@@ -164,7 +164,12 @@
     }
   }
 
-  function highlightDeviation(index, gaps, inRepertoire) {
+  // Gruende von analyze-game, die kein eigener Fehler sind (v1.95.0, kahalm/rookhub#4): neutral markiert, der Hinweis steht
+  // im title des Zuges. Jeder andere Wert, auch keiner (aeltere RookHub, lokales Set), ist eine Abweichung wie bisher.
+  const NEUTRAL_REASONS = { repertoire_end: 'check.repertoireEnd', opponent_deviation: 'check.opponentDeviation' };
+
+  function highlightDeviation(index, gaps, inRepertoire, reason) {
+    document.querySelectorAll(`.${NEUTRAL_CLASS}`).forEach(el => { el.classList.remove(NEUTRAL_CLASS); el.removeAttribute('title'); });
     document.querySelectorAll(`.${DEVIATION_CLASS}`).forEach(el => el.classList.remove(DEVIATION_CLASS));
     document.querySelectorAll(`.${GAP_CLASS}`).forEach(el => el.classList.remove(GAP_CLASS));
     document.querySelectorAll(`.${IN_REP_CLASS}`).forEach(el => el.classList.remove(IN_REP_CLASS));
@@ -186,7 +191,9 @@
       }
     }
     if (index >= 0 && index < nodes.length) {
-      nodes[index].classList.add(DEVIATION_CLASS);
+      const hint = NEUTRAL_REASONS[reason];
+      nodes[index].classList.add(hint ? NEUTRAL_CLASS : DEVIATION_CLASS);
+      if (hint) nodes[index].setAttribute('title', t(hint));
       nodes[index].scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }
@@ -222,7 +229,7 @@
     lastDeviationFen = analysis.fenBeforeDeviation
       || (deviationIdx >= 0 ? fenBeforeMove(gameMoves, deviationIdx) : null);
 
-    highlightDeviation(deviationIdx >= 0 ? deviationIdx : -1, gaps, inRepertoire);
+    highlightDeviation(deviationIdx >= 0 ? deviationIdx : -1, gaps, inRepertoire, analysis.reason);
     syncChessableButton();
     syncSaveButton();
   }
